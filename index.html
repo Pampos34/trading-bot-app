@@ -141,7 +141,7 @@ async function live() {
         value: n(p.market_value), pl: n(p.unrealized_pl), pl_pct: n(p.unrealized_plpc) * 100, today_pct: n(p.change_today) * 100,
         owners: owners[sym] }; });
     const equity = n(acc.equity), now = new Date().toISOString();
-    data.latest = { ...data.latest, account: { equity, cash: n(acc.cash) }, positions, updated: now };
+    data.latest = { ...data.latest, account: { equity, cash: n(acc.cash), last_equity: n(acc.last_equity) }, positions, updated: now };
     data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]);
     data.peak = Math.max(data.peak || 0, equity);
     livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
@@ -247,7 +247,7 @@ function home() {
   const a = data.latest.account, h = data.history, c = cfg();
   const first = h.length ? h[0][1] : a.equity;
   const dayAgo = h.filter(([t]) => Date.now() - new Date(t) >= 864e5).pop();
-  const d1 = liveOn() && phist["1d"] && phist["1d"].length ? phist["1d"][0][1] : dayAgo && dayAgo[1];
+  const d1 = liveOn() && a.last_equity > 0 ? a.last_equity : dayAgo && dayAgo[1];
   const day = d1 ? (a.equity / d1 - 1) * 100 : 0;
   const total = (a.equity / first - 1) * 100;
   const dd = data.peak ? (a.equity / data.peak - 1) : 0;
