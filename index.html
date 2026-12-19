@@ -53,6 +53,31 @@
   .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; }
   .chip { flex:0 0 auto; background:#0f1426; border:1px solid var(--line); border-radius:12px; padding:8px 12px; }
   .chip .v { font-weight:700; font-size:15px; margin-top:2px; }
+  .opt { display:flex; gap:10px; align-items:center; padding:11px 10px; border:1px solid var(--line); border-radius:12px; margin-top:8px; transition:.15s; }
+  .opt.on { border-color:var(--acc); background:rgba(96,165,250,.09); } .opt .pill { margin-left:4px; }
+  .radio { width:18px; height:18px; flex:none; border-radius:50%; border:2px solid var(--dim); } .opt.on .radio { border-color:var(--acc); background:radial-gradient(var(--acc) 40%, transparent 46%); }
+  .info { font-size:18px; color:var(--acc); padding:4px 6px; }
+  .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .preset { display:flex; flex-direction:column; align-items:center; gap:2px; padding:12px 6px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:var(--text); font-size:13px; } .preset .dim { font-size:11px; text-align:center; }
+  .chip.coin { padding:8px 14px; border-radius:99px; border:1px solid var(--line); color:var(--dim); } .chip.coin.on { border-color:var(--acc); color:var(--acc); background:rgba(96,165,250,.1); }
+  .alloc i { display:block; height:100%; transition:width .2s; }
+  .savebar { position:sticky; bottom:84px; z-index:5; display:flex; gap:8px; align-items:center; padding:10px 12px; margin:12px 0; border-radius:14px; background:var(--card); border:1px solid var(--line); box-shadow:0 6px 24px rgba(0,0,0,.35); }
+  .savebar.dirty { border-color:var(--warn); }
+  .hold { padding:12px 0; border-top:1px solid var(--line); } .hold:first-child { border-top:none; padding-top:2px; }
+  .plbar { position:relative; height:5px; border-radius:99px; background:#0f1426; margin:8px 0 2px; } .plbar i { position:absolute; top:0; height:100%; border-radius:99px; } .plbar i.plp { background:var(--up); } .plbar i.pln { background:var(--down); }
+  .plbar::after { content:""; position:absolute; left:50%; top:-2px; width:1px; height:9px; background:var(--dim); }
+  .mini { display:inline-block; flex:0 0 auto; font-size:11px; padding:3px 8px; border-radius:99px; background:#1a2138; color:var(--dim); white-space:nowrap; } .mini.keep { color:var(--acc); }
+  .mini2 { background:rgba(255,255,255,.04); border:1px solid var(--line); border-radius:12px; padding:8px 10px; font-size:14px; }
+  .bar { height:6px; border-radius:99px; background:#0f1426; overflow:hidden; margin:5px 0; } .bar i { display:block; height:100%; border-radius:99px; }
+  .ord { padding:10px 0; border-top:1px solid var(--line); } .card.dryrun { border-color:rgba(251,191,36,.45); }
+  .tl { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); } .tl:first-of-type { border-top:none; } .tli { font-size:20px; width:28px; text-align:center; }
+  .rk { display:flex; gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--line); font-size:13px; }
+  .gauge { position:relative; height:10px; border-radius:99px; margin:10px 0 4px; background:linear-gradient(90deg, rgba(248,113,113,.35), rgba(248,113,113,.08) 49%, rgba(52,211,153,.08) 51%, rgba(52,211,153,.35)); }
+  .gauge .mid { position:absolute; left:50%; top:-3px; width:2px; height:16px; background:var(--dim); } .gauge .dotg { position:absolute; top:-3px; width:16px; height:16px; margin-left:-8px; border-radius:50%; border:2px solid var(--bg); }
+  .gauge .dotg.up { background:var(--up); } .gauge .dotg.down { background:var(--down); }
+  .ladder { margin:8px 0; border-radius:10px; overflow:hidden; border:1px solid var(--line); font-size:12px; }
+  .lv { display:flex; justify-content:space-between; padding:5px 10px; border-top:1px solid var(--line); } .lv:first-child { border-top:none; }
+  .lv.s { background:rgba(248,113,113,.07); } .lv.b { background:rgba(52,211,153,.06); } .lv.now { background:rgba(96,165,250,.18); color:var(--acc); font-weight:600; }
+  body.light .mini, body.light .plbar, body.light .bar { background:#e8ecf6; }
   .alloc { display:flex; height:10px; border-radius:99px; overflow:hidden; margin:10px 0 6px; background:#0f1426; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
   .day { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:14px 4px 4px; }
@@ -451,43 +476,126 @@ function overviewStats(a) {
     <span><i class="dot" style="background:#a78bfa"></i>Crypto ${usd(cry, 0)}</span><span><i class="dot" style="background:#334155"></i>Cash ${usd(cash, 0)}</span></div></div>`;
 }
 
+let tq = "", tlim = 60;
+function tradeLeg(f) { if (f.bot === "grid") return "grid"; const w = tradeWhy(f); return w.leg || (f.bot === "crypto" ? "crypto" : "stocks"); }
 function tradesView() {
-  const all = trades(), st = tradeStats(all), f = LS.getItem("tb_tf") || "all";
-  const list = all.filter(t => f === "all" || t.bot === f).reverse();
+  const all = trades(), bf = LS.getItem("tb_tf") || "all", sf = LS.getItem("tb_ts") || "all";
+  const legs = {}; all.forEach(f => legs[f.id] = tradeLeg(f));
+  const sold = new Set(); all.forEach(f => (f.from || []).forEach(id => sold.add(id)));
+  const inBot = all.filter(t => bf === "all" || t.bot === bf), st = tradeStats(inBot);
+  const sells = inBot.filter(f => f.pl !== undefined), fees = inBot.reduce((s, f) => s + (f.fee || 0), 0);
+  const gw = sells.filter(f => f.pl > 0).reduce((s, f) => s + f.pl, 0), gl = -sells.filter(f => f.pl < 0).reduce((s, f) => s + f.pl, 0);
+  const pf = gl ? gw / gl : null, hold = sells.length ? sells.reduce((s, f) => s + f.days, 0) / sells.length : null;
+  const q = tq.trim().toUpperCase();
+  const list = inBot.filter(t => (sf === "all" || (sf === "buy" && t.side === "buy") || (sf === "sell" && t.side === "sell") ||
+      (sf === "win" && t.pl > 0) || (sf === "loss" && t.pl < 0)) && (!q || t.symbol.includes(q) || legName(legs[t.id]).toUpperCase().includes(q))).reverse();
+  // cumulative realized profit after fees
+  let cum = 0; const pts = sells.map(f => (cum += f.pl, cum));
+  let spark = "";
+  if (pts.length > 2) { const W = 320, H = 70, mn = Math.min(0, ...pts), mx = Math.max(0, ...pts), sp = mx - mn || 1;
+    const P = pts.map((v, i) => [i / (pts.length - 1) * W, H - 4 - (v - mn) / sp * (H - 8)]), z = H - 4 - (0 - mn) / sp * (H - 8);
+    spark = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="margin-top:8px"><line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="var(--line)" stroke-dasharray="3 4"/>
+      <path d="${smooth(P)}" fill="none" stroke="${cum >= 0 ? "var(--up)" : "var(--down)"}" stroke-width="2.2"/></svg>
+      <div class="dim" style="font-size:11px">Profit taken over time (${pts.length} closed trades)</div>`; }
+  // by strategy
+  const bs = {}; sells.forEach(f => { const k = legs[f.id], r = bs[k] = bs[k] || { pl: 0, n: 0, w: 0 }; r.pl += f.pl; r.n++; if (f.pl > 0) r.w++; });
+  const bsMax = Math.max(1e-9, ...Object.values(bs).map(r => Math.abs(r.pl)));
   const chip = (k, v, c = "") => `<div class="chip"><div class="dim">${k}</div><div class="v ${c}">${v}</div></div>`;
-  let html = monthly() + `<div class="card"><div class="chips">${chip("Realized", usd(st.realized), cls(st.realized))}
-    ${chip("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%")}
-    ${chip("Best", st.best ? esc(st.best.symbol) + " " + usd(st.best.pl) : "–", "up")}
-    ${chip("Worst", st.worst ? esc(st.worst.symbol) + " " + usd(st.worst.pl) : "–", "down")}
-    ${Object.entries(st.byBot).map(([b, v]) => chip(b, usd(v), cls(v))).join("")}</div></div>
-    <div class="seg">${["all", "stocks", "crypto", "grid"].map(x => `<button data-tf="${x}" class="${x === f ? "on" : ""}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div>`;
-  if (!list.length) return html + `<div class="card empty">No trades yet.</div>`;
-  let day = "";
-  list.slice(0, 300).forEach(t => {
-    const d = new Date(t.time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-    if (d !== day) { html += (day ? "</div>" : "") + `<div class="day">${d}</div><div class="card">`; day = d; }
-    const tm = new Date(t.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    html += `<div class="tr" data-trade="${esc(t.id)}"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
-      <div class="mid"><div class="sym">${esc(t.symbol)} <span class="tag">${esc(t.bot)}</span></div>
-      <div class="dim">${t.side} ${t.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(t.price)} · ${tm}${t.pl === undefined && t.fee ? " · fee " + usd(t.fee, 3) : ""}</div></div>
-      <div class="end"><div>${usd(t.qty * t.price)}</div>${t.pl !== undefined ? `<div class="${cls(t.pl)}">${usd(t.pl)} (${pct(t.plPct)})</div>
-      <div class="dim">fees ${usd(t.fees, 3)}${t.feeReal ? "" : " est."}</div>
-      <div class="dim">${t.days < 1 ? Math.max(1, Math.round(t.days * 24)) + " h" : t.days.toFixed(0) + " d"} held</div>` : ""}</div></div>`;
-  });
-  return html + "</div>";
+  const seg = (key, cur, opts) => `<div class="seg">${opts.map(([k, t]) => `<button data-${key}="${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  let html = `<div class="hero2 ${st.realized < 0 ? "neg" : ""}"><div class="row"><b style="font-size:17px">🔁 Trades</b><span class="dim">${inBot.length} orders · ${st.week} this week</span></div>
+    <div class="dim" style="margin-top:6px">Profit taken (after fees)</div><div class="big ${cls(st.realized)}" style="margin:0">${st.realized >= 0 ? "+" : ""}${usd(st.realized)}</div>
+    ${spark}</div>
+    <div class="card"><div class="chips">${chip("Closed", sells.length)}${chip("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%")}
+    ${chip("Profit factor", pf === null ? "–" : pf.toFixed(2), pf === null ? "" : pf >= 1 ? "up" : "down")}${chip("Fees paid", usd(fees), "down")}
+    ${chip("Avg hold", hold === null ? "–" : daysTxt(hold))}
+    ${st.best ? `<div class="chip" data-trade="${esc(st.best.id)}"><div class="dim">🏅 Best</div><div class="v up">${esc(st.best.symbol)} ${usd(st.best.pl)}</div></div>` : ""}
+    ${st.worst ? `<div class="chip" data-trade="${esc(st.worst.id)}"><div class="dim">🔻 Worst</div><div class="v ${cls(st.worst.pl)}">${esc(st.worst.symbol)} ${usd(st.worst.pl)}</div></div>` : ""}</div></div>
+    ${Object.keys(bs).length ? `<div class="card"><b>By strategy</b>${Object.entries(bs).sort((a, b) => b[1].pl - a[1].pl).map(([k, r]) =>
+      `<div class="pos" ${LIB[k] ? `data-strat="${k}"` : ""}><div class="row"><span>${legIcon(k)} ${esc(legName(k))}</span><b class="${cls(r.pl)}">${r.pl >= 0 ? "+" : ""}${usd(r.pl)}</b></div>
+       <div class="bar"><i style="width:${Math.abs(r.pl) / bsMax * 100}%;background:${r.pl >= 0 ? "var(--up)" : "var(--down)"}"></i></div>
+       <div class="dim" style="font-size:12px">${r.n} closed · ${Math.round(r.w / r.n * 100)}% wins</div></div>`).join("")}</div>` : ""}
+    ${seg("tf", bf, [["all", "All"], ["stocks", "📈 Stocks"], ["crypto", "🪙 Crypto"], ["grid", "🕸️ Grid"]])}
+    ${seg("ts", sf, [["all", "All"], ["buy", "Buys"], ["sell", "Sells"], ["win", "Wins"], ["loss", "Losses"]])}
+    <input id="tq" placeholder="🔎 Search a symbol or strategy" value="${esc(tq)}" autocomplete="off" style="margin-bottom:8px">`;
+  if (!list.length) return html + `<div class="card empty">${all.length ? "No trades match." : "No trades yet. The first ones appear after the next bot run."}</div>` + monthly();
+  const days = {}; list.forEach(t => { const d = nyDate(t.time); (days[d] = days[d] || []).push(t); });
+  let shown = 0;
+  for (const [d, L] of Object.entries(days)) {
+    if (shown >= tlim) break;
+    const dpl = L.filter(t => t.pl !== undefined).reduce((s, t) => s + t.pl, 0), hasPl = L.some(t => t.pl !== undefined);
+    html += `<div class="day row"><span>${fmtD(d + "T12:00:00")}</span><span class="dim">${L.length} order${L.length > 1 ? "s" : ""}${hasPl ? ` · <span class="${cls(dpl)}">${dpl >= 0 ? "+" : ""}${usd(dpl)}</span>` : ""}</span></div><div class="card">`;
+    L.slice(0, tlim - shown).forEach(t => { shown++;
+      const tm = new Date(t.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), k = legs[t.id];
+      const status = t.side === "buy" ? (sold.has(t.id) ? `<span class="mini">✓ sold</span>` : `<span class="mini keep">● open</span>`) : "";
+      html += `<div class="tr" data-trade="${esc(t.id)}"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
+        <div class="mid"><div class="sym">${esc(t.symbol)} <span class="dim" style="font-size:12px;font-weight:400">${legIcon(k)} ${esc(legName(k))}</span></div>
+        <div class="dim" style="font-size:12px">${t.side === "buy" ? "Bought" : "Sold"} ${t.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(t.price)} · ${tm} ${status}</div></div>
+        <div class="end"><div>${usd(t.qty * t.price)}</div>${t.pl !== undefined ? `<div class="${cls(t.pl)}"><b>${t.pl >= 0 ? "+" : ""}${usd(t.pl)}</b> ${pct(t.plPct)}</div>
+        <div class="dim" style="font-size:11px">held ${daysTxt(t.days)} · fees ${usd(t.fees, 2)}${t.feeReal ? "" : "*"}</div>` : `<div class="dim" style="font-size:11px">${t.fee ? "fee " + usd(t.fee, 3) + (t.feeReal ? "" : "*") : "no fee"}</div>`}</div></div>`; });
+    html += "</div>";
+  }
+  if (list.length > shown) html += `<button class="btn ghost" id="tmore">Show more (${list.length - shown} older)</button>`;
+  return html + `<div class="dim" style="font-size:11px;margin:8px 4px">* estimated fee until Alpaca posts the real one (end of day).</div>` + monthly();
 }
 
+function legIcon(k) { return LIB[k] ? LIB[k].icon : k === "grid" ? "🕸️" : k === "crypto" ? "🪙" : k === "stock" || k === "stocks" ? "📈" : "•"; }
+// open lots per bot|symbol (FIFO) -> when each holding was bought
+function openLots() {
+  const lots = {}; trades().forEach(f => { const k = f.bot + "|" + f.symbol, L = lots[k] = lots[k] || [];
+    if (f.side === "buy") { L.push({ q: f.qty, p: f.price, t: f.time }); return; }
+    let q = f.qty; while (q > 1e-12 && L.length) { const m = Math.min(q, L[0].q); L[0].q -= m; q -= m; if (L[0].q <= 1e-12) L.shift(); } });
+  return lots;
+}
+const posBot = p => p.kind === "stock" ? "stocks" : (p.owners || []).includes("grid") && !(p.owners || []).some(o => o !== "grid") ? "grid" : "crypto";
+const daysTxt = d => d < 1 ? Math.max(1, Math.round(d * 24)) + " h" : Math.round(d) + " d";
+function plBar(v) { const w = Math.min(50, Math.abs(v)) ; return `<div class="plbar"><i class="${v >= 0 ? "plp" : "pln"}" style="width:${w}%;${v >= 0 ? "left:50%" : `left:${50 - w}%`}"></i></div>`; }
 function holdings() {
-  const ps = data.latest.positions || [];
-  if (!ps.length) return `<div class="card empty">No holdings right now.</div>`;
-  const tot = ps.reduce((s, p) => s + p.pl, 0);
-  return `<div class="card"><div class="row"><span>${ps.length} holdings</span><span class="${cls(tot)}">${usd(tot)} open P/L</span></div></div>
-   <div class="card">${ps.map(p => `<div class="pos" data-sym="${esc(p.symbol)}"><div class="row"><span class="sym">${esc(p.symbol)}</span><span>${usd(p.value)}</span></div>
-     <div class="row dim"><span>${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</span>
-     <span class="${cls(p.pl)}">${usd(p.pl)} (${pct(p.pl_pct)})</span></div>
-     <div class="row"><span>${(p.owners || []).map(o => `<span class="tag">${esc(legName(o))}</span>`).join("") || `<span class="tag">${p.kind}</span>`}</span>
-     <span class="dim ${cls(p.today_pct)}">${pct(p.today_pct || 0)} today</span></div>
-     ${nextFor(p).map(n => `<div class="nextbox"><span class="dim">⏭ ${esc(legName(n.leg))}:</span> ${esc(n.txt)}</div>`).join("")}</div>`).join("")}</div>`;
+  const ps = (data.latest.positions || []).slice(), a = data.latest.account || {}, eq = +a.equity || 0;
+  const o = ex("stocks"), orders = (data.bots.stocks && data.bots.stocks.extra && data.bots.stocks.extra.orders) || [];
+  if (!ps.length) return `<div class="hero2"><b style="font-size:17px">💼 Holdings</b><div class="big" style="margin:8px 0">Nothing held yet</div>
+    <div class="dim">All ${usd(eq || 0, 0)} is cash. ${orders.filter(x => x.side === "buy").length ? `The bot's plan has <b>${orders.filter(x => x.side === "buy").length} buys</b> ready.` : "The bots buy on their next run."}</div>
+    <button class="btn" data-go="plan" style="margin-top:12px">📋 See the plan</button></div>`;
+  const srt = LS.getItem("tb_hs") || "value", grp = LS.getItem("tb_hg") || "strat", lots = openLots();
+  const val = ps.reduce((s, p) => s + p.value, 0), pl = ps.reduce((s, p) => s + p.pl, 0), cost = val - pl;
+  const today = ps.reduce((s, p) => s + p.value * (p.today_pct || 0) / (100 + (p.today_pct || 0)), 0);
+  const best = ps.reduce((m, p) => !m || p.pl_pct > m.pl_pct ? p : m, null), worst = ps.reduce((m, p) => !m || p.pl_pct < m.pl_pct ? p : m, null);
+  const by = { value: (x, y) => y.value - x.value, pl: (x, y) => y.pl_pct - x.pl_pct, today: (x, y) => (y.today_pct || 0) - (x.today_pct || 0), az: (x, y) => x.symbol < y.symbol ? -1 : 1 }[srt];
+  ps.sort(by);
+  const held = p => { const L = lots[posBot(p) + "|" + p.symbol]; return L && L.length ? (Date.now() - new Date(L[0].t)) / 864e5 : null; };
+  const big = ps.filter(p => eq && p.value / eq > .35);
+  const card = p => { const w = eq ? p.value / eq * 100 : 0, h = held(p);
+    return `<div class="hold" data-sym="${esc(p.symbol)}">
+      <div class="row"><span class="sym" style="font-size:17px">${esc(p.symbol)}</span><b>${usd(p.value)}</b></div>
+      <div class="row dim" style="font-size:13px"><span>${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} × ${usd(p.price)}</span>
+        <span class="${cls(p.pl)}"><b>${p.pl >= 0 ? "+" : ""}${usd(p.pl)}</b> (${pct(p.pl_pct)})</span></div>
+      ${plBar(p.pl_pct)}
+      <div class="chips" style="margin-top:6px">
+        <span class="mini">💵 in at ${usd(p.entry)}</span><span class="mini ${cls(p.today_pct)}">📅 ${pct(p.today_pct || 0)} today</span>
+        <span class="mini">⚖️ ${w.toFixed(1)}% of account</span>${h !== null ? `<span class="mini">⏱ held ${daysTxt(h)}</span>` : ""}
+        ${grp !== "strat" ? (p.owners || []).map(x => `<span class="mini">${legIcon(x)} ${esc(legName(x))}</span>`).join("") : ""}</div>
+      ${nextFor(p).map(n => `<div class="nextbox">⏭ <b>${grp === "strat" ? "Next" : esc(legName(n.leg))}:</b> ${esc(n.txt)}</div>`).join("")}</div>`; };
+  let body = "";
+  if (grp === "strat") {
+    const G = {}; ps.forEach(p => { const k = (p.owners && p.owners[0]) || (p.kind === "crypto" ? "crypto" : "stocks"); (G[k] = G[k] || []).push(p); });
+    body = Object.entries(G).sort((x, y) => y[1].reduce((s, p) => s + p.value, 0) - x[1].reduce((s, p) => s + p.value, 0)).map(([k, L]) => {
+      const v = L.reduce((s, p) => s + p.value, 0), q = L.reduce((s, p) => s + p.pl, 0);
+      return `<div class="sh"><b>${legIcon(k)} ${esc(legName(k))}</b><span ${LIB[k] ? `data-strat="${k}"` : ""} class="dim">${L.length} · ${usd(v, 0)} · <span class="${cls(q)}">${q >= 0 ? "+" : ""}${usd(q)}</span>${LIB[k] ? " ⓘ" : ""}</span></div>
+        <div class="card">${L.map(card).join("")}</div>`; }).join("");
+  } else body = `<div class="card">${ps.map(card).join("")}</div>`;
+  const seg = (key, cur, opts) => `<div class="seg">${opts.map(([k, t]) => `<button data-hset="${key}:${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  const inv = eq ? Math.min(100, val / eq * 100) : 0;
+  return `<div class="hero2 ${pl < 0 ? "neg" : ""}"><div class="row"><b style="font-size:17px">💼 Holdings</b><span class="dim">${ps.length} positions</span></div>
+    <div class="big" style="margin:6px 0 0">${usd(val)}</div>
+    <div class="row"><span class="${cls(pl)}"><b>${pl >= 0 ? "+" : ""}${usd(pl)}</b> (${pct(cost ? pl / cost * 100 : 0)}) open</span><span class="${cls(today)}">${today >= 0 ? "+" : ""}${usd(today)} today</span></div>
+    <div class="alloc" style="height:10px"><i style="width:${inv}%;background:var(--acc)"></i></div>
+    <div class="row dim" style="font-size:12px"><span>Invested ${inv.toFixed(0)}% of ${usd(eq, 0)}</span><span>Cash ${usd(+a.cash || 0, 0)}</span></div>
+    <div class="grid2" style="margin-top:10px"><div class="mini2" data-sym="${esc(best.symbol)}"><div class="dim">🏅 Best</div><b>${esc(best.symbol)}</b> <span class="up">${pct(best.pl_pct)}</span></div>
+      <div class="mini2" data-sym="${esc(worst.symbol)}"><div class="dim">🔻 Weakest</div><b>${esc(worst.symbol)}</b> <span class="${cls(worst.pl_pct)}">${pct(worst.pl_pct)}</span></div></div></div>
+    ${big.length ? `<div class="card warn">⚠️ ${big.map(p => esc(p.symbol)).join(", ")} ${big.length > 1 ? "are" : "is"} more than 35% of the account. One bad day there moves everything.</div>` : ""}
+    ${seg("tb_hg", grp, [["strat", "By strategy"], ["all", "All together"]])}
+    ${seg("tb_hs", srt, [["value", "Value"], ["pl", "P/L %"], ["today", "Today"], ["az", "A–Z"]])}
+    ${body}
+    <div class="dim card" style="font-size:12px">Tap a holding for its chart, why it was bought and news. Prices ${liveOn() ? "update every 15 s (live view)" : "are from the last bot run"}.</div>`;
 }
 
 // open grid slices of a coin (FIFO of grid fills) -> each one's planned sell price
@@ -570,20 +678,28 @@ function settings() {
 }
 
 // ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
-const STOCK_STRATS = ["combo_134_62_maxmom", "momentum_134", "momentum_134_top3", "combo_134_62", "combo_134_50_62", "momentum_50",
-  "momentum_35", "reversal_62", "frog_momentum", "frog_62", "max_filtered_momentum", "residual_momentum", "high52_momentum",
-  "crash_protected_momentum", "industry_momentum", "seasonality", "defensive_allocation", "turn_of_month"];
+const STOCK_MIXES = ["combo_134_62_maxmom", "combo_134_62", "combo_134_50_62", "frog_62"];
+const STOCK_SINGLES = ["momentum_134", "momentum_134_top3", "momentum_50", "reversal_62", "max_filtered_momentum", "frog_momentum",
+  "momentum_35", "residual_momentum", "high52_momentum", "crash_protected_momentum", "industry_momentum", "seasonality",
+  "defensive_allocation", "turn_of_month"];
+const STOCK_STRATS = [...STOCK_MIXES, ...STOCK_SINGLES];
 const CRYPTO_STRATS = ["list:901", "list:902"];
+const MIX_DD = { combo_134_62_maxmom: -38, combo_134_50_62: -47.5 };   // measured in the final backtests; others unknown
 const DEF = { STOCK_SHARE: "0.4", CRYPTO_SHARE: "0.4", GRID_SHARE: "0.2", STRATEGY: "combo_134_62_maxmom", CRYPTO_STRATEGY: "list:901",
   MAX_DRAWDOWN: "0.25", GRID_RANGE: "0.10", GRID_LEVELS: "10", GRID_COINS: "BTC,ETH" };
-let vars = null, ctlMsg = "", ctlBusy = false;
+const PRESETS = {
+  calm: { icon: "🧘", name: "Calm", sub: "More cash, safer mix", v: { STOCK_SHARE: "0.50", CRYPTO_SHARE: "0.20", GRID_SHARE: "0.00", STRATEGY: "combo_134_62_maxmom", CRYPTO_STRATEGY: "list:901", MAX_DRAWDOWN: "0.35" } },
+  bal: { icon: "⚖️", name: "Balanced", sub: "Recommended", v: { STOCK_SHARE: "0.40", CRYPTO_SHARE: "0.30", GRID_SHARE: "0.10", STRATEGY: "combo_134_62_maxmom", CRYPTO_STRATEGY: "list:901", MAX_DRAWDOWN: "0.40", GRID_RANGE: "0.030", GRID_LEVELS: "8" } },
+  agg: { icon: "🔥", name: "Aggressive", sub: "Max growth, big swings", v: { STOCK_SHARE: "0.60", CRYPTO_SHARE: "0.40", GRID_SHARE: "0.00", STRATEGY: "momentum_134", CRYPTO_STRATEGY: "list:901", MAX_DRAWDOWN: "0.50" } },
+};
+let vars = null, cs = null, ctlMsg = "", ctlBusy = false, ctlAll = false, ctlPick = null;
 const ctok = () => LS.getItem("tb_ctok") || "";
 async function gh(path, opt = {}) {
   return fetch(`https://api.github.com/repos/${cfg().repo}/actions/variables${path}`, { ...opt, cache: "no-store",
     headers: { Authorization: `Bearer ${ctok()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
 }
 async function loadVars() {
-  ctlMsg = ""; vars = null; render();
+  ctlMsg = ""; vars = null; cs = null; render();
   try { const r = await gh("?per_page=30");
     if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error("GitHub refused the control token. It needs Variables: Read and write on trading-bot.");
     const j = await r.json(); vars = { ...DEF }; (j.variables || []).forEach(v => vars[v.name] = v.value);
@@ -600,57 +716,170 @@ async function saveVars(nv) {
       if (!r.ok) throw new Error(`Could not save ${k} (GitHub ${r.status}).`);
       vars[k] = String(v);
     }
+    cs = { ...vars };
     ctlMsg = "✓ Saved. Each bot uses the new settings from its next run.";
   } catch (e) { ctlMsg = e.message; }
   ctlBusy = false; render();
 }
+// strategy key (GitHub value) -> what the person sees
+function stratInfo(key) {
+  if (COMBOS[key]) { const legs = COMBOS[key].map(x => LIB[x]);
+    return { icon: "🧩", name: legs.map(l => l.name).join(" + "), sub: `Mix of ${legs.length} · ${legs.map(l => l.icon).join("")}`,
+      dd: MIX_DD[key] ?? null, med: null, lk: null, rec: key === "combo_134_62_maxmom" }; }
+  if (key === "momentum_134_top3") return { ...stratInfo("momentum_134"), name: "Momentum Leaders (top 3)", sub: "Stocks · monthly · only 3 stocks, even bigger swings", med: null, dd: null };
+  const lk = Object.keys(LIB).find(k => LIB[k].key === key), s = lk && LIB[lk];
+  if (!s) return { icon: "❔", name: key, sub: "", dd: null, med: null, lk: null };
+  return { icon: s.icon, name: s.name, sub: s.type, med: s.bt ? s.bt.med : null, dd: s.bt ? s.bt.dd : null, lk };
+}
+const ctlEq = () => { const a = data && data.latest && data.latest.account; return a ? +a.equity : null; };
+const ctlStep = c => 2 * parseFloat(c.GRID_RANGE) / Math.max(1, parseInt(c.GRID_LEVELS) - 1);
+function ctlLabel(k, v) {
+  if (/SHARE$|MAX_DRAWDOWN/.test(k)) return Math.round(parseFloat(v) * 100) + "%";
+  if (k === "STRATEGY" || k === "CRYPTO_STRATEGY") return stratInfo(v).name;
+  if (k === "GRID_RANGE") return "±" + (parseFloat(v) * 100).toFixed(1) + "%";
+  return String(v);
+}
+const CTL_NAMES = { STOCK_SHARE: "📈 Stock bot share", CRYPTO_SHARE: "🪙 Crypto bot share", GRID_SHARE: "🕸️ Grid bot share", STRATEGY: "Stock strategy",
+  CRYPTO_STRATEGY: "Crypto strategy", MAX_DRAWDOWN: "🛑 Kill switch", GRID_RANGE: "Grid range", GRID_LEVELS: "Grid levels", GRID_COINS: "Grid coins" };
+function ctlDiff() {
+  if (!cs || !vars) return [];
+  return Object.keys(DEF).filter(k => { const a = cs[k], b = vars[k];
+    return /SHARE|DRAWDOWN|RANGE/.test(k) ? Math.abs(parseFloat(a) - parseFloat(b)) > 1e-6 : String(a) !== String(b); })
+    .map(k => ({ k, from: ctlLabel(k, vars[k]), to: ctlLabel(k, cs[k]) }));
+}
+function stratOpt(key, group) {
+  const s = stratInfo(key), on = cs[group] === key, live = vars[group] === key;
+  const nums = s.med != null ? `<span class="up">~${s.med}%/yr</span>${s.dd != null ? ` · <span class="down">drops to ${s.dd}%</span>` : ""}`
+    : s.dd != null ? `<span class="down">worst drop ≈ ${s.dd}%</span>` : "";
+  const info = s.lk ? s.lk : COMBOS[key] ? COMBOS[key][0] : null;
+  return `<div class="opt ${on ? "on" : ""}" data-pick="${esc(key)}" data-grp="${group}"><i class="radio"></i>
+    <span style="font-size:22px">${s.icon}</span><div style="flex:1;min-width:0"><b>${esc(s.name)}</b>
+    ${s.rec ? '<span class="pill buy" style="font-size:10px">RECOMMENDED</span>' : ""}${live ? '<span class="pill keep" style="font-size:10px">RUNNING</span>' : ""}
+    <div class="dim" style="font-size:12px">${esc(s.sub)}${nums ? " · " + nums : ""}</div></div>
+    ${info ? `<span class="info" data-strat="${info}">ⓘ</span>` : ""}</div>`;
+}
 function control() {
-  if (!ctok()) return `<div class="card"><b>Control the bots</b>
+  if (!ctok()) return `<div class="card"><b>🎛️ Control the bots</b>
     <div class="dim" style="margin:6px 0 10px">To change settings from here, make a <b>second</b> GitHub token: fine-grained, only the
     <b>trading-bot</b> repo, permission <b>Variables: Read and write</b> (nothing else). It can change these settings only, not the code,
     keys or real-money switch.</div><div class="dim">Control token</div><input id="ctok" type="password" placeholder="github_pat_...">
     <button class="btn" id="csave">Save</button></div>`;
   if (!vars) return `<div class="card ${ctlMsg ? "down" : "empty"}">${esc(ctlMsg || "Loading settings…")}</div>
     <div class="card"><button class="btn ghost" id="cforget">Change control token</button></div>`;
-  const v = vars, P = x => Math.round(parseFloat(x) * 100);
-  const sl = (id, label, val, min, max, step, unit) => `<div class="row"><span>${label}</span><b id="${id}_v">${val}${unit}</b></div>
-    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}" data-u="${unit}" style="padding:0;margin:8px 0 14px">`;
-  const opt = (list, cur) => list.map(x => `<option ${x === cur ? "selected" : ""}>${x}</option>`).join("");
-  const coins = (v.GRID_COINS || "").split(",").map(x => x.trim());
-  return `<div class="card"><b>How the paper account is split</b>
-    <div class="dim" style="margin:4px 0 10px">The total can be at most 100%. The rest stays as cash. (When the stock bot goes live it uses its own live account at 100%.)</div>
-    ${sl("s_st", "📈 Stock bot", P(v.STOCK_SHARE), 0, 100, 5, "%")}${sl("s_cr", "🪙 Crypto trend bot", P(v.CRYPTO_SHARE), 0, 100, 5, "%")}
-    ${sl("s_gr", "🔁 Grid bot", P(v.GRID_SHARE), 0, 100, 5, "%")}<div class="row"><span class="dim">Total</span><b id="s_tot"></b></div></div>
-    <div class="card"><b>Strategies</b><div class="dim">Stock strategy</div><select id="c_st" class="sel">${opt(STOCK_STRATS, v.STRATEGY)}</select>
-    <div class="dim">Crypto strategy</div><select id="c_cr" class="sel">${opt(CRYPTO_STRATS, v.CRYPTO_STRATEGY)}</select></div>
-    <div class="card"><b>Safety</b>${sl("c_kill", "Kill switch: stop after a drop from peak of", P(v.MAX_DRAWDOWN), 10, 50, 1, "%")}</div>
-    <div class="card"><b>Grid bot</b>${sl("c_rng", "Range around price (±)", (parseFloat(v.GRID_RANGE) * 100).toFixed(1), 0.5, 15, 0.5, "%")}
-    ${sl("c_lvl", "Levels", parseInt(v.GRID_LEVELS), 4, 20, 1, "")}
-    <div class="row"><label><input type="checkbox" id="g_btc" ${coins.includes("BTC") ? "checked" : ""} style="width:auto;margin:0 6px 0 0">BTC</label>
-    <label><input type="checkbox" id="g_eth" ${coins.includes("ETH") ? "checked" : ""} style="width:auto;margin:0 6px 0 0">ETH</label></div></div>
+  if (!cs) cs = { ...vars };
+  if (ctlPick) { cs[ctlPick.startsWith("list:") ? "CRYPTO_STRATEGY" : "STRATEGY"] = ctlPick; ctlPick = null; }
+  const c = cs, P = x => Math.round(parseFloat(x) * 100), eq = ctlEq();
+  const st = stratInfo(vars.STRATEGY), cr = stratInfo(vars.CRYPTO_STRATEGY);
+  const sl = (id, label, val, min, max, step, unit, extra = "") => `<div class="row"><span>${label}</span><b><span id="${id}_v">${val}${unit}</span>${extra}</b></div>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}" data-u="${unit}" style="padding:0;margin:8px 0 12px">`;
+  const amt = id => `<span class="dim" id="${id}_d" style="font-weight:400;margin-left:6px"></span>`;
+  const coins = (c.GRID_COINS || "").split(",").map(x => x.trim()).filter(Boolean);
+  const allStocks = ctlAll || !["combo_134_62_maxmom", "combo_134_62", "momentum_134", "reversal_62", "max_filtered_momentum"].includes(c.STRATEGY) && false;
+  const shown = ctlAll ? STOCK_SINGLES : STOCK_SINGLES.filter(k => ["momentum_134", "momentum_50", "reversal_62", "max_filtered_momentum", "frog_momentum"].includes(k) || k === c.STRATEGY || k === vars.STRATEGY);
+  return `<div class="hero2" style="padding:16px"><div class="row"><b style="font-size:17px">🎛️ Bot control</b><span class="pill keep">📄 PAPER</span></div>
+    <div class="dim" style="margin:2px 0 10px">What the bots use right now (saved on GitHub)</div>
+    <div class="row"><span>${st.icon} Stocks</span><b style="text-align:right;max-width:65%">${esc(st.name)}</b></div>
+    <div class="row"><span>${cr.icon} Crypto</span><b>${esc(cr.name)}</b></div>
+    <div class="row"><span>🕸️ Grid</span><b>${parseFloat(vars.GRID_SHARE) > 0 ? `${esc(vars.GRID_COINS)} · ±${(parseFloat(vars.GRID_RANGE) * 100).toFixed(1)}%` : "Off"}</b></div>
+    <div class="row"><span>🛑 Kill switch</span><b>-${P(vars.MAX_DRAWDOWN)}%</b></div>
+    <div class="dim" style="font-size:12px;margin-top:8px">New settings apply from each bot's next run: stocks 16:40 weekdays, crypto 02:15, grid every hour.</div></div>
+
+    <div class="sh"><b>⚡ Quick presets</b></div>
+    <div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button class="preset" data-preset="${k}"><span style="font-size:22px">${p.icon}</span><b>${p.name}</b><span class="dim">${p.sub}</span></button>`).join("")}</div>
+
+    <div class="sh"><b>💰 How the account is split</b></div>
+    <div class="card"><div class="alloc" id="c_bar" style="height:14px"></div><div class="row dim" id="c_leg" style="flex-wrap:wrap;gap:6px;font-size:12px"></div>
+    <div style="margin-top:12px"></div>
+    ${sl("s_st", "📈 Stock bot", P(c.STOCK_SHARE), 0, 100, 5, "%", amt("s_st"))}
+    ${sl("s_cr", "🪙 Crypto trend bot", P(c.CRYPTO_SHARE), 0, 100, 5, "%", amt("s_cr"))}
+    ${sl("s_gr", "🕸️ Grid bot", P(c.GRID_SHARE), 0, 100, 5, "%", amt("s_gr"))}
+    <div class="row"><span class="dim">💵 Stays as cash</span><b id="s_cash"></b></div>
+    <div class="dim" id="s_tot" style="font-size:12px;margin-top:4px"></div></div>
+
+    <div class="sh"><b>📈 Stock strategy</b><span class="dim">ⓘ = full explanation</span></div>
+    <div class="card"><div class="dim" style="font-size:12px">Mixes spread the money over several strategies, so drops are smaller.</div>
+    ${STOCK_MIXES.map(k => stratOpt(k, "STRATEGY")).join("")}
+    <div class="dim" style="font-size:12px;margin-top:14px">Single strategies</div>
+    ${shown.map(k => stratOpt(k, "STRATEGY")).join("")}
+    <button class="btn ghost" id="c_all" style="margin-top:10px">${ctlAll ? "Show fewer" : `Show all ${STOCK_SINGLES.length} single strategies`}</button></div>
+
+    <div class="sh"><b>🪙 Crypto strategy</b></div>
+    <div class="card">${CRYPTO_STRATS.map(k => stratOpt(k, "CRYPTO_STRATEGY")).join("")}</div>
+
+    <div class="sh"><b>🛑 Kill switch</b></div>
+    <div class="card">${sl("c_kill", "Stop if the account falls from its peak by", P(c.MAX_DRAWDOWN), 10, 60, 1, "%")}
+    <div class="meter" style="height:8px;margin:0 0 8px"><div id="c_kbar" style="height:100%;border-radius:99px"></div></div>
+    <div id="c_ktxt" class="why"></div></div>
+
+    <div class="sh"><b>🕸️ Grid bot</b></div>
+    <div class="card" id="c_grid">${sl("c_rng", "Range around price (±)", (parseFloat(c.GRID_RANGE) * 100).toFixed(1), 0.5, 15, 0.5, "%")}
+    ${sl("c_lvl", "Levels (slices)", parseInt(c.GRID_LEVELS), 4, 20, 1, "")}
+    <div class="row" style="gap:8px;justify-content:flex-start;margin-bottom:10px">${["BTC", "ETH"].map(x => `<button class="chip coin ${coins.includes(x) ? "on" : ""}" data-coin="${x}">${x === "BTC" ? "₿" : "Ξ"} ${x}</button>`).join("")}</div>
+    <div id="c_gtxt" class="why"></div></div>
+
     ${ctlMsg ? `<div class="card ${ctlMsg.startsWith("✓") ? "up" : ctlMsg === "Saving…" ? "dim" : "down"}">${esc(ctlMsg)}</div>` : ""}
-    <div class="card"><button class="btn" id="capply" ${ctlBusy ? "disabled" : ""}>Save changes</button>
-    <div class="dim" style="margin-top:8px">Paper/live is not changeable from the phone, on purpose.</div>
-    <button class="btn ghost" id="creload" style="margin-top:10px">Reload</button></div>`;
+    <div class="card dim" style="font-size:12px">🔒 Paper/live can not be changed from the phone, on purpose. Real money is switched on only on GitHub.
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="creload">↻ Reload</button><button class="btn ghost" id="cforget">🔑 Token</button></div></div>
+    <div class="savebar" id="c_save"><div style="flex:1;min-width:0"><b id="c_cnt"></b><div class="dim" id="c_list" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div></div>
+    <button class="btn ghost" id="cundo" style="width:auto;padding:10px 12px">Undo</button>
+    <button class="btn" id="capply" style="width:auto;padding:10px 16px" ${ctlBusy ? "disabled" : ""}>Save</button></div>`;
 }
 function wireControl() {
-  const cs = $("#csave"); if (cs) cs.onclick = () => { LS.setItem("tb_ctok", $("#ctok").value.trim()); loadVars(); };
-  const cf = $("#cforget"); if (cf) cf.onclick = () => { LS.removeItem("tb_ctok"); ctlMsg = ""; render(); };
+  const cs0 = $("#csave"); if (cs0) cs0.onclick = () => { LS.setItem("tb_ctok", $("#ctok").value.trim()); loadVars(); };
+  const cf = $("#cforget"); if (cf) cf.onclick = () => { if (!confirm("Remove the control token from this phone?")) return; LS.removeItem("tb_ctok"); vars = cs = null; ctlMsg = ""; render(); };
   const cr = $("#creload"); if (cr) cr.onclick = loadVars;
-  document.querySelectorAll("input[type=range]").forEach(r => r.oninput = () => { $("#" + r.id + "_v").textContent = r.value + r.dataset.u; tot(); });
-  const tot = () => { const t = ["s_st", "s_cr", "s_gr"].reduce((a, id) => a + (+($("#" + id) || {}).value || 0), 0), e = $("#s_tot");
-    if (e) { e.textContent = t + "%" + (t > 100 ? " – too much" : ""); e.className = t > 100 ? "down" : ""; } return t; };
-  tot();
-  const ap = $("#capply"); if (ap) ap.onclick = () => {
-    if (tot() > 100) { ctlMsg = "The split adds up to more than 100%. Lower one of the bots."; render(); return; }
-    const c = [$("#g_btc").checked && "BTC", $("#g_eth").checked && "ETH"].filter(Boolean);
-    if (!c.length) { ctlMsg = "Choose at least one grid coin (or set the grid bot to 0%)."; render(); return; }
-    const nv = { STOCK_SHARE: ($("#s_st").value / 100).toFixed(2), CRYPTO_SHARE: ($("#s_cr").value / 100).toFixed(2),
-      GRID_SHARE: ($("#s_gr").value / 100).toFixed(2), STRATEGY: $("#c_st").value, CRYPTO_STRATEGY: $("#c_cr").value,
-      MAX_DRAWDOWN: ($("#c_kill").value / 100).toFixed(2), GRID_RANGE: ($("#c_rng").value / 100).toFixed(3),
-      GRID_LEVELS: $("#c_lvl").value, GRID_COINS: c.join(",") };
-    if (!confirm("Save these settings?\n\n" + Object.entries(nv).map(([k, x]) => k + " = " + x).join("\n"))) return;
-    saveVars(nv); };
+  if (!cs || !$("#s_st")) return;
+  const eq = ctlEq();
+  const upd = () => {
+    const st = +$("#s_st").value, cr2 = +$("#s_cr").value, gr = +$("#s_gr").value, t = st + cr2 + gr, cash = 100 - t;
+    cs.STOCK_SHARE = (st / 100).toFixed(2); cs.CRYPTO_SHARE = (cr2 / 100).toFixed(2); cs.GRID_SHARE = (gr / 100).toFixed(2);
+    cs.MAX_DRAWDOWN = ($("#c_kill").value / 100).toFixed(2); cs.GRID_RANGE = ($("#c_rng").value / 100).toFixed(3); cs.GRID_LEVELS = $("#c_lvl").value;
+    document.querySelectorAll("#view input[type=range]").forEach(r => { const e = $("#" + r.id + "_v"); if (e) e.textContent = r.value + r.dataset.u; });
+    [["s_st", st], ["s_cr", cr2], ["s_gr", gr]].forEach(([id, p]) => { const e = $("#" + id + "_d"); if (e) e.textContent = eq ? "· " + usd(eq * p / 100, 0) : ""; });
+    const segs = [[st, "var(--acc)", "📈 Stocks"], [cr2, "#a78bfa", "🪙 Crypto"], [gr, "#f472b6", "🕸️ Grid"], [Math.max(0, cash), "#334155", "💵 Cash"]];
+    $("#c_bar").innerHTML = segs.map(([p, col]) => `<i style="width:${Math.min(100, p)}%;background:${col}"></i>`).join("");
+    $("#c_leg").innerHTML = segs.map(([p, col, n]) => `<span><i class="dot" style="background:${col}"></i>${n} ${p}%</span>`).join("");
+    const sc = $("#s_cash"); sc.textContent = t > 100 ? "—" : cash + "%" + (eq ? " · " + usd(eq * cash / 100, 0) : ""); 
+    const tt = $("#s_tot"); tt.innerHTML = t > 100 ? `<span class="down">⚠️ Total is ${t}%. Lower one of the bots to reach 100% or less.</span>` : `Total used ${t}% of ${eq ? usd(eq, 0) : "the account"}.`;
+    // kill switch
+    const k = +$("#c_kill").value, si = stratInfo(cs.STRATEGY), dd = si.dd != null ? Math.abs(si.dd) : null;
+    const kb = $("#c_kbar"); kb.style.width = (k / 60 * 100) + "%"; kb.style.background = k < 20 ? "var(--down)" : dd && k < dd ? "var(--warn)" : "var(--up)";
+    $("#c_ktxt").innerHTML = (eq ? `If the account drops from its highest value by ${k}% (from ${usd(eq, 0)} today that is below <b>${usd(eq * (1 - k / 100), 0)}</b>), the bots stop trading until you reset the switch on GitHub.` :
+      `If the account drops ${k}% from its highest value, the bots stop trading until you reset the switch.`) +
+      (dd && k < dd ? `<div class="down" style="margin-top:6px">⚠️ ${esc(si.name)} has dropped about ${dd}% in backtests. At ${k}% the switch will probably stop it during a normal bad stretch, before it recovers.</div>`
+        : dd ? `<div class="up" style="margin-top:6px">✓ Leaves room for this strategy's normal swings (about -${dd}% in backtests).</div>` : "");
+    // grid
+    const step = ctlStep(cs) * 100, ok = step > 0.3, lvMoney = eq ? eq * gr / 100 / Math.max(1, (cs.GRID_COINS || "").split(",").filter(Boolean).length) / parseInt(cs.GRID_LEVELS) : null;
+    $("#c_grid").style.opacity = gr ? 1 : .55;
+    $("#c_gtxt").innerHTML = (gr ? "" : `<div class="dim">The grid bot is at 0%, so it is off.</div>`) +
+      `Each step is <b class="${ok ? "up" : "down"}">${step.toFixed(2)}%</b>. Fees for a buy + sell are about 0.30%, so each finished trade earns about
+      <b class="${ok ? "up" : "down"}">${(step - 0.3).toFixed(2)}%</b>.` + (lvMoney ? ` About ${usd(lvMoney, 0)} per slice.` : "") +
+      (ok ? "" : `<div class="down" style="margin-top:6px">⚠️ Steps smaller than the fees lose money on every trade. Make the range wider or use fewer levels.</div>`) +
+      (step > 1.5 ? `<div class="dim" style="margin-top:6px">Wide steps: fewer trades, but more profit per trade.</div>` : "");
+    // changes bar
+    const d = ctlDiff(), bar = $("#c_save");
+    bar.classList.toggle("dirty", d.length > 0);
+    $("#c_cnt").textContent = d.length ? `${d.length} change${d.length > 1 ? "s" : ""} not saved` : "✓ No changes";
+    $("#c_list").textContent = d.map(x => `${CTL_NAMES[x.k].replace(/^[^A-Za-z]+/, "")}: ${x.to}`).join(" · ");
+    $("#capply").disabled = ctlBusy || !d.length; $("#cundo").style.display = d.length ? "" : "none";
+    return t;
+  };
+  document.querySelectorAll("#view input[type=range]").forEach(r => r.oninput = upd);
+  document.querySelectorAll("[data-pick]").forEach(el => el.onclick = e => { if (e.target.closest("[data-strat]")) return; vib(); cs[el.dataset.grp] = el.dataset.pick;
+    document.querySelectorAll(`[data-grp="${el.dataset.grp}"]`).forEach(o => o.classList.toggle("on", o === el)); upd(); });
+  document.querySelectorAll("[data-coin]").forEach(el => el.onclick = () => { vib(); el.classList.toggle("on");
+    cs.GRID_COINS = [...document.querySelectorAll("[data-coin].on")].map(x => x.dataset.coin).join(","); upd(); });
+  document.querySelectorAll("[data-preset]").forEach(el => el.onclick = () => { vib(); Object.assign(cs, PRESETS[el.dataset.preset].v); ctlMsg = ""; render(); });
+  const ca = $("#c_all"); if (ca) ca.onclick = () => { ctlAll = !ctlAll; render(); };
+  $("#cundo").onclick = () => { cs = { ...vars }; ctlMsg = ""; render(); };
+  $("#capply").onclick = () => {
+    const t = upd();
+    if (t > 100) { ctlMsg = "The split adds up to more than 100%. Lower one of the bots."; render(); return; }
+    if (parseFloat(cs.GRID_SHARE) > 0 && !cs.GRID_COINS) { ctlMsg = "Choose at least one grid coin (or set the grid bot to 0%)."; render(); return; }
+    const d = ctlDiff(); if (!d.length) return;
+    if (!confirm("Save these changes?\n\n" + d.map(x => `${CTL_NAMES[x.k]}: ${x.from} → ${x.to}`).join("\n"))) return;
+    const nv = {}; d.forEach(x => nv[x.k] = cs[x.k]); saveVars(nv); };
+  upd();
 }
 
 // ======================= EXTRA FEATURES =======================
@@ -970,40 +1199,85 @@ function tradeView(id) {
     ${w.next ? `<div class="card"><b>What happens next</b><div class="why">${esc(w.next)}</div></div>` : ""}`;
 }
 
+function planOrdersCard() {
+  const st = data.bots.stocks, x = st && st.extra, O = (x && x.orders) || [], es = ex("stocks");
+  if (!st) return "";
+  const when = x && x.run_at ? x.run_at : st.updated, dry = x && x.dry_run;
+  const nx = nextRuns(), legOfSym = s => { const c = es && es.symbols && es.symbols[s]; return c && c[0] ? c[0] : null; };
+  if (!O.length) return `<div class="card"><b>🧾 Orders</b><div class="dim" style="margin-top:6px">The last stock run (${fmtD(when)}) needed no orders. Next run in ${nx.stocks}.</div></div>`;
+  const buys = O.filter(o => o.side === "buy"), sells = O.filter(o => o.side === "sell");
+  const tb = buys.reduce((s, o) => s + o.usd, 0), ts = sells.reduce((s, o) => s + o.usd, 0);
+  const row = o => { const c = legOfSym(o.sym), k = c ? c.leg : null;
+    return `<div class="ord" data-sym="${esc(o.sym)}"><div class="row"><span><span class="pill ${o.side}">${o.side.toUpperCase()}</span> <b class="sym">${esc(o.sym)}</b></span><b>${usd(o.usd, 0)}</b></div>
+      <div class="row dim" style="font-size:12px"><span>${o.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} shares${k ? ` · ${legIcon(k)} ${esc(legName(k))}` : ""}</span><span>›</span></div>
+      ${c && c.why && c.why[0] ? `<div class="why" style="font-size:12px;margin-top:4px">${esc(c.why[0])}</div>` : ""}</div>`; };
+  return `<div class="card ${dry ? "dryrun" : ""}"><div class="row"><b>${dry ? "🧪 Planned orders (dry run)" : "🧾 Orders of the last run"}</b><span class="dim">${fmtD(when)}</span></div>
+    <div class="dim" style="font-size:12px;margin:4px 0 8px">${dry ? `The bot decided these but placed <b>no orders</b> (market closed). The real paper orders go in at the next run, in ${nx.stocks}, with live prices, so numbers can shift a little.`
+      : "Placed at the market open on that day."}</div>
+    <div class="grid2"><div class="mini2"><div class="dim">Buys</div><b class="up">${buys.length} · ${usd(tb, 0)}</b></div><div class="mini2"><div class="dim">Sells</div><b class="down">${sells.length} · ${usd(ts, 0)}</b></div></div>
+    ${sells.map(row).join("")}${buys.map(row).join("")}</div>`;
+}
+function timelineCard() {
+  const nr = nextRuns(), sw = nextSwitch(), dd = Math.max(0, Math.ceil((sw - Date.now()) / 864e5));
+  const ev = [["📈", "Stock bot run", `in ${nr.stocks}`, "Checks every strategy, sells first, then buys with the cash."],
+    ["🔄", "Monthly switch", `${fmtD(sw)} · in ${dd} d`, "Momentum strategies swap the stocks that left their top list for the new leaders."],
+    ["🪙", "Crypto check", `in ${nr.crypto}`, "Every night at 02:15: holds a coin above its 50-day average, sells below."],
+    ["🕸️", "Grid check", `in ${nr.grid}`, "Every hour: refreshes buy and sell orders around the price."]];
+  return `<div class="card"><b>🗓 Coming up</b>${ev.map(([i, t, w, d]) => `<div class="tl"><span class="tli">${i}</span><div style="flex:1"><div class="row"><b>${t}</b><span class="dim">${w}</span></div>
+    <div class="dim" style="font-size:12px">${d}</div></div></div>`).join("")}</div>`;
+}
+function gridLadder(coin) {
+  const g = gridInfo(coin), pp = (data.latest.positions || []).find(x => x.symbol === coin), price = pp ? pp.price : (g.low + g.high) / 2;
+  const sl = gridSlices(coin), lv = []; for (let i = g.n - 1; i >= 0; i--) lv.push(g.low + i * g.step);
+  let marked = false;
+  return `<div class="ladder">${lv.map(L => { const sell = sl.find(s => Math.abs(s.sell - L) < g.step / 2), cur = !marked && L < price;
+      const line = cur ? (marked = true, `<div class="lv now"><span>▶ now</span><b>${usd(price, 0)}</b></div>`) : "";
+      return line + `<div class="lv ${L > price ? (sell ? "s" : "") : "b"}"><span>${usd(L, 0)}</span><span class="dim">${L > price ? (sell ? "sell order (slice from " + usd(sell.p, 0) + ")" : "—") : "buy order"}</span></div>`; }).join("")}
+    ${!marked ? `<div class="lv now"><span>▶ now</span><b>${usd(price, 0)}</b></div>` : ""}</div>`;
+}
 function planView() {
-  const es = ex("stocks"), ec = ex("crypto"), gr = data.bots.grid;
-  let h = nextCard();
+  const es = ex("stocks"), ec = ex("crypto"), gr = data.bots.grid, st = data.bots.stocks;
+  let h = `<div class="hero2"><div class="row"><b style="font-size:17px">📋 The plan</b><span class="dim">${st ? "stock run " + ago(st.updated) : "no stock run yet"}</span></div>
+    <div class="dim" style="margin-top:4px">What each bot will do next, and why.</div></div>` + planOrdersCard() + timelineCard();
   if (es) {
     Object.entries(es.legs).forEach(([k, L]) => {
-      const pl = (es.plan || {})[k] || {}, w = (es.watch || {})[k] || [], ifs = pl.if_switch_today;
-      h += `<div class="card"><div class="row"><span class="sym">${esc(L.name)}</span><span class="tag">${L.schedule === "monthly" ? "switches monthly" : "checks daily"} · ${Math.round((L.share || 0) * 100)}%</span></div>
-        <div class="dim" style="margin:4px 0 8px">${esc(L.how)}</div>
-        ${(pl.sell || []).length || (pl.buy || []).length ? `<div class="why">Last run: ${pl.sell.length ? "sold " + pl.sell.map(x => `<b>${esc(x[0])}</b> (${esc(x[1])})`).join(", ") : ""} ${pl.buy.length ? "bought " + pl.buy.map(x => `<b>${esc(x)}</b>`).join(", ") : ""}</div>` : ""}
-        ${ifs ? `<div class="dim" style="margin-top:6px">If the switch were today:</div><div style="margin:4px 0 6px">
+      const pl = (es.plan || {})[k] || {}, w = (es.watch || {})[k] || [], ifs = pl.if_switch_today, book = st && st.book && st.book[k];
+      const mine = (data.latest.positions || []).filter(p => (p.owners || []).includes(k));
+      const mx = Math.max(1e-9, ...w.map(x => Math.abs(x.r126 || 0)));
+      h += `<div class="card"><div class="row"><span class="sym" ${LIB[k] ? `data-strat="${k}"` : ""}>${legIcon(k)} ${esc(L.name)} ${LIB[k] ? '<span class="dim">ⓘ</span>' : ""}</span>
+          <span class="tag">${L.schedule === "monthly" ? "monthly" : "daily"} · ${Math.round((L.share || 0) * 100)}%</span></div>
+        <div class="dim" style="margin:4px 0 8px;font-size:13px">${esc(L.how)}</div>
+        ${book ? `<div class="row" style="font-size:13px"><span class="dim">Money in it</span><span><b>${usd(book.value, 0)}</b> <span class="${cls(book.value - book.start)}">(${pct((book.value / book.start - 1) * 100)})</span></span></div>` : ""}
+        ${mine.length ? `<div style="margin:6px 0">${mine.map(p => `<span class="pill keep" data-sym="${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pl_pct)}">${pct(p.pl_pct)}</span></span>`).join("")}</div>` : `<div class="dim" style="font-size:12px">Holds nothing right now.</div>`}
+        ${(pl.sell || []).length || (pl.buy || []).length ? `<div class="why" style="margin-top:6px">${st && st.extra && st.extra.dry_run ? "Plan" : "Last run"}: ${pl.sell.length ? "sell " + pl.sell.map(x => `<b>${esc(x[0])}</b> (${esc(x[1])})`).join(", ") + " " : ""}${pl.buy.length ? "buy " + pl.buy.map(x => `<b>${esc(x)}</b>`).join(", ") : ""}</div>` : ""}
+        ${ifs ? `<div class="dim" style="margin-top:8px;font-size:12px">If the monthly switch were today:</div><div style="margin:4px 0 6px">
           ${ifs.keep.map(x => `<span class="pill keep" data-sym="${esc(x)}">keep ${esc(x)}</span>`).join("")}
           ${ifs.sell.map(x => `<span class="pill sell" data-sym="${esc(x)}">sell ${esc(x)}</span>`).join("")}
-          ${ifs.buy.map(x => `<span class="pill buy">buy ${esc(x)}</span>`).join("")}</div>` : ""}
-        ${w.length ? `<div class="dim" style="margin-top:6px">${k === "rev62" ? "Closest to a buy signal:" : "Ranking today:"}</div>
-          <table class="tbl">${w.map(x => x.rank !== undefined ? `<tr><td>#${x.rank}</td><td><b>${esc(x.sym)}</b> ${x.held ? '<span class="tag">held</span>' : ""}</td>
-            <td class="${cls(x.r126)}">${P0(x.r126)} 6m</td><td class="${cls(x.r21)}">${P0(x.r21)} 1m</td></tr>`
-            : `<tr><td><b>${esc(x.sym)}</b></td><td colspan="3" class="dim">${esc(x.note)}</td></tr>`).join("")}</table>` : ""}</div>`; });
-    h += `<div class="dim card">Plan as of the close of ${fmtD(es.asof)}. It updates after every stock run.</div>`;
-  } else h += `<div class="card empty">The stock plan appears after the stock bot's next run (Monday 16:40 Athens).</div>`;
-  if (ec && ec.coins) {
-    h += `<div class="card"><div class="row"><span class="sym">${esc(legName(Object.keys(ec.legs)[0] || "s901"))}</span><span class="tag">checks nightly 02:15</span></div>
-      <div class="dim" style="margin:4px 0 8px">${esc(legHow(Object.keys(ec.legs)[0] || "s901"))}</div>
-      ${Object.entries(ec.coins).map(([c, x]) => { const d = x.sma50 ? x.price / x.sma50 - 1 : null;
-        return `<div class="pos"><div class="row"><b>${c}</b><span>${usd(x.price || 0, 0)}</span></div>
-          <div class="row dim"><span>50-day average ${usd(x.sma50 || 0, 0)}</span><span class="${cls(d)}">${d === null ? "" : (d >= 0 ? "above by " : "below by ") + Math.abs(d * 100).toFixed(1) + "%"}</span></div>
-          <div class="why">${d === null ? "" : d >= 0 ? "Holds it. Sells if it closes below the average." : "Not holding. Buys if it closes above the average."}</div></div>`; }).join("")}</div>`;
+          ${ifs.buy.map(x => `<span class="pill buy" data-sym="${esc(x)}">buy ${esc(x)}</span>`).join("")}</div>` : ""}
+        ${w.length ? `<div class="dim" style="margin-top:8px;font-size:12px">${k === "rev62" ? "Closest to a buy signal:" : "Ranking today (6-month rise):"}</div>
+          ${w.map(x => x.rank !== undefined ? `<div class="rk" data-sym="${esc(x.sym)}"><span class="dim" style="width:26px">#${x.rank}</span><b style="width:62px">${esc(x.sym)}</b>
+            <div class="bar" style="flex:1"><i style="width:${Math.abs(x.r126 || 0) / mx * 100}%;background:${(x.r126 || 0) >= 0 ? "var(--up)" : "var(--down)"}"></i></div>
+            <span class="${cls(x.r126)}" style="width:58px;text-align:right">${P0(x.r126)}</span>${x.held ? '<span class="mini keep">held</span>' : ""}</div>`
+            : `<div class="rk" data-sym="${esc(x.sym)}"><b style="width:62px">${esc(x.sym)}</b><span class="dim" style="flex:1;font-size:12px">${esc(x.note)}</span></div>`).join("")}` : ""}</div>`; });
+    h += `<div class="dim card" style="font-size:12px">Stock plan as of the close of ${fmtD(es.asof)}. It updates after every stock run.</div>`;
+  } else h += `<div class="card empty">The stock plan appears after the stock bot's next run.</div>`;
+  if (ec && ec.coins) { const k = Object.keys(ec.legs)[0] || "s901";
+    h += `<div class="card"><div class="row"><span class="sym" data-strat="${k}">${legIcon(k)} ${esc(legName(k))} <span class="dim">ⓘ</span></span><span class="tag">nightly 02:15</span></div>
+      <div class="dim" style="margin:4px 0 8px;font-size:13px">${esc(legHow(k))}</div>
+      ${Object.entries(ec.coins).map(([c, x]) => { const d = x.sma50 ? x.price / x.sma50 - 1 : null, pos = d === null ? 50 : Math.max(3, Math.min(97, 50 + d * 250));
+        return `<div class="pos" data-sym="${esc(c)}"><div class="row"><b>${c}</b><span>${usd(x.price || 0, 0)}</span></div>
+          <div class="gauge"><i class="mid"></i><i class="dotg ${d >= 0 ? "up" : "down"}" style="left:${pos}%"></i></div>
+          <div class="row dim" style="font-size:12px"><span>sell zone</span><span>50-day average ${usd(x.sma50 || 0, 0)}</span><span>hold zone</span></div>
+          <div class="why">${d === null ? "" : d >= 0 ? `✅ Holds. ${Math.abs(d * 100).toFixed(1)}% above the average; sells if it closes below ${usd(x.sma50, 0)}.` : `⏸ Not holding. ${Math.abs(d * 100).toFixed(1)}% below the average; buys if it closes above ${usd(x.sma50, 0)}.`}</div></div>`; }).join("")}</div>`;
   }
   if (gr && gr.grids) {
-    h += `<div class="card"><div class="row"><span class="sym">Crypto Grid Trader</span><span class="tag">checks hourly</span></div>
-      <div class="dim" style="margin:4px 0 8px">Splits its money into slices across a price range: buys a slice every time the price falls one step, sells it one step higher.</div>
+    h += `<div class="card"><div class="row"><span class="sym" data-strat="grid">🕸️ Crypto Grid Trader <span class="dim">ⓘ</span></span><span class="tag">hourly</span></div>
+      <div class="dim" style="margin:4px 0 8px;font-size:13px">Buys a slice every time the price falls one step, sells it one step higher.</div>
       ${Object.keys(gr.grids).map(c => { const g = gridInfo(c); return `<div class="pos"><div class="row"><b>${c}</b><span>${usd(g.low, 0)} – ${usd(g.high, 0)}</span></div>
-        <div class="row dim"><span>${g.n} levels · step ${usd(g.step)} (${(g.pct * 100).toFixed(2)}%)</span><span>${g.open_orders} orders waiting</span></div>
-        ${g.pct < .003 ? `<div class="why warn">⚠ Step ${(g.pct * 100).toFixed(2)}% is smaller than the fees for a buy+sell (≈0.30%): every round trip loses money. Set the grid range to ±3% or more in Control.</div>` : ""}
-        <div class="why">Profit so far ${usd(g.profit)} from ${g.fills} fills. If the price leaves the range, the grid is rebuilt around the new price.</div></div>`; }).join("")}</div>`;
+        <div class="row dim" style="font-size:12px"><span>${g.n} levels · step ${usd(g.step)} (${(g.pct * 100).toFixed(2)}%)</span><span>${g.open_orders} orders waiting</span></div>
+        ${g.pct < .003 ? `<div class="why warn">⚠ Step ${(g.pct * 100).toFixed(2)}% is smaller than the fees for a buy + sell (≈0.30%), so every round trip loses money. Set the range to ±3% or more in Control.</div>` : ""}
+        ${gridLadder(c)}
+        <div class="why">Profit so far ${usd(g.profit)} from ${g.fills} fills. If the price leaves the range, the grid is rebuilt around it.</div></div>`; }).join("")}</div>`;
   }
   return h;
 }
@@ -1197,7 +1471,7 @@ function stratPage(k) {
     ${sec("⚠️ Risks", s.bad.map(x => `<div class="why down">✗ <span style="color:var(--text)">${x}</span></div>`).join(""))}
     ${inCombos.length ? sec("🧩 Used in mixes", `<div class="why">${inCombos.map(n => `<span class="tag">${esc(n)}</span> = ${COMBOS[n].map(x => LIB[x].name).join(" + ")}`).join("<br>")}</div>`) : ""}
     ${sec("📏 About the numbers", `<div class="dim why">${s.bt ? "Backtest 2017 → Dec 2026 with Alpaca costs, run over 50 scenarios (different start dates, delays, missing stocks). They use today's list of stocks, which flatters the past (real results are usually clearly lower). Not a promise." : "Tested in our labs but not in the final top list, so no headline numbers are shown."}</div>`)}
-    ${s.key ? `<div class="card"><button class="btn" data-go="ctl">Use it: Control → Strategy ${esc(s.key)}</button></div>` : ""}`;
+    ${s.key ? `<div class="card"><button class="btn" data-use="${esc(s.key)}">🎛️ Use ${esc(s.name)}</button><div class="dim" style="font-size:12px;margin-top:6px">Opens Control with it selected. Nothing changes until you press Save.</div></div>` : ""}`;
 }
 
 
@@ -1224,11 +1498,13 @@ function render() {
   else if (view === "more") html += `<div class="card">${[["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch, grid"],
       ["set", "⚙️", "Settings", "tokens, keys, lock, theme"]].map(([v, i, t, d]) => `<div class="menu" data-go="${v}"><span style="font-size:22px">${i}</span><div style="flex:1"><b>${t}</b><div class="dim">${d}</div></div><span class="dim">›</span></div>`).join("")}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots, plan: planView, stats: statsView }[view]();
+  window.__tqFocus = document.activeElement && document.activeElement.id === "tq";
   $("#view").innerHTML = html;
   if (view === "ctl") wireControl();
   document.querySelectorAll("[data-sym]").forEach(el => el.onclick = () => { vib(); prev = /^(sym|trade|strategy):/.test(view) ? prev : view; view = "sym:" + el.dataset.sym; render(); scrollTo(0, 0); });
   document.querySelectorAll("[data-strat]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "strategy:" + el.dataset.strat; render(); scrollTo(0, 0); });
   document.querySelectorAll("[data-trade]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "trade:" + el.dataset.trade; render(); scrollTo(0, 0); });
+  document.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { vib(); ctlPick = el.dataset.use; view = "ctl"; render(); scrollTo(0, 0); if (ctok() && !vars) loadVars(); });
   document.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { vib(); view = el.dataset.go; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
   if (view === "home") wireChart();
   const bk = $("#back"); if (bk) bk.onclick = () => { vib(); history.back(); };
@@ -1238,7 +1514,12 @@ function render() {
   const tl = $("#t_lock"); if (tl) tl.onclick = async () => { if (LS.getItem("tb_lock")) LS.removeItem("tb_lock"); else await setupLock(); render(); };
   const tt = $("#t_theme"); if (tt) tt.onclick = () => { LS.setItem("tb_theme", LS.getItem("tb_theme") === "light" ? "dark" : "light"); applyTheme(); render(); };
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); });
-  document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); render(); });
+  document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); tlim = 60; render(); });
+  document.querySelectorAll("[data-ts]").forEach(b => b.onclick = () => { LS.setItem("tb_ts", b.dataset.ts); tlim = 60; render(); });
+  document.querySelectorAll("[data-hset]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.hset.split(":"); LS.setItem(k, v); render(); });
+  const tm = $("#tmore"); if (tm) tm.onclick = () => { tlim += 100; render(); };
+  const tqi = $("#tq"); if (tqi) { tqi.oninput = () => { tq = tqi.value; tlim = 60; clearTimeout(window.__tqT); window.__tqT = setTimeout(() => { render(); const e = $("#tq"); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 250); };
+    if (window.__tqFocus) { tqi.focus(); tqi.setSelectionRange(tqi.value.length, tqi.value.length); } }
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
   const sv = $("#save");
   if (sv) sv.onclick = () => { LS.setItem("tb_token", $("#tok").value.trim()); LS.setItem("tb_repo", $("#repo").value.trim());
