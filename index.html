@@ -75,6 +75,24 @@
   .cal { display:grid; grid-template-columns:repeat(14, 1fr); gap:3px; margin-top:8px; } .cal div { aspect-ratio:1; border-radius:4px; }
   .menu { display:flex; align-items:center; gap:12px; padding:14px 4px; border-top:1px solid var(--line); font-size:15px; } .menu:first-child { border-top:none; }
   [data-trade], [data-go] { cursor:pointer; }
+  .greet { display:flex; justify-content:space-between; align-items:center; padding:6px 4px 2px; } .gt { font-size:20px; font-weight:700; margin-top:2px; }
+  .mk { display:flex; align-items:center; gap:6px; font-size:12px; padding:6px 10px; border-radius:999px; background:var(--card); border:1px solid var(--line); color:var(--dim); }
+  .mk .pulse { width:8px; height:8px; border-radius:50%; background:var(--dim); } .mk.on { color:var(--up); } .mk.on .pulse { background:var(--up); box-shadow:0 0 0 0 rgba(52,211,153,.6); animation:pl 1.8s infinite; }
+  @keyframes pl { 70% { box-shadow:0 0 0 8px rgba(52,211,153,0); } 100% { box-shadow:0 0 0 0 rgba(52,211,153,0); } }
+  .hero2 { border-radius:22px; padding:16px; margin:10px 0; border:1px solid #2a3a63; background:radial-gradient(130% 120% at 0% 0%, #1d3b6e 0%, #121a33 55%, #0f1529 100%); }
+  .hero2.neg { background:radial-gradient(130% 120% at 0% 0%, #4a1f2c 0%, #1a1626 55%, #0f1529 100%); border-color:#4b2a3a; }
+  .hv { font-size:42px; font-weight:800; letter-spacing:-.03em; margin:4px 0 8px; font-variant-numeric:tabular-nums; }
+  .kpis { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; } .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px; }
+  .kv { font-weight:700; font-size:15px; margin:3px 0 1px; font-variant-numeric:tabular-nums; }
+  .sh { display:flex; justify-content:space-between; align-items:center; margin:16px 4px 6px; font-size:16px; }
+  .bots { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; scroll-snap-type:x mandatory; } .bot { flex:0 0 46%; scroll-snap-align:start; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; }
+  .bn { font-weight:700; margin-top:6px; } .bv { font-size:20px; font-weight:700; margin-top:6px; }
+  .st { font-size:11px; } .st.ok { color:var(--up); } .st.warn { color:var(--warn); } .st.bad { color:var(--down); } .st.off { color:var(--dim); }
+  .warnc { border-color:#5b4a1d; background:linear-gradient(180deg, rgba(251,191,36,.10), var(--card)); }
+  .mv { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); } .mv:first-of-type { border-top:none; }
+  .mv .bar { flex:1; height:8px; position:relative; background:#0f1426; border-radius:99px; } .mv .bar div { position:absolute; top:0; bottom:0; border-radius:99px; }
+  body.light .hero2 { background:radial-gradient(130% 120% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; } body.light .hero2.neg { background:radial-gradient(130% 120% at 0% 0%, #ffe1e1 0%, #ffffff 60%); }
+  body.light .mv .bar { background:#eef1f8; }
   .toggle { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
 </style>
 </head>
@@ -316,24 +334,101 @@ function wireChart() {
   svg.addEventListener("touchend", end); svg.addEventListener("mousemove", move); svg.addEventListener("mouseleave", end);
 }
 
+function marketStatus() {
+  const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })), wd = ny.getDay(), m = ny.getHours() * 60 + ny.getMinutes();
+  const hol = (ny.getMonth() === 0 && ny.getDate() === 1) || (ny.getMonth() === 11 && ny.getDate() === 25) || (ny.getMonth() === 6 && ny.getDate() === 4);
+  const open = wd > 0 && wd < 6 && !hol && m >= 570 && m < 960;
+  if (open) { const left = 960 - m; return { open, txt: `US market open · closes in ${Math.floor(left / 60)}h ${left % 60}m` }; }
+  let d = new Date(ny), add = m >= 960 || wd === 0 || wd === 6 || hol ? 1 : 0; d.setDate(d.getDate() + add);
+  while (d.getDay() === 0 || d.getDay() === 6 || (d.getMonth() === 0 && d.getDate() === 1) || (d.getMonth() === 11 && d.getDate() === 25)) d.setDate(d.getDate() + 1);
+  d.setHours(9, 30, 0, 0); const mins = Math.round((d - ny) / 6e4);
+  return { open, txt: `US market closed · opens in ${mins >= 1440 ? Math.floor(mins / 1440) + "d " : ""}${Math.floor(mins % 1440 / 60)}h ${mins % 60}m` };
+}
+function nextRuns() {
+  const now = new Date(), at = (h, m, days) => { for (let i = 0; i < 8; i++) { const d = new Date(now); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
+      if (d > now && (!days || days.includes(d.getDay()))) return d; } return null; };
+  const g = new Date(now); g.setMinutes(5, 0, 0); if (g <= now) g.setHours(g.getHours() + 1);
+  const until = d => { const s = Math.round((d - now) / 6e4); return s >= 1440 ? `${Math.floor(s / 1440)}d ${Math.floor(s % 1440 / 60)}h` : `${Math.floor(s / 60)}h ${s % 60}m`; };
+  return { stocks: until(at(16, 40, [1, 2, 3, 4, 5])), crypto: until(at(2, 15)), grid: until(g) };
+}
+function botCards() {
+  const ps = data.latest.positions || [], nr = nextRuns(), lim = { stocks: 80, crypto: 26, grid: 3 };
+  const info = { stocks: ["📈", "Stock bot", ps.filter(p => p.kind === "stock")], crypto: ["🪙", "Crypto Trend Rider", ps.filter(p => (p.owners || []).some(o => o !== "grid") && p.kind === "crypto")],
+    grid: ["🔁", "Crypto Grid Trader", ps.filter(p => (p.owners || []).includes("grid"))] };
+  const share = vars ? { stocks: +vars.STOCK_SHARE, crypto: +vars.CRYPTO_SHARE, grid: +vars.GRID_SHARE } : null;
+  return `<div class="bots">${BOTS[cfg().mode].map(b => { const s = data.bots[b], [ic, nm, mine] = info[b];
+    const val = mine.reduce((t, p) => t + p.value, 0), pl = mine.reduce((t, p) => t + p.pl, 0);
+    const bad = s && (s.lines || []).some(l => /ERROR|STOP|FAILED/.test(l)), late = !s || (Date.now() - new Date(s.updated)) / 36e5 > lim[b];
+    const st = !s ? ["off", "no run yet"] : bad ? ["bad", "needs a look"] : late ? ["warn", "late"] : ["ok", "running"];
+    const strat = b === "stocks" && s && s.extra ? (ex("stocks") ? Object.values(ex("stocks").legs).map(l => l.name).join(" + ") : s.extra.strategy) : "";
+    return `<div class="bot" data-go="bots"><div class="row"><span style="font-size:20px">${ic}</span><span class="st ${st[0]}">● ${st[1]}</span></div>
+      <div class="bn">${nm}</div><div class="dim" style="min-height:16px">${esc(strat || (share ? Math.round(share[b] * 100) + "% of account" : ""))}</div>
+      <div class="bv">${usd(val, 0)}</div><div class="${cls(pl)}" style="font-size:13px">${pl >= 0 ? "+" : ""}${usd(pl)} open</div>
+      <div class="dim" style="margin-top:6px">${s ? "ran " + ago(s.updated) : ""}<br>next in ${nr[b]}</div></div>`; }).join("")}</div>`;
+}
+function donut(parts) {
+  const tot = parts.reduce((s, p) => s + p[1], 0) || 1, R = 34, C = 2 * Math.PI * R; let off = 0;
+  return `<svg viewBox="0 0 90 90" width="96" height="96"><circle cx="45" cy="45" r="${R}" fill="none" stroke="var(--line)" stroke-width="11"/>
+    ${parts.map(([, v, c]) => { const L = v / tot * C, el = `<circle cx="45" cy="45" r="${R}" fill="none" stroke="${c}" stroke-width="11" stroke-dasharray="${L} ${C - L}" stroke-dashoffset="${-off}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>`; off += L; return el; }).join("")}
+    <text x="45" y="49" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--text)">${Math.round((1 - parts[parts.length - 1][1] / tot) * 100)}%</text></svg>`;
+}
 function home() {
-  const a = data.latest.account, h = data.history, c = cfg();
+  const a = data.latest.account, h = data.history, c = cfg(), d = dailySeries();
   const first = h.length ? h[0][1] : a.equity;
   const dayAgo = h.filter(([t]) => Date.now() - new Date(t) >= 864e5).pop();
   const d1 = liveOn() && a.last_equity > 0 ? a.last_equity : dayAgo && dayAgo[1];
-  const day = d1 ? (a.equity / d1 - 1) * 100 : 0;
-  const total = (a.equity / first - 1) * 100;
-  const dd = data.peak ? (a.equity / data.peak - 1) : 0;
-  const used = Math.min(1, Math.abs(dd) / c.kill);
+  const dayUsd = d1 ? a.equity - d1 : 0, day = d1 ? (a.equity / d1 - 1) * 100 : 0, totUsd = a.equity - first, total = (a.equity / first - 1) * 100;
+  const back = days => { const t = Date.now() - days * 864e5, x = d.filter(([k]) => new Date(k) <= t).pop() || d[0]; return x ? a.equity - x[1] : 0; };
+  const dd = data.peak ? (a.equity / data.peak - 1) : 0, used = Math.min(1, Math.abs(dd) / c.kill);
   const mcol = used < .5 ? "var(--up)" : used < .8 ? "var(--warn)" : "var(--down)";
-  return `<div class="card hero"><div class="dim">Account value · ${liveAt && Date.now() - liveAt < 60000 ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</div>
-    <div class="big">${usd(a.equity)}</div>
-    <div class="row"><span class="${cls(day)}">${pct(day)} today</span><span class="${cls(total)}">${pct(total)} since start</span></div></div>
-    <div class="card"><div class="seg">${["1h", "1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(series())}</div>
-    ${alertsCard()}${overviewStats(a)}
-    <div class="card" data-go="plan"><div class="row"><span>🧭 <b>Next moves</b> <span class="dim">· monthly switch ${fmtD(nextSwitch())}</span></span><span class="dim">Plan ›</span></div></div>${compareCard()}
-    <div class="card"><div class="row"><span>Kill switch</span><span class="dim">${(dd * 100).toFixed(1)}% from peak · stops at -${(c.kill * 100).toFixed(0)}%</span></div>
-    <div class="meter"><div style="width:${(used * 100).toFixed(0)}%;background:${mcol}"></div></div></div>`;
+  const T = trades(), S = T.filter(f => f.pl !== undefined), st = tradeStats(T), fees = T.reduce((s, f) => s + (f.fee || 0), 0);
+  const ps = data.latest.positions || [], open = ps.reduce((s, p) => s + p.pl, 0);
+  const stk = ps.filter(p => p.kind === "stock").reduce((s, p) => s + p.value, 0), cry = ps.filter(p => p.kind === "crypto").reduce((s, p) => s + p.value, 0), cash = Math.max(0, a.equity - stk - cry);
+  const ms = marketStatus(), al = alerts().filter(x => x.bad), hr = new Date().getHours();
+  const hello = hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+  const isLive = liveAt && Date.now() - liveAt < 60000;
+  const movers = ps.slice().sort((x, y) => (y.today_pct || 0) - (x.today_pct || 0)), mx = Math.max(1, ...ps.map(p => Math.abs(p.today_pct || 0)));
+  const kpi = (k, v, sub, cl = "") => `<div class="kpi"><div class="dim">${k}</div><div class="kv ${cl}">${v}</div><div class="dim">${sub}</div></div>`;
+  const sgn = v => (v >= 0 ? "+" : "") + usd(v);
+  return `<div class="greet"><div><div class="dim">${hello}</div><div class="gt">Your bots ${al.length ? `need a look <span class="warn">⚠ ${al.length}</span>` : `are working <span class="up">✓</span>`}</div></div>
+      <div class="mk ${ms.open ? "on" : ""}"><span class="pulse"></span>${ms.open ? "Open" : "Closed"}</div></div>
+    <div class="hero2 ${day >= 0 ? "pos" : "neg"}">
+      <div class="row"><span class="dim">Total account value</span><span class="dim">${isLive ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</span></div>
+      <div class="hv">${usd(a.equity)}</div>
+      <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
+        <span class="chg ${day >= 0 ? "up" : "down"}">${day >= 0 ? "▲" : "▼"} ${sgn(dayUsd)} (${pct(day)}) today</span>
+        <span class="chg ${total >= 0 ? "up" : "down"}">${sgn(totUsd)} (${pct(total)}) all time</span></div>
+      <div class="seg" style="margin-top:14px">${["1h", "1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>
+      ${chart(series())}
+      <div class="dim" style="margin-top:2px">${ms.txt}</div></div>
+    <div class="kpis">${kpi("This week", sgn(back(7)), "change", cls(back(7)))}${kpi("This month", sgn(back(30)), "change", cls(back(30)))}
+      ${kpi("Open P/L", sgn(open), ps.length + " holdings", cls(open))}${kpi("Profit taken", sgn(st.realized), "after fees", cls(st.realized))}
+      ${kpi("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%", S.length + " closed")}${kpi("Fees paid", usd(fees, 2), T.length + " orders")}</div>
+    ${al.length ? `<div class="card warnc" data-go="bots">${al.slice(0, 3).map(x => `<div class="why">${x.ic} ${x.msg}</div>`).join("")}<div class="dim" style="margin-top:6px">Open Bots ›</div></div>` : ""}
+    <div class="sh"><b>Bots</b><span class="dim" data-go="more">manage ›</span></div>${botCards()}
+    <div class="card"><div class="row"><b>Where the money is</b><span class="dim">${usd(a.equity, 0)}</span></div>
+      <div class="row" style="margin-top:6px;gap:14px">${donut([["Stocks", stk, "var(--acc)"], ["Crypto", cry, "#a78bfa"], ["Cash", cash, "#334155"]])}
+      <div style="flex:1">${[["Stocks", stk, "var(--acc)"], ["Crypto", cry, "#a78bfa"], ["Cash", cash, "#64748b"]].map(([k, v, col]) =>
+        `<div class="row" style="padding:5px 0"><span><i class="dot" style="background:${col}"></i>${k}</span><span><b>${usd(v, 0)}</b> <span class="dim">${Math.round(v / (a.equity || 1) * 100)}%</span></span></div>`).join("")}
+      <div class="dim">The % in the ring = money at work</div></div></div></div>
+    ${movers.length ? `<div class="card"><div class="row"><b>Today's movers</b><span class="dim" data-go="pos">all ›</span></div>
+      ${movers.slice(0, 3).concat(movers.length > 4 ? movers.slice(-2) : movers.slice(3)).filter((p, i, A) => A.indexOf(p) === i).map(p => { const t = p.today_pct || 0;
+        return `<div class="mv" data-sym="${esc(p.symbol)}"><span class="sym" style="width:58px">${esc(p.symbol)}</span>
+        <div class="bar"><div style="width:${Math.abs(t) / mx * 50}%;${t >= 0 ? "left:50%;background:var(--up)" : `right:50%;background:var(--down)`}"></div></div>
+        <span class="${cls(t)}" style="width:62px;text-align:right">${pct(t)}</span></div>`; }).join("")}</div>` : ""}
+    <div class="card" data-go="plan"><div class="row"><b>🧭 Next moves</b><span class="dim">Plan ›</span></div>
+      <div class="row" style="margin-top:8px"><div><div class="kv" style="font-size:20px">${(() => { const ms2 = nextSwitch() - Date.now(); return Math.floor(ms2 / 864e5) + "d " + Math.floor(ms2 % 864e5 / 36e5) + "h"; })()}</div>
+      <div class="dim">to the monthly switch · ${fmtD(nextSwitch())}</div></div>
+      <div style="text-align:right">${(() => { const e = ex("stocks"), k = e && Object.keys(e.plan || {}).find(x => e.plan[x].if_switch_today), f = k && e.plan[k].if_switch_today;
+        return f ? `<div><span class="pill sell">${f.sell.length} sell</span><span class="pill buy">${f.buy.length} buy</span></div><div class="dim">if it were today</div>` : `<div class="dim">plan after next run</div>`; })()}</div></div></div>
+    <div class="card"><div class="row"><b>Latest activity</b><span class="dim" data-go="trades">all ›</span></div>
+      ${T.length ? T.slice(-5).reverse().map(t => `<div class="tr" data-trade="${esc(t.id)}"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
+        <div class="mid"><div><b>${esc(t.symbol)}</b> <span class="tag">${esc(legName(tradeWhy(t).leg || t.bot))}</span></div><div class="dim">${t.side} ${usd(t.qty * t.price)} · ${ago(t.time)}</div></div>
+        <div class="end">${t.pl !== undefined ? `<b class="${cls(t.pl)}">${sgn(t.pl)}</b><div class="dim">net</div>` : `<span class="dim">open</span>`}</div></div>`).join("") : `<div class="empty">No trades yet.</div>`}</div>
+    ${compareCard()}
+    <div class="card"><div class="row"><b>🛡 Safety</b><span class="dim">kill switch at -${(c.kill * 100).toFixed(0)}%</span></div>
+      <div class="meter" style="height:10px;margin-top:10px"><div style="width:${Math.max(2, used * 100).toFixed(0)}%;background:${mcol}"></div></div>
+      <div class="row dim" style="margin-top:6px"><span>${(dd * 100).toFixed(1)}% from the peak of ${usd(data.peak || a.equity, 0)}</span><span>${used < .5 ? "safe" : used < .8 ? "careful" : "close!"}</span></div></div>`;
 }
 
 function overviewStats(a) {
