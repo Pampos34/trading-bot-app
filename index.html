@@ -76,7 +76,7 @@
 const LS = localStorage;
 const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
                      mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
-let data = null, view = "home", err = "", range = "all", liveAt = null, liveErr = "";
+let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
 const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
 const BOTS = { paper: ["stocks", "crypto", "grid"], live: ["stocks"] };
@@ -141,6 +141,8 @@ async function live() {
     data.latest = { ...data.latest, account: { equity, cash: n(acc.cash) }, positions, updated: now };
     data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]);
     data.peak = Math.max(data.peak || 0, equity);
+    livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
+    loadHist(range);
     const fills = ords.filter(o => n(o.filled_qty) > 0).map(o => { const crypto = o.asset_class === "crypto";
       return { id: o.id, time: o.filled_at, symbol: crypto ? o.symbol.replace(/\/?USD$/, "") : o.symbol, side: o.side,
         qty: n(o.filled_qty), price: n(o.filled_avg_price), bot: crypto ? (o.type === "limit" ? "grid" : "crypto") : "stocks" }; });
@@ -175,26 +177,70 @@ function tradeStats(fills) {
   return { realized, n: fills.length, sells: sells.length, win: sells.length ? wins.length / sells.length * 100 : null, week, best, worst, byBot };
 }
 
-function chart(hist) {
-  const now = Date.now(), cut = { "1d": 864e5, "1w": 6048e5, "1m": 2592e6, all: Infinity }[range];
-  const h = hist.filter(([t]) => now - new Date(t) <= cut);
-  if (h.length < 2) return `<div class="empty">The chart fills in as the bots run (one point per hour).</div>`;
+// smooth line through the points (monotone cubic: no overshoot above/below real values)
+function smooth(P) {
+  const n = P.length; if (n < 3) return P.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  const dx = [], m = [], t = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1][0] - P[i][0] || 1e-6; m[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  let d = "M" + P[0][0].toFixed(1) + "," + P[0][1].toFixed(1);
+  for (let i = 0; i < n - 1; i++) { const h = dx[i] / 3;
+    d += ` C${(P[i][0] + h).toFixed(1)},${(P[i][1] + h * t[i]).toFixed(1)} ${(P[i + 1][0] - h).toFixed(1)},${(P[i + 1][1] - h * t[i + 1]).toFixed(1)} ${P[i + 1][0].toFixed(1)},${P[i + 1][1].toFixed(1)}`; }
+  return d;
+}
+
+const CUT = { "1h": 36e5, "1d": 864e5, "1w": 6048e5, "1m": 2592e6, all: Infinity };
+const PH = { "1h": "period=1D&timeframe=1Min", "1d": "period=1D&timeframe=5Min", "1w": "period=1W&timeframe=15Min",
+             "1m": "period=1M&timeframe=1H", all: "period=1A&timeframe=1D" };
+let phist = {}, phAt = {}, livePts = [];
+async function loadHist(r) {
+  if (!liveOn() || (phAt[r] && Date.now() - phAt[r] < 60000)) return;
+  phAt[r] = Date.now();
+  try {
+    let j; try { j = await alp(`/v2/account/portfolio/history?${PH[r]}&intraday_reporting=continuous`); }
+    catch (e) { j = await alp(`/v2/account/portfolio/history?${PH[r]}`); }
+    phist[r] = (j.timestamp || []).map((t, i) => [new Date(t * 1000).toISOString(), j.equity[i]]).filter(p => p[1] > 0);
+  } catch (e) { phist[r] = null; }
+  if (view === "home") render();
+}
+
+function series() {
+  const now = Date.now(), cut = CUT[range];
+  let h = (liveOn() && phist[range] && phist[range].length > 1 ? phist[range] : data.history.map(p => [p[0], p[1]]));
+  const last = h.length ? new Date(h[h.length - 1][0]).getTime() : 0;
+  h = h.concat(livePts.filter(p => new Date(p[0]).getTime() > last));
+  return h.filter(([t]) => now - new Date(t) <= cut);
+}
+
+function chart(h) {
+  if (h.length < 2) return `<div class="empty">${liveOn() ? "Loading chart…" : "The chart fills in as the bots run. Add paper keys in Settings for a live chart."}</div>`;
   const W = 340, H = 150, P = 6, xs = h.map(p => new Date(p[0]).getTime()), ys = h.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dy = (y1 - y0) || 1;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pad = Math.max((y1 - y0) * .1, y1 * .0005); y0 -= pad; y1 += pad; const dy = y1 - y0 || 1;
   const X = t => P + (W - 2 * P) * (t - x0) / ((x1 - x0) || 1), Y = v => H - P - (H - 2 * P) * (v - y0) / dy;
-  const d = h.map((p, i) => (i ? "L" : "M") + X(xs[i]).toFixed(1) + "," + Y(ys[i]).toFixed(1)).join(" ");
-  const col = ys[ys.length - 1] >= ys[0] ? "var(--up)" : "var(--down)";
-  return `<svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
+  const pts = h.map((p, i) => [X(xs[i]), Y(ys[i])]), d = smooth(pts);
+  const ch = ys[ys.length - 1] - ys[0], col = ch >= 0 ? "var(--up)" : "var(--down)";
+  const base = Y(ys[0]), lp = pts[pts.length - 1];
+  const tf = t => { const dt = new Date(t); return range === "1h" || range === "1d" ? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : dt.toLocaleDateString([], { day: "numeric", month: "short" }); };
+  return `<div class="row" style="margin:4px 0 6px"><span class="${cls(ch)}">${ch >= 0 ? "+" : ""}${usd(ch)} (${pct(ch / ys[0] * 100)})</span>
+    <span class="dim">${range.toUpperCase()}</span></div>
+    <svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
     <stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
-    <path d="${d} L${X(x1)},${H} L${X(x0)},${H} Z" fill="url(#g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>
-    <text x="${P}" y="${H + 12}">${usd(y0, 0)} low</text><text x="${W - P}" y="${H + 12}" text-anchor="end">${usd(y1, 0)} high</text></svg>`;
+    <line x1="${P}" x2="${W - P}" y1="${base.toFixed(1)}" y2="${base.toFixed(1)}" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="3 4"/>
+    <path d="${d} L${lp[0].toFixed(1)},${H} L${pts[0][0].toFixed(1)},${H} Z" fill="url(#g)"/>
+    <path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="3.5" fill="${col}"/>
+    <text x="${P}" y="${H + 12}">${tf(x0)}</text><text x="${W - P}" y="${H + 12}" text-anchor="end">${tf(x1)}</text></svg>`;
 }
 
 function home() {
   const a = data.latest.account, h = data.history, c = cfg();
   const first = h.length ? h[0][1] : a.equity;
   const dayAgo = h.filter(([t]) => Date.now() - new Date(t) >= 864e5).pop();
-  const day = dayAgo ? (a.equity / dayAgo[1] - 1) * 100 : 0;
+  const d1 = liveOn() && phist["1d"] && phist["1d"].length ? phist["1d"][0][1] : dayAgo && dayAgo[1];
+  const day = d1 ? (a.equity / d1 - 1) * 100 : 0;
   const total = (a.equity / first - 1) * 100;
   const dd = data.peak ? (a.equity / data.peak - 1) : 0;
   const used = Math.min(1, Math.abs(dd) / c.kill);
@@ -202,7 +248,7 @@ function home() {
   return `<div class="card hero"><div class="dim">Account value · ${liveAt && Date.now() - liveAt < 60000 ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</div>
     <div class="big">${usd(a.equity)}</div>
     <div class="row"><span class="${cls(day)}">${pct(day)} today</span><span class="${cls(total)}">${pct(total)} since start</span></div></div>
-    <div class="card"><div class="seg">${["1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(h)}</div>
+    <div class="card"><div class="seg">${["1h", "1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(series())}</div>
     ${overviewStats(a)}
     <div class="card"><div class="row"><span>Kill switch</span><span class="dim">${(dd * 100).toFixed(1)}% from peak · stops at -${(c.kill * 100).toFixed(0)}%</span></div>
     <div class="meter"><div style="width:${(used * 100).toFixed(0)}%;background:${mcol}"></div></div></div>`;
@@ -324,7 +370,7 @@ function render() {
   else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots }[view]();
   $("#view").innerHTML = html;
-  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; render(); });
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; render(); loadHist(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); render(); });
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
   const sv = $("#save");
@@ -337,7 +383,7 @@ function render() {
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-render(); load().then(live);
+render(); load().then(live).then(() => loadHist("1d"));
 setInterval(() => { if (view !== "set") load().then(live); }, 60000);
 setInterval(() => { if (view !== "set" && document.visibilityState === "visible") live(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load().then(live); });
