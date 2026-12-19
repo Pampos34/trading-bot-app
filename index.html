@@ -93,6 +93,7 @@
   .mv .bar { flex:1; height:8px; position:relative; background:#0f1426; border-radius:99px; } .mv .bar div { position:absolute; top:0; bottom:0; border-radius:99px; }
   body.light .hero2 { background:radial-gradient(130% 120% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; } body.light .hero2.neg { background:radial-gradient(130% 120% at 0% 0%, #ffe1e1 0%, #ffffff 60%); }
   body.light .mv .bar { background:#eef1f8; }
+  .nextbox { margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(96,165,250,.08); border:1px solid rgba(96,165,250,.18); font-size:13px; line-height:1.4; }
   .toggle { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
 </style>
 </head>
@@ -483,8 +484,34 @@ function holdings() {
    <div class="card">${ps.map(p => `<div class="pos" data-sym="${esc(p.symbol)}"><div class="row"><span class="sym">${esc(p.symbol)}</span><span>${usd(p.value)}</span></div>
      <div class="row dim"><span>${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</span>
      <span class="${cls(p.pl)}">${usd(p.pl)} (${pct(p.pl_pct)})</span></div>
-     <div class="row"><span>${(p.owners || []).map(o => `<span class="tag">${esc(o)}</span>`).join("") || `<span class="tag">${p.kind}</span>`}</span>
-     <span class="dim ${cls(p.today_pct)}">${pct(p.today_pct || 0)} today</span></div></div>`).join("")}</div>`;
+     <div class="row"><span>${(p.owners || []).map(o => `<span class="tag">${esc(legName(o))}</span>`).join("") || `<span class="tag">${p.kind}</span>`}</span>
+     <span class="dim ${cls(p.today_pct)}">${pct(p.today_pct || 0)} today</span></div>
+     ${nextFor(p).map(n => `<div class="nextbox"><span class="dim">⏭ ${esc(legName(n.leg))}:</span> ${esc(n.txt)}</div>`).join("")}</div>`).join("")}</div>`;
+}
+
+// open grid slices of a coin (FIFO of grid fills) -> each one's planned sell price
+function gridSlices(coin) {
+  const g = gridInfo(coin); if (!g) return [];
+  const L = []; trades().filter(f => f.bot === "grid" && f.symbol === coin).forEach(f => {
+    if (f.side === "buy") L.push({ q: f.qty, p: f.price, t: f.time }); else { let q = f.qty; while (q > 1e-12 && L.length) { const m = Math.min(q, L[0].q); L[0].q -= m; q -= m; if (L[0].q <= 1e-12) L.shift(); } } });
+  return L.filter(l => l.q > 1e-12).map(l => ({ ...l, sell: l.p + g.step }));
+}
+// expected next move for one holding, per strategy that owns it
+function nextFor(p) {
+  const out = [], kind = p.kind, owners = p.owners && p.owners.length ? p.owners : [];
+  const e = ex(kind === "crypto" ? "crypto" : "stocks"), cur = e && e.symbols && e.symbols[p.symbol];
+  (cur || []).forEach(c => out.push({ leg: c.leg, txt: c.next }));
+  owners.filter(o => !out.some(x => x.leg === o)).forEach(o => {
+    if (o === "grid") { const sl = gridSlices(p.symbol), g = gridInfo(p.symbol);
+      out.push({ leg: o, txt: sl.length ? `${sl.length} slice${sl.length > 1 ? "s" : ""} waiting to sell at ${sl.slice(0, 3).map(x => usd(x.sell)).join(", ")}${sl.length > 3 ? "…" : ""} (now ${usd(p.price)}, next sell ${pct((Math.min(...sl.map(x => x.sell)) / p.price - 1) * 100)} away)`
+        : g ? `Sells each slice one step (${usd(g.step)}) above its buy price.` : "Sells each slice one grid step higher." }); return; }
+    if (o === "rev62") { out.push({ leg: o, txt: "Sells when it closes back above its 20-day average line, or after 20 trading days at the latest." }); return; }
+    if (o === "s901") { const x = e && e.coins && e.coins[p.symbol];
+      out.push({ leg: o, txt: x && x.sma50 ? `Sells the night it closes below its 50-day average ${usd(x.sma50, 0)} (now ${pct((p.price / x.sma50 - 1) * 100)} above).` : "Sells the night it closes below its 50-day average." }); return; }
+    out.push({ leg: o, txt: `Next check on the monthly switch, ${fmtD(nextSwitch())}: kept if still in the strategy's top list, otherwise sold.` });
+  });
+  if (!out.length) out.push({ leg: kind === "crypto" ? "crypto" : "stocks", txt: "No strategy owns it (bought by hand?). The bots won't sell it." });
+  return out;
 }
 
 function strategies() {
@@ -901,14 +928,20 @@ function tradeWhy(f) {
 }
 
 function symWhy(sym, kind, own) {
-  if (kind === "crypto" && (own || []).includes("grid")) { const g = gridInfo(sym);
+  if (kind === "crypto" && (own || []).includes("grid")) { const g = gridInfo(sym), sl = gridSlices(sym);
+    const pp = (data.latest.positions || []).find(x => x.symbol === sym);
+    const nx = sl.length ? `<div class="card"><b>What happens next</b>${sl.map(x => `<div class="row srow"><span class="dim">bought ${fmtD(x.t)} @ ${usd(x.p)}</span><span>sell at <b>${usd(x.sell)}</b>${pp ? ` <span class="dim">(${pct((x.sell / pp.price - 1) * 100)})</span>` : ""}</span></div>`).join("")}
+      ${g ? `<div class="dim" style="margin-top:6px">Next buy if the price falls one step: about ${usd((pp ? pp.price : g.low) - g.step)}.</div>` : ""}</div>` : "";
+    return `<div class="card"><b>Why it's held</b><div class="why">Crypto Grid Trader holds slices of ${esc(sym)} bought on the way down.${g ? ` Each slice is sold one step (${usd(g.step)}, ${(g.pct * 100).toFixed(2)}%) above its buy price.` : ""}</div></div>` + nx; }
+  if (false) { const g = 0;
     return `<div class="card"><b>Why it's held</b><div class="why">Crypto Grid Trader holds slices of ${esc(sym)} bought on the way down.${g ? ` Each slice is sold one step (${usd(g.step)}, ${(g.pct * 100).toFixed(2)}%) above its buy price.` : ""}</div></div>`; }
   const e = ex(kind === "crypto" ? "crypto" : "stocks"), cur = e && e.symbols && e.symbols[sym];
   if (cur && cur.length) return cur.map(c => `<div class="card"><div class="row"><b>Why it's held</b><span class="tag">${esc(legName(c.leg))}</span></div>
       ${c.why.map(x => `<div class="why">• ${esc(x)}</div>`).join("")}${c.entry ? `<div class="dim" style="margin-top:6px">In since ${fmtD(c.entry)} · ${c.weight ? Math.round(c.weight * 100) + "% of the strategy" : ""}</div>` : ""}</div>
       <div class="card"><b>What happens next</b><div class="why">${esc(c.next)}</div></div>`).join("");
   if ((own || []).length) return `<div class="card"><b>Why it's held</b>${own.map(o => `<div class="why"><span class="tag">${esc(legName(o))}</span> ${esc(legHow(o))}</div>`).join("")}
-    <div class="dim" style="margin-top:6px">The exact numbers appear after the bot's next run.</div></div>`;
+    <div class="dim" style="margin-top:6px">The exact numbers appear after the bot's next run.</div></div>
+    <div class="card"><b>What happens next</b>${(() => { const pp = (data.latest.positions || []).find(x => x.symbol === sym); return pp ? nextFor(pp).map(n => `<div class="why">${esc(n.txt)}</div>`).join("") : ""; })()}</div>`;
   return "";
 }
 
