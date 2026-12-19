@@ -92,7 +92,8 @@
   .mv { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); } .mv:first-of-type { border-top:none; }
   .mv .bar { flex:1; height:8px; position:relative; background:#0f1426; border-radius:99px; } .mv .bar div { position:absolute; top:0; bottom:0; border-radius:99px; }
   body.light .hero2 { background:radial-gradient(130% 120% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; } body.light .hero2.neg { background:radial-gradient(130% 120% at 0% 0%, #ffe1e1 0%, #ffffff 60%); }
-  body.light .mv .bar { background:#eef1f8; }
+  body.light .mv .bar { background:#eef1f8; } body.light .chg { background:#eef1f8; } body.light .chg.up { background:rgba(16,185,129,.12); }
+  body.light .chg.down { background:rgba(239,68,68,.12); } body.light .bot, body.light .kpi { box-shadow:0 1px 2px rgba(20,30,60,.05); }
   .nextbox { margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(96,165,250,.08); border:1px solid rgba(96,165,250,.18); font-size:13px; line-height:1.4; }
   .toggle { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
 </style>
@@ -224,7 +225,7 @@ function trades() {
     fs.forEach(f => { if (real[k] !== undefined) { f.fee = real[k] * (f.qty * f.price) / (tot || 1); f.feeReal = true; }
       else { f.fee = estFee(f); f.feeReal = false; } }); });
   fills.forEach(f => {
-    const L = lots[f.symbol] = lots[f.symbol] || [];
+    const lk = f.bot + "|" + f.symbol, L = lots[lk] = lots[lk] || [];   // each bot keeps its own lots (grid and trend bot can both hold BTC)
     if (f.side === "buy") { L.push({ q: f.qty, p: f.price, t: f.time, fpu: f.fee / (f.qty || 1), id: f.id }); return; }
     let q = f.qty, gross = 0, cost = 0, bf = 0, first = null, from = [];
     while (q > 1e-9 && L.length) { const l = L[0], m = Math.min(q, l.q); gross += m * (f.price - l.p); cost += m * l.p; bf += m * l.fpu;
@@ -493,8 +494,8 @@ function holdings() {
 function gridSlices(coin) {
   const g = gridInfo(coin); if (!g) return [];
   const L = []; trades().filter(f => f.bot === "grid" && f.symbol === coin).forEach(f => {
-    if (f.side === "buy") L.push({ q: f.qty, p: f.price, t: f.time }); else { let q = f.qty; while (q > 1e-12 && L.length) { const m = Math.min(q, L[0].q); L[0].q -= m; q -= m; if (L[0].q <= 1e-12) L.shift(); } } });
-  return L.filter(l => l.q > 1e-12).map(l => ({ ...l, sell: l.p + g.step }));
+    if (f.side === "buy") L.push({ q: f.qty, q0: f.qty, p: f.price, t: f.time }); else { let q = f.qty; while (q > 1e-12 && L.length) { const m = Math.min(q, L[0].q); L[0].q -= m; q -= m; if (L[0].q <= 1e-12) L.shift(); } } });
+  return L.filter(l => l.q > l.q0 * .05).map(l => ({ ...l, sell: l.p + g.step }));   // ignore fee dust left over after a sale
 }
 // expected next move for one holding, per strategy that owns it
 function nextFor(p) {
@@ -791,14 +792,15 @@ function symView(sym) {
     ${symWhy(sym, kind, own)}
     <div class="card"><b>Trades</b>${fl.length ? fl.slice().reverse().map(f => `<div class="tr" data-trade="${esc(f.id)}"><div class="ic ${f.side}">${f.side === "buy" ? "↗" : "↘"}</div><div class="mid">${f.side} ${f.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(f.price)}<div class="dim">${new Date(f.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
       <div class="end">${f.pl !== undefined ? `<span class="${cls(f.pl)}">${usd(f.pl)}</span><div class="dim">after fees</div>` : ""}</div></div>`).join("") : `<div class="dim">None yet.</div>`}</div>
-    <div class="card"><b>News</b>${I.news && I.news.length ? I.news.map(n => `<div class="pos"><a href="${esc(n.url)}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none">${esc(n.headline)}</a>
+    <div class="card"><b>News</b>${I.news && I.news.length ? I.news.map(n => `<div class="pos"><a href="${/^https:\/\//.test(n.url || "") ? esc(n.url) : "#"}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none">${esc(n.headline)}</a>
       <div class="dim">${esc(n.source || "")} · ${ago(n.created_at)}</div></div>`).join("") : `<div class="dim">${liveOn() ? (I.news === null ? "News not available." : I.news ? "No recent news." : "Loading…") : "Needs paper keys."}</div>`}</div>`;
 }
 
 // ---- 6. next moves ----
 function nextSwitch() {
   const n = new Date(); let d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1, 14, 40));
-  const hol = m => (m.getUTCMonth() === 0 && m.getUTCDate() === 1) || (m.getUTCMonth() === 6 && m.getUTCDate() === 4);
+  const hol = m => (m.getUTCMonth() === 0 && m.getUTCDate() === 1) || (m.getUTCMonth() === 6 && m.getUTCDate() === 4) ||
+    (m.getUTCMonth() === 8 && m.getUTCDay() === 1 && m.getUTCDate() <= 7);   // New Year, 4 July, Labor Day
   while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || hol(d)) d = new Date(d.getTime() + 864e5);
   return d;
 }
