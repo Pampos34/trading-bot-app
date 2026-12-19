@@ -70,12 +70,15 @@
   <button data-v="set"><span>⚙️</span>Settings</button>
 </nav>
 <script>
-// READ-ONLY app: it only reads the bots' report files from your private GitHub repo with a
-// read-only token that stays on this phone. It cannot place orders and never sees Alpaca keys.
+// The app reads the bots' report files from your private GitHub repo with a read-only token.
+// Optional LIVE VIEW (paper account only): Alpaca paper keys stored only on this phone are used
+// to READ account, positions and filled orders every 15 s. The app never sends an order.
 const LS = localStorage;
 const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
                      mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
-let data = null, view = "home", err = "", range = "all";
+let data = null, view = "home", err = "", range = "all", liveAt = null, liveErr = "";
+const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
+const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
 const BOTS = { paper: ["stocks", "crypto", "grid"], live: ["stocks"] };
 const $ = s => document.querySelector(s);
 const usd = (v, d = 2) => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -111,6 +114,40 @@ async function load() {
     data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
   } catch (e) { err = e.message; }
   render();
+}
+
+async function alp(path) {
+  const k = akey();
+  const r = await fetch("https://paper-api.alpaca.markets" + path,
+    { headers: { "APCA-API-KEY-ID": k.id, "APCA-API-SECRET-KEY": k.sec }, cache: "no-store" });
+  if (r.status === 401 || r.status === 403) throw new Error("Alpaca refused the paper keys (check them in Settings).");
+  if (!r.ok) throw new Error("Alpaca error " + r.status);
+  return r.json();
+}
+
+async function live() {
+  if (!liveOn() || !data) return;
+  try {
+    const [acc, pos, ords] = await Promise.all([alp("/v2/account"), alp("/v2/positions"),
+      alp("/v2/orders?status=closed&limit=100&direction=desc")]);
+    const owners = {}; (data.latest.positions || []).forEach(p => owners[p.symbol] = p.owners);
+    Object.values(data.bots).forEach(b => (b.positions || []).forEach(p => owners[p.symbol] = owners[p.symbol] || p.owners));
+    const n = v => parseFloat(v || 0);
+    const positions = pos.map(p => { const crypto = p.asset_class === "crypto", sym = crypto ? p.symbol.replace(/\/?USD$/, "") : p.symbol;
+      return { symbol: sym, kind: crypto ? "crypto" : "stock", qty: n(p.qty), entry: n(p.avg_entry_price), price: n(p.current_price),
+        value: n(p.market_value), pl: n(p.unrealized_pl), pl_pct: n(p.unrealized_plpc) * 100, today_pct: n(p.change_today) * 100,
+        owners: owners[sym] }; });
+    const equity = n(acc.equity), now = new Date().toISOString();
+    data.latest = { ...data.latest, account: { equity, cash: n(acc.cash) }, positions, updated: now };
+    data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]);
+    data.peak = Math.max(data.peak || 0, equity);
+    const fills = ords.filter(o => n(o.filled_qty) > 0).map(o => { const crypto = o.asset_class === "crypto";
+      return { id: o.id, time: o.filled_at, symbol: crypto ? o.symbol.replace(/\/?USD$/, "") : o.symbol, side: o.side,
+        qty: n(o.filled_qty), price: n(o.filled_avg_price), bot: crypto ? (o.type === "limit" ? "grid" : "crypto") : "stocks" }; });
+    data.bots.__live = { bot: "live", fills, positions: [] };
+    liveAt = Date.now(); liveErr = "";
+  } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
+  if (view !== "set") render();
 }
 
 function trades() {
@@ -162,7 +199,7 @@ function home() {
   const dd = data.peak ? (a.equity / data.peak - 1) : 0;
   const used = Math.min(1, Math.abs(dd) / c.kill);
   const mcol = used < .5 ? "var(--up)" : used < .8 ? "var(--warn)" : "var(--down)";
-  return `<div class="card hero"><div class="dim">Account value · updated ${ago(data.latest.updated)}</div>
+  return `<div class="card hero"><div class="dim">Account value · ${liveAt && Date.now() - liveAt < 60000 ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</div>
     <div class="big">${usd(a.equity)}</div>
     <div class="row"><span class="${cls(day)}">${pct(day)} today</span><span class="${cls(total)}">${pct(total)} since start</span></div></div>
     <div class="card"><div class="seg">${["1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(h)}</div>
@@ -268,8 +305,13 @@ function settings() {
     <div class="dim">Account</div><div class="seg"><button data-m="paper" class="${c.mode === "paper" ? "on" : ""}">Paper</button>
       <button data-m="live" class="${c.mode === "live" ? "on" : ""}">Live</button></div>
     <div class="dim">Kill switch level</div><input id="kill" value="${c.kill}" inputmode="decimal">
+    <div class="dim" style="margin-top:12px"><b>Live view (paper account only, optional)</b><br>
+    Alpaca <b>paper</b> Key ID and Secret. They stay only on this phone and are used only to read prices, holdings and trades every 15 seconds.
+    Never put live (real-money) keys here.</div>
+    <div class="dim">Alpaca paper Key ID</div><input id="akid" type="password" value="${esc(akey().id)}" placeholder="PK...">
+    <div class="dim">Alpaca paper Secret</div><input id="asec" type="password" value="${esc(akey().sec)}">
     <button class="btn" id="save">Save & load</button></div>
-    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Data refreshes every minute while open.</div>`;
+    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices every 15 seconds.</div>`;
 }
 
 function render() {
@@ -277,6 +319,7 @@ function render() {
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
   let html = err ? `<div class="card down">${esc(err)}</div>` : "";
+  if (liveErr && view !== "set") html += `<div class="card warn">${esc(liveErr)}</div>`;
   if (view === "set") html += settings();
   else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots }[view]();
@@ -286,12 +329,18 @@ function render() {
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
   const sv = $("#save");
   if (sv) sv.onclick = () => { LS.setItem("tb_token", $("#tok").value.trim()); LS.setItem("tb_repo", $("#repo").value.trim());
-    LS.setItem("tb_kill", $("#kill").value.trim() || "0.25"); data = null; view = "home"; load(); };
+    LS.setItem("tb_kill", $("#kill").value.trim() || "0.25");
+    const id = $("#akid").value.trim(), sec = $("#asec").value.trim();
+    if (id && !id.startsWith("PK")) { alert("Only PAPER keys (they start with PK) are allowed here."); return; }
+    LS.setItem("tb_akid", id); LS.setItem("tb_asec", sec); liveAt = null; liveErr = ""; data = null; view = "home"; load(); };
 }
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-render(); load(); setInterval(() => { if (view !== "set") load(); }, 60000);
+render(); load().then(live);
+setInterval(() => { if (view !== "set") load().then(live); }, 60000);
+setInterval(() => { if (view !== "set" && document.visibilityState === "visible") live(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load().then(live); });
 </script>
 </body>
 </html>
