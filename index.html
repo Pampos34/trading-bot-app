@@ -78,6 +78,12 @@
   .lv { display:flex; justify-content:space-between; padding:5px 10px; border-top:1px solid var(--line); } .lv:first-child { border-top:none; }
   .lv.s { background:rgba(248,113,113,.07); } .lv.b { background:rgba(52,211,153,.06); } .lv.now { background:rgba(96,165,250,.18); color:var(--acc); font-weight:600; }
   body.light .mini, body.light .plbar, body.light .bar { background:#e8ecf6; }
+  .co { padding:14px 0; border-top:1px solid var(--line); } .co:first-child { border-top:none; padding-top:2px; }
+  .about { font-size:13px; line-height:1.5; margin-top:8px; } .about.clamp { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .flag { display:inline-block; font-size:11px; padding:3px 8px; border-radius:99px; margin:2px 4px 0 0; } .flag.up { background:rgba(52,211,153,.13); color:var(--up); }
+  .flag.down { background:rgba(248,113,113,.13); color:var(--down); } .flag.warn { background:rgba(251,191,36,.13); color:var(--warn); }
+  .rng { position:relative; height:8px; border-radius:99px; margin:12px 0 4px; background:linear-gradient(90deg, var(--down), var(--warn), var(--up)); opacity:.85; }
+  .rng i { position:absolute; top:-4px; width:16px; height:16px; margin-left:-8px; border-radius:50%; background:var(--text); border:3px solid var(--bg); }
   .alloc { display:flex; height:10px; border-radius:99px; overflow:hidden; margin:10px 0 6px; background:#0f1426; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
   .day { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:14px 4px 4px; }
@@ -182,6 +188,7 @@ async function load() {
     const peak = Math.max(...snaps.map(s => s.peak || 0), ...history.map(h => h[1]));
     data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
     loadOther(); if (!liveOn()) notifyNew();
+    getFile("state/companies.json").then(j => { if (j) { COS = j; if (!editing()) render(); } }).catch(() => {});
   } catch (e) { err = e.message; }
   render();
 }
@@ -255,8 +262,11 @@ function trades() {
     let q = f.qty, gross = 0, cost = 0, bf = 0, first = null, from = [];
     while (q > 1e-9 && L.length) { const l = L[0], m = Math.min(q, l.q); gross += m * (f.price - l.p); cost += m * l.p; bf += m * l.fpu;
       first = first || l.t; from.push(l.id); l.q -= m; q -= m; if (l.q <= 1e-9) L.shift(); }
-    if (cost > 0) { f.gross = gross; f.fees = bf + f.fee; f.pl = gross - f.fees; f.plPct = f.pl / cost * 100; f.cost = cost;
+    const mq = f.qty - Math.max(0, q);                    // part of this sale matched to known buys
+    if (cost > 0 && mq >= f.qty * .9) { const share = mq / f.qty;   // small rounding/fee gaps are fine
+      f.gross = gross; f.fees = bf + f.fee * share; f.pl = gross - f.fees; f.plPct = f.pl / cost * 100; f.cost = cost; f.soldFor = cost + gross;
       f.days = (new Date(f.time) - new Date(first)) / 864e5; f.from = from; }
+    else f.unmatched = true;                               // its buy happened before the app kept records: no made-up profit
   });
   return fills;
 }
@@ -531,7 +541,7 @@ function tradesView() {
         <div class="mid"><div class="sym">${esc(t.symbol)} <span class="dim" style="font-size:12px;font-weight:400">${legIcon(k)} ${esc(legName(k))}</span></div>
         <div class="dim" style="font-size:12px">${t.side === "buy" ? "Bought" : "Sold"} ${t.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(t.price)} · ${tm} ${status}</div></div>
         <div class="end"><div>${usd(t.qty * t.price)}</div>${t.pl !== undefined ? `<div class="${cls(t.pl)}"><b>${t.pl >= 0 ? "+" : ""}${usd(t.pl)}</b> ${pct(t.plPct)}</div>
-        <div class="dim" style="font-size:11px">held ${daysTxt(t.days)} · fees ${usd(t.fees, 2)}${t.feeReal ? "" : "*"}</div>` : `<div class="dim" style="font-size:11px">${t.fee ? "fee " + usd(t.fee, 3) + (t.feeReal ? "" : "*") : "no fee"}</div>`}</div></div>`; });
+        <div class="dim" style="font-size:11px">held ${daysTxt(t.days)} · fees ${usd(t.fees, 2)}${t.feeReal ? "" : "*"}</div>` : `<div class="dim" style="font-size:11px">${t.unmatched ? "profit unknown (old buy) · " : ""}${t.fee ? "fee " + usd(t.fee, 3) + (t.feeReal ? "" : "*") : "no fee"}</div>`}</div></div>`; });
     html += "</div>";
   }
   if (list.length > shown) html += `<button class="btn ghost" id="tmore">Show more (${list.length - shown} older)</button>`;
@@ -554,7 +564,7 @@ function holdings() {
   const o = ex("stocks"), orders = (data.bots.stocks && data.bots.stocks.extra && data.bots.stocks.extra.orders) || [];
   if (!ps.length) return `<div class="hero2"><b style="font-size:17px">💼 Holdings</b><div class="big" style="margin:8px 0">Nothing held yet</div>
     <div class="dim">All ${usd(eq || 0, 0)} is cash. ${orders.filter(x => x.side === "buy").length ? `The bot's plan has <b>${orders.filter(x => x.side === "buy").length} buys</b> ready.` : "The bots buy on their next run."}</div>
-    <button class="btn" data-go="plan" style="margin-top:12px">📋 See the plan</button></div>`;
+    <button class="btn" data-go="plan" style="margin-top:12px">📋 See the plan</button><button class="btn ghost" data-go="co" style="margin-top:8px">🏢 About the planned companies</button></div>`;
   const srt = LS.getItem("tb_hs") || "value", grp = LS.getItem("tb_hg") || "strat", lots = openLots();
   const val = ps.reduce((s, p) => s + p.value, 0), pl = ps.reduce((s, p) => s + p.pl, 0), cost = val - pl;
   const today = ps.reduce((s, p) => s + p.value * (p.today_pct || 0) / (100 + (p.today_pct || 0)), 0);
@@ -590,7 +600,8 @@ function holdings() {
     <div class="alloc" style="height:10px"><i style="width:${inv}%;background:var(--acc)"></i></div>
     <div class="row dim" style="font-size:12px"><span>Invested ${inv.toFixed(0)}% of ${usd(eq, 0)}</span><span>Cash ${usd(+a.cash || 0, 0)}</span></div>
     <div class="grid2" style="margin-top:10px"><div class="mini2" data-sym="${esc(best.symbol)}"><div class="dim">🏅 Best</div><b>${esc(best.symbol)}</b> <span class="up">${pct(best.pl_pct)}</span></div>
-      <div class="mini2" data-sym="${esc(worst.symbol)}"><div class="dim">🔻 Weakest</div><b>${esc(worst.symbol)}</b> <span class="${cls(worst.pl_pct)}">${pct(worst.pl_pct)}</span></div></div></div>
+      <div class="mini2" data-sym="${esc(worst.symbol)}"><div class="dim">🔻 Weakest</div><b>${esc(worst.symbol)}</b> <span class="${cls(worst.pl_pct)}">${pct(worst.pl_pct)}</span></div></div>
+    <button class="btn ghost" data-go="co" style="margin-top:10px">🏢 What these companies do</button></div>
     ${big.length ? `<div class="card warn">⚠️ ${big.map(p => esc(p.symbol)).join(", ")} ${big.length > 1 ? "are" : "is"} more than 35% of the account. One bad day there moves everything.</div>` : ""}
     ${seg("tb_hg", grp, [["strat", "By strategy"], ["all", "All together"]])}
     ${seg("tb_hs", srt, [["value", "Value"], ["pl", "P/L %"], ["today", "Today"], ["az", "A–Z"]])}
@@ -1014,15 +1025,91 @@ function symView(sym) {
   }
   const own = p && p.owners ? p.owners : [];
   const real = fl.filter(f => f.pl !== undefined).reduce((s, f) => s + f.pl, 0);
-  return `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><span class="sym" style="font-size:20px">${esc(sym)}</span></div></div>
+  return `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><span style="text-align:right"><span class="sym" style="font-size:20px">${esc(sym)}</span>${COS[sym] ? `<div class="dim" style="font-size:12px">${esc(COS[sym].legal_name ? titleCase(COS[sym].legal_name) : COS[sym].name)}</div>` : ""}</span></div></div>
     <div class="card">${ch}</div>
     <div class="grid2"><div class="card stat"><div class="dim">Now</div><div class="v">${p ? usd(p.value) : "not held"}</div>${p ? `<div class="dim">${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</div>` : ""}</div>
     <div class="card stat"><div class="dim">Profit / loss</div><div class="v ${cls((p ? p.pl : 0) + real)}">${usd((p ? p.pl : 0) + real)}</div><div class="dim">open ${usd(p ? p.pl : 0)} · taken ${usd(real)}</div></div></div>
     ${symWhy(sym, kind, own)}
+    ${coFull(sym)}
     <div class="card"><b>Trades</b>${fl.length ? fl.slice().reverse().map(f => `<div class="tr" data-trade="${esc(f.id)}"><div class="ic ${f.side}">${f.side === "buy" ? "↗" : "↘"}</div><div class="mid">${f.side} ${f.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(f.price)}<div class="dim">${new Date(f.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
       <div class="end">${f.pl !== undefined ? `<span class="${cls(f.pl)}">${usd(f.pl)}</span><div class="dim">after fees</div>` : ""}</div></div>`).join("") : `<div class="dim">None yet.</div>`}</div>
     <div class="card"><b>News</b>${I.news && I.news.length ? I.news.map(n => `<div class="pos"><a href="${/^https:\/\//.test(n.url || "") ? esc(n.url) : "#"}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none">${esc(n.headline)}</a>
       <div class="dim">${esc(n.source || "")} · ${ago(n.created_at)}</div></div>`).join("") : `<div class="dim">${liveOn() ? (I.news === null ? "News not available." : I.news ? "No recent news." : "Loading…") : "Needs paper keys."}</div>`}</div>`;
+}
+
+// ======================= COMPANIES (what each company does + key numbers) =======================
+let COS = {};
+const bigUsd = v => v === null || v === undefined ? "–" : (v < 0 ? "-" : "") + "$" + (Math.abs(v) >= 1e12 ? (Math.abs(v) / 1e12).toFixed(2) + "T" : Math.abs(v) >= 1e9 ? (Math.abs(v) / 1e9).toFixed(2) + "B" : Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(0) + "M" : Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }));
+const sizeLbl = m => !m ? null : m < 3e8 ? "Micro company" : m < 2e9 ? "Small company" : m < 1e10 ? "Mid-size company" : m < 2e11 ? "Large company" : "Giant company";
+const titleCase = s => s ? String(s).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : "";
+function coFlags(c) {
+  const f = [], st = c.stats || {};
+  if (c.margin !== undefined && c.margin !== null) f.push(c.margin < 0 ? ["down", "Loses money"] : ["up", `Profitable (${(c.margin * 100).toFixed(0)}% margin)`]);
+  if (c.revenue_growth !== undefined && c.revenue_growth !== null) f.push(c.revenue_growth >= 0 ? ["up", `Sales +${(c.revenue_growth * 100).toFixed(0)}%/yr`] : ["down", `Sales ${(c.revenue_growth * 100).toFixed(0)}%/yr`]);
+  if (st.vol > .8) f.push(["warn", "Very jumpy price"]);
+  if (c.market_cap && c.market_cap < 3e8) f.push(["warn", "Tiny company"]);
+  if (st.from_hi !== null && st.from_hi !== undefined && st.from_hi > -.05) f.push(["up", "Near its 1-year high"]);
+  return f;
+}
+function coRole(sym) {
+  const p = (data.latest.positions || []).find(x => x.symbol === sym);
+  const o = ((data.bots.stocks || {}).extra || {}).orders || [], b = o.find(x => x.sym === sym && x.side === "buy");
+  const e = ex("stocks"), leg = e && e.symbols && e.symbols[sym] && e.symbols[sym][0] ? e.symbols[sym][0].leg : p && p.owners ? p.owners[0] : null;
+  return { p, b, leg };
+}
+function rangeBar(st) {
+  if (!st || !st.hi52 || !st.lo52 || st.hi52 <= st.lo52) return "";
+  const x = Math.max(0, Math.min(100, (st.price - st.lo52) / (st.hi52 - st.lo52) * 100));
+  return `<div class="rng"><i style="left:${x}%"></i></div><div class="row dim" style="font-size:11px"><span>1-year low ${usd(st.lo52)}</span><span>${pct((st.from_hi || 0) * 100)} from high</span><span>high ${usd(st.hi52)}</span></div>`;
+}
+function coCard(sym) {
+  const c = COS[sym] || { name: sym }, st = c.stats || {}, r = coRole(sym);
+  const where = [titleCase(c.city), c.state].filter(Boolean).join(", ");
+  return `<div class="co" data-sym="${esc(sym)}"><div class="row"><span><b class="sym" style="font-size:17px">${esc(sym)}</b>
+      ${r.p ? `<span class="pill keep" style="font-size:10px">HELD</span>` : r.b ? `<span class="pill buy" style="font-size:10px">PLANNED BUY</span>` : ""}</span>
+      <b>${st.price ? usd(st.price) : ""}</b></div>
+    <div style="font-weight:600;margin-top:2px">${esc(c.legal_name ? titleCase(c.legal_name) : c.name)}</div>
+    <div class="dim" style="font-size:12px">${esc([c.tagline || titleCase(c.industry), where].filter(Boolean).join(" · "))}</div>
+    ${c.about ? `<div class="about clamp">${esc(c.about)}</div>` : `<div class="dim" style="font-size:12px;margin-top:6px">${c.fetched ? "No description found." : "Description arrives after the next bot run."}</div>`}
+    <div class="chips" style="margin-top:8px">${c.market_cap ? `<span class="mini">🏢 ${bigUsd(c.market_cap)}</span>` : ""}${c.revenue ? `<span class="mini">💰 sales ${bigUsd(c.revenue)}</span>` : ""}
+      ${st.r252 !== null && st.r252 !== undefined ? `<span class="mini ${cls(st.r252)}">1y ${P0(st.r252)}</span>` : ""}${st.r21 !== null && st.r21 !== undefined ? `<span class="mini ${cls(st.r21)}">1m ${P0(st.r21)}</span>` : ""}
+      ${st.vol ? `<span class="mini">🌊 ${(st.vol * 100).toFixed(0)}% vol</span>` : ""}</div>
+    <div style="margin-top:6px">${coFlags(c).map(([k, t]) => `<span class="flag ${k}">${t}</span>`).join("")}</div>
+    ${r.p ? `<div class="nextbox">💼 You hold ${usd(r.p.value)} · <span class="${cls(r.p.pl)}">${r.p.pl >= 0 ? "+" : ""}${usd(r.p.pl)} (${pct(r.p.pl_pct)})</span>${r.leg ? ` · ${legIcon(r.leg)} ${esc(legName(r.leg))}` : ""}</div>`
+      : r.b ? `<div class="nextbox">🛒 Plan: buy about ${usd(r.b.usd, 0)}${r.leg ? ` for ${legIcon(r.leg)} ${esc(legName(r.leg))}` : ""}</div>` : ""}</div>`;
+}
+function coFull(sym) {
+  const c = COS[sym]; if (!c) return "";
+  const st = c.stats || {}, where = [titleCase(c.city), c.state].filter(Boolean).join(", ");
+  const row = (k, v, cl = "") => v === null || v === undefined || v === "" ? "" : `<div class="row srow"><span class="dim">${k}</span><b class="${cl}">${v}</b></div>`;
+  return `<div class="card"><b>🏢 About the company</b>
+    <div style="font-weight:600;margin-top:6px">${esc(c.legal_name ? titleCase(c.legal_name) : c.name)}</div>
+    <div class="dim" style="font-size:12px">${esc([c.tagline, titleCase(c.industry), where].filter(Boolean).join(" · "))}</div>
+    ${c.about ? `<div class="about">${esc(c.about)}</div>${/^https:\/\//.test(c.wiki || "") ? `<a class="dim" style="font-size:12px" href="${esc(c.wiki)}" target="_blank" rel="noopener">Read more on Wikipedia ›</a>` : ""}` : `<div class="dim" style="margin-top:6px">No description yet.</div>`}
+    <div style="margin-top:8px">${coFlags(c).map(([k, t]) => `<span class="flag ${k}">${t}</span>`).join("")}</div></div>
+    <div class="card"><b>📒 Business numbers</b>${row("Company size (market value)", c.market_cap ? bigUsd(c.market_cap) + " · " + sizeLbl(c.market_cap) : null)}
+      ${row(`Sales${c.revenue_year ? " (" + c.revenue_year + ")" : ""}`, c.revenue ? bigUsd(c.revenue) : null)}${row("Sales growth", c.revenue_growth !== undefined && c.revenue_growth !== null ? pct(c.revenue_growth * 100) : null, cls(c.revenue_growth))}
+      ${row("Profit (net)", c.net_income !== undefined && c.net_income !== null ? bigUsd(c.net_income) : null, cls(c.net_income))}${row("Profit margin", c.margin !== undefined && c.margin !== null ? pct(c.margin * 100) : null, cls(c.margin))}
+      ${row("Cash", c.cash ? bigUsd(c.cash) : null)}${row("Shares", c.shares ? (c.shares / 1e6).toFixed(1) + " M" : null)}${row("Exchange", c.exchange)}
+      ${c.revenue || c.market_cap ? "" : `<div class="dim" style="font-size:12px">No SEC financials found (maybe a foreign company or a fund).</div>`}
+      <div class="dim" style="font-size:11px;margin-top:6px">From the company's yearly reports to the SEC.</div></div>
+    <div class="card"><b>📈 Price stats</b>${rangeBar(st)}
+      <div class="chips" style="margin-top:8px">${[["1 week", st.r5], ["1 month", st.r21], ["3 months", st.r63], ["6 months", st.r126], ["1 year", st.r252]].map(([k, v]) =>
+        `<div class="chip"><div class="dim">${k}</div><div class="v ${cls(v)}">${P0(v)}</div></div>`).join("")}</div>
+      ${row("Volatility (yearly)", st.vol ? (st.vol * 100).toFixed(0) + "%" : null)}${row("vs 200-day average", st.sma200 ? P0(st.price / st.sma200 - 1) : null, st.sma200 ? cls(st.price - st.sma200) : "")}
+      ${row("Traded per day", st.dollar_vol ? bigUsd(st.dollar_vol) : null)}</div>`;
+}
+function companiesView() {
+  const held = (data.latest.positions || []).filter(p => p.kind === "stock").map(p => p.symbol);
+  const plan = (((data.bots.stocks || {}).extra || {}).orders || []).filter(o => o.side === "buy").map(o => o.sym).filter(s => !held.includes(s));
+  const f = LS.getItem("tb_cof") || "all", list = f === "held" ? held : f === "plan" ? plan : [...held, ...plan];
+  const have = Object.keys(COS).length;
+  return `<div class="hero2"><div class="row"><b style="font-size:17px">🏢 Companies</b><span class="dim">${held.length} held · ${plan.length} planned</span></div>
+      <div class="dim" style="margin-top:4px">What each company does, how big it is, whether it makes money, and how its price has moved.</div></div>
+    <div class="seg">${[["all", "All"], ["held", "💼 Held"], ["plan", "🛒 Planned buys"]].map(([k, t]) => `<button data-cof="${k}" class="${k === f ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${!have ? `<div class="card empty">Company profiles arrive after the stock bot's next run.</div>` : ""}
+    ${list.length ? `<div class="card">${list.map(coCard).join("")}</div>` : `<div class="card empty">Nothing here yet.</div>`}
+    <div class="dim" style="font-size:11px;margin:8px 4px">Descriptions from Wikipedia, numbers from SEC filings and price data. Refreshed every 30 days (prices every run). Tap a company for its full page.</div>`;
 }
 
 // ---- 6. next moves ----
@@ -1189,11 +1276,12 @@ function tradeView(id) {
     <div class="card stat"><div class="dim">Fee on this order</div><div class="v">${usd(f.fee || 0, 4)}</div><div class="dim">${f.feeReal ? "real (Alpaca)" : "estimate until Alpaca posts it"}</div></div></div>
     ${f.pl !== undefined ? `<div class="card"><b>Result of this trade</b>
       <div class="row" style="margin-top:8px"><span class="dim">Bought for</span><span>${usd(f.cost)}</span></div>
-      <div class="row"><span class="dim">Sold for</span><span>${usd(amt)}</span></div>
+      <div class="row"><span class="dim">Sold for</span><span>${usd(f.soldFor ?? amt)}</span></div>
       <div class="row"><span class="dim">Price gain</span><span class="${cls(f.gross)}">${usd(f.gross, 4)}</span></div>
       <div class="row"><span class="dim">Fees (buy + sell)</span><span class="down">-${usd(f.fees, 4)}</span></div>
       <div class="row" style="margin-top:6px;border-top:1px solid var(--line);padding-top:8px"><b>Net profit</b><b class="${cls(f.pl)}">${usd(f.pl, 4)} (${pct(f.plPct)})</b></div>
-      <div class="dim" style="margin-top:4px">Held ${f.days < 1 ? Math.max(1, Math.round(f.days * 24)) + " hours" : f.days.toFixed(1) + " days"}${buyRows.length ? " · bought " + buyRows.map(b => fmtD(b.time) + " @ " + usd(b.price)).join(", ") : ""}</div></div>` : ""}
+      <div class="dim" style="margin-top:4px">Held ${f.days < 1 ? (Math.round(f.days * 24) <= 1 ? "1 hour" : Math.round(f.days * 24) + " hours") : f.days.toFixed(1) + " days"}${buyRows.length ? " · bought " + buyRows.map(b => fmtD(b.time) + " @ " + usd(b.price)).join(", ") : ""}</div></div>` : ""}
+    ${f.unmatched ? `<div class="card warn">ℹ️ The buy for this sale happened before the app started keeping records, so its profit can't be worked out. It is left out of all profit numbers.</div>` : ""}
     <div class="card"><b>Why</b>${w.why.map(x => `<div class="why">• ${esc(x)}</div>`).join("")}
       ${w.leg && legHow(w.leg) ? `<div class="dim" style="margin-top:8px"><b>${esc(legName(w.leg))}:</b> ${esc(legHow(w.leg))}</div>` : ""}</div>
     ${w.next ? `<div class="card"><b>What happens next</b><div class="why">${esc(w.next)}</div></div>` : ""}`;
@@ -1215,7 +1303,8 @@ function planOrdersCard() {
     <div class="dim" style="font-size:12px;margin:4px 0 8px">${dry ? `The bot decided these but placed <b>no orders</b> (market closed). The real paper orders go in at the next run, in ${nx.stocks}, with live prices, so numbers can shift a little.`
       : "Placed at the market open on that day."}</div>
     <div class="grid2"><div class="mini2"><div class="dim">Buys</div><b class="up">${buys.length} · ${usd(tb, 0)}</b></div><div class="mini2"><div class="dim">Sells</div><b class="down">${sells.length} · ${usd(ts, 0)}</b></div></div>
-    ${sells.map(row).join("")}${buys.map(row).join("")}</div>`;
+    ${sells.map(row).join("")}${buys.map(row).join("")}
+    <button class="btn ghost" data-go="co" style="margin-top:10px">🏢 About these companies</button></div>`;
 }
 function timelineCard() {
   const nr = nextRuns(), sw = nextSwitch(), dd = Math.max(0, Math.ceil((sw - Date.now()) / 864e5));
@@ -1553,7 +1642,7 @@ function render() {
   fromPop = false;
   window.__view = view;
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
-  const navv = ["bots", "ctl", "set"].includes(view) ? "more" : /^(sym|trade|strategy):/.test(view) ? prev : view;
+  const navv = ["bots", "ctl", "set", "co"].includes(view) ? "more" : /^(sym|trade|strategy):/.test(view) ? prev : view;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === navv));
   let html = err ? `<div class="card down">${esc(err)}</div>` : "";
   if (liveErr && view !== "set") html += `<div class="card warn">${esc(liveErr)}</div>`;
@@ -1563,7 +1652,8 @@ function render() {
   else if (view.startsWith("sym:")) html += symView(view.slice(4));
   else if (view.startsWith("trade:")) html += tradeView(view.slice(6));
   else if (view.startsWith("strategy:")) html += stratPage(view.slice(9));
-  else if (view === "more") html += `<div class="card">${[["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch, grid"],
+  else if (view === "co") html += companiesView();
+  else if (view === "more") html += `<div class="card">${[["co", "🏢", "Companies", "what each holding and planned buy does"], ["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch, grid"],
       ["set", "⚙️", "Settings", "tokens, keys, lock, theme"]].map(([v, i, t, d]) => `<div class="menu" data-go="${v}"><span style="font-size:22px">${i}</span><div style="flex:1"><b>${t}</b><div class="dim">${d}</div></div><span class="dim">›</span></div>`).join("")}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots, plan: planView, stats: statsView }[view]();
   window.__tqFocus = document.activeElement && document.activeElement.id === "tq";
@@ -1584,6 +1674,7 @@ function render() {
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); tlim = 60; render(); });
   document.querySelectorAll("[data-ts]").forEach(b => b.onclick = () => { LS.setItem("tb_ts", b.dataset.ts); tlim = 60; render(); });
+  document.querySelectorAll("[data-cof]").forEach(b => b.onclick = () => { vib(); LS.setItem("tb_cof", b.dataset.cof); render(); });
   document.querySelectorAll("[data-sset]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.sset.split(":"); LS.setItem(k, v); render(); });
   document.querySelectorAll("[data-hset]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.hset.split(":"); LS.setItem(k, v); render(); });
   const tm = $("#tmore"); if (tm) tm.onclick = () => { tlim += 100; render(); };
