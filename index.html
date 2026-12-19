@@ -491,7 +491,7 @@ function strategies() {
   const st = data.bots.stocks, gr = data.bots.grid;
   let out = "";
   const book = st && st.book ? Object.entries(st.book) : [];
-  out += `<div class="card"><div class="row"><b>Stock strategies</b><span class="dim">${st ? esc(st.extra.strategy || "") : ""}</span></div></div>`;
+  out += `<div class="sh"><b>Running now</b><span class="dim">${st ? esc(st.extra.strategy || "") : ""}</span></div>`;
   out += reportCards();
   if (gr && gr.grids) {
     out += `<div class="card"><b>Grid bot</b>${Object.entries(gr.grids).map(([c, g]) => `<div class="pos"><div class="row"><span class="sym">${esc(c)}</span>
@@ -501,7 +501,7 @@ function strategies() {
   const cr = data.bots.crypto;
   if (cr) out += `<div class="card"><div class="row"><b>Crypto trend bot</b><span class="dim">${esc(cr.extra.strategy || "")}</span></div>
     <div class="dim" style="margin-top:6px">Holds BTC/ETH only while above their 50-day average.</div></div>`;
-  return out;
+  return out + `<div class="sh" style="margin-top:22px"><b>📚 Strategy library</b><span class="dim">tap for the full page</span></div>` + libList();
 }
 
 function bots() { return alertsCard(30) + botsList(); }
@@ -714,7 +714,7 @@ function reportCards() {
     const held = ps.filter(p => (p.owners || []).includes(k));
     const pl = held.reduce((s, p) => s + p.pl, 0);
     const verdict = exp === null || days < 20 ? "too early to judge" : r >= exp * .5 ? "on track" : r >= 0 ? "behind the backtest" : "losing";
-    return `<div class="card"><div class="row"><span class="sym">${esc(L[0])}</span><span class="${cls(r)}">${pct(r)}</span></div>
+    return `<div class="card" data-strat="${k}"><div class="row"><span class="sym">${LIB[k] ? LIB[k].icon + " " : ""}${esc(L[0])} <span class="dim">›</span></span><span class="${cls(r)}">${pct(r)}</span></div>
       <div class="dim" style="margin:4px 0 8px">${esc(L[1])}</div>
       <div class="chips" style="flex-wrap:wrap"><div class="chip"><div class="dim">Value</div><div class="v">${usd(b.value)}</div></div>
       <div class="chip"><div class="dim">Started</div><div class="v">${usd(b.start)}</div></div>
@@ -1042,11 +1042,134 @@ function statsView() {
 }
 
 Object.keys(NAMES).forEach(k => { if (LEGS[k]) LEGS[k][0] = NAMES[k]; });
+// ======================= STRATEGY LIBRARY (full page per strategy) =======================
+// Backtest numbers = our final test (2017→Dec 2026, Alpaca costs, 50 scenarios): median and bad (1-in-10) yearly return.
+// They are optimistic (survivorship bias: today's stock list). Not a promise.
+const LIB = {
+  mom134: { icon: "🚀", name: "Momentum Leaders", id: "#134", type: "Stocks · monthly", key: "momentum_134",
+    tag: "Rides the strongest stocks of the market, switching once a month.",
+    idea: "Stocks that have risen strongly over the last months tend to keep rising for a while (the 'momentum effect', one of the best-documented patterns in finance).",
+    steps: ["Looks at about 2,000 US stocks above $5 that trade at least $10 million a day.", "Keeps only stocks above their 200-day average price (in an uptrend).",
+      "Scores each stock by its rise over 1, 3, 6 and 12 months (an average of the four rankings).", "Buys the top 5. Calmer stocks get more money, wilder ones less (inverse volatility)."],
+    buy: "On the last trading day of each month, for the new top 5.", sell: "At the next monthly switch, if the stock is no longer in the top 5. Nothing is sold in between.",
+    freq: "About 8–10 orders once a month, none in between.", hold: "1 month to several months (as long as it stays in the top 5).",
+    bt: { med: 62, bad: 43, dd: -55 }, good: ["Strongest result in all our tests", "Very few trades, so costs stay tiny", "Simple and rule-based"],
+    bad: ["Big drops (about -55% at times)", "Often picks small, very jumpy stocks", "Momentum can crash when the market suddenly turns"] },
+  mom50: { icon: "📊", name: "Momentum Classic", id: "#50", type: "Stocks · monthly", key: "momentum_50",
+    tag: "Same idea as Momentum Leaders, equal money in each stock.",
+    idea: "The momentum effect, without favouring calmer stocks.", steps: ["Same stock list and 200-day trend filter.", "Same 1/3/6/12-month momentum score.", "Buys the top 5 with equal amounts."],
+    buy: "Last trading day of each month.", sell: "At the next switch if it left the top 5.", freq: "About 8–10 orders once a month.", hold: "1 month or longer.",
+    bt: { med: 61, bad: 40, dd: null }, good: ["Almost as strong as #134", "Very low costs"], bad: ["Wilder stocks get the same money: larger swings", "Big drops"] },
+  rev62: { icon: "🎯", name: "Dip Buyer", id: "#62", type: "Stocks · daily", key: "reversal_62",
+    tag: "Buys stocks after a sharp short dip and sells on the rebound.",
+    idea: "When a stock suddenly falls far below its normal price range, it often bounces back within days ('mean reversion').",
+    steps: ["Every day draws a 'Keltner channel' around each stock: a 20-day average line with a band of 2× its normal daily move above and below.",
+      "If a stock closes BELOW the lower band (a sharp dip), it is a buy signal.", "Up to 5 positions at a time; the deepest dips are taken first."],
+    buy: "The trading day after a close below the lower band, if one of the 5 slots is free.", sell: "When the stock closes back above the middle line (its 20-day average), or after 20 trading days at the latest.",
+    freq: "About 3 orders a week, spread over the days.", hold: "Usually a few days, at most 20 trading days.",
+    bt: { med: 36, bad: 20, dd: -58 }, good: ["Trades every week", "Works when momentum doesn't (sideways markets)", "Mixes well with momentum"],
+    bad: ["About half the return of #134", "Sometimes the dip keeps falling (no stop loss)", "Big drops in crashes"] },
+  maxmom: { icon: "🧗", name: "Steady Climbers", id: "MAX", type: "Stocks · monthly", key: "max_filtered_momentum",
+    tag: "Momentum, but never 'lottery' stocks with huge one-day jumps.",
+    idea: "Stocks that rise through one huge jump (news, hype) tend to fall back; steady climbers keep going. Research calls this the MAX effect.",
+    steps: ["Scores each stock by its 12-month rise, skipping the most recent month.", "Throws out any stock that jumped 10% or more in a single day during the last month.", "Buys the top 5, equal amounts."],
+    buy: "Last trading day of each month.", sell: "At the next switch if it left the top 5 or had a 10%+ jump.", freq: "About 8–10 orders once a month.", hold: "1 month or longer.",
+    bt: { med: 34, bad: 21, dd: -42 }, good: ["Smallest drops of the momentum family", "Avoids hype stocks"], bad: ["Lower return than #134"] },
+  frog: { icon: "🐸", name: "Smooth Trend Riders", id: "Frog", type: "Stocks · monthly", key: "frog_momentum",
+    tag: "Among the strongest stocks, picks those that rose in many small steady steps.",
+    idea: "'Frog in the pan': investors under-react to slow, steady gains, so smooth climbers keep rising longer than stocks that rose in a few big jumps.",
+    steps: ["Takes the 30 stocks with the best 12-month rise (skipping the last month).", "Counts the share of up-days minus down-days over the year.", "Buys the 5 smoothest."],
+    buy: "Last trading day of each month.", sell: "At the next switch if no longer in the top 5.", freq: "About 8–10 orders once a month.", hold: "1 month or longer.",
+    bt: { med: 38, bad: 25, dd: null }, good: ["One of the top 5 in the final test", "Calmer picks than raw momentum"], bad: ["Lower return than #134"] },
+  mom35: { icon: "🏆", name: "Twelve-Month Winners", id: "#35", type: "Stocks · monthly", key: "momentum_35",
+    tag: "The classic academic momentum: best 12-month rise, skipping the last month.",
+    idea: "The textbook momentum rule used by many funds.", steps: ["Scores each stock by its rise from 12 months ago to 1 month ago.", "Buys the top 5, equal amounts."],
+    buy: "Last trading day of each month.", sell: "At the next switch if no longer in the top 5.", freq: "About 8–10 orders a month.", hold: "1 month or longer.",
+    bt: null, good: ["Scored 8/8 in the stress test"], bad: ["Most of its gains came from a few stocks; without its top 3 trades the last 2 years were -41%"] },
+  resmom: { icon: "🧪", name: "Pure Momentum", id: "Residual", type: "Stocks · monthly", key: "residual_momentum",
+    tag: "Momentum after removing the market's own move.",
+    idea: "A stock can look strong just because the whole market rose. This strategy measures only the stock's own extra rise.",
+    steps: ["For each stock, estimates how much it normally moves with the market (beta).", "Removes that part from its daily returns.", "Ranks stocks by the steadiness of what is left over the last year; buys the top 5."],
+    buy: "Monthly.", sell: "Monthly, if it left the top 5.", freq: "Monthly.", hold: "1 month or longer.", bt: null, good: ["Fewer crashes in theory"], bad: ["Weaker than the top picks in our tests"] },
+  hi52: { icon: "⛰️", name: "52-Week High Breakers", id: "52W", type: "Stocks · monthly", key: "high52_momentum",
+    tag: "Buys stocks trading closest to their 52-week high.", idea: "Investors hesitate to buy at the yearly high, so stocks near it often break out.",
+    steps: ["Price ÷ highest price of the last year (1.0 = at the high).", "Only stocks above their 200-day average.", "Buys the 5 closest to their high."],
+    buy: "Monthly.", sell: "Monthly, if it left the top 5.", freq: "Monthly.", hold: "1 month or longer.", bt: null, good: ["Calm, well-known stocks"], bad: ["Weaker than the top picks in our tests"] },
+  cpmom: { icon: "🛡️", name: "Crash-Shield Momentum", id: "CPM", type: "Stocks · monthly", key: "crash_protected_momentum",
+    tag: "Momentum that holds less when its stocks get too wild.", idea: "Momentum crashes come after very volatile periods; holding less then avoids the worst.",
+    steps: ["Picks the 12-month top 5.", "Measures how wild that basket was over 6 months.", "If above 20% a year, holds proportionally less and keeps the rest in cash."],
+    buy: "Monthly.", sell: "Monthly.", freq: "Monthly.", hold: "1 month or longer.", bt: null, good: ["Smaller drops"], bad: ["Often holds cash, lower return"] },
+  season: { icon: "📅", name: "Calendar Seasonality", id: "Season", type: "Stocks · monthly", key: "seasonality",
+    tag: "Stocks that rose most in the coming calendar month in past years.", idea: "Some stocks repeat the same month pattern year after year (earnings timing, industry cycles).",
+    steps: ["For each stock, average return in the coming month over the last 5 years.", "Buys the top 5."], buy: "Monthly.", sell: "Monthly.", freq: "Monthly.", hold: "1 month.", bt: null, good: ["Unrelated to momentum"], bad: ["Weak in our tests"] },
+  industry: { icon: "🏭", name: "Hot Industries", id: "Industry", type: "ETFs · monthly", key: "industry_momentum",
+    tag: "Holds the 3 strongest sector ETFs.", idea: "Whole industries trend for months.", steps: ["6-month rise of each sector ETF.", "Only sectors above their 200-day average.", "Top 3; the rest in short-term bonds."],
+    buy: "Monthly.", sell: "Monthly.", freq: "Monthly.", hold: "Months.", bt: null, good: ["Calm, diversified"], bad: ["Much lower return"] },
+  daa: { icon: "🏦", name: "Defensive Switch", id: "DAA", type: "ETFs · monthly", key: "defensive_allocation",
+    tag: "Stocks/ETFs while markets are healthy, bonds when they weaken.", idea: "Watches 'canary' markets (emerging markets, bonds); when they fall, moves to safety.",
+    steps: ["Momentum of 9 big ETFs (US, world, gold, bonds…).", "If emerging markets or bonds turn negative, part or all goes to bonds.", "Otherwise the 6 strongest ETFs."], buy: "Monthly.", sell: "Monthly.", freq: "Monthly.", hold: "Months.",
+    bt: null, good: ["Small drops"], bad: ["Low return"] },
+  tom: { icon: "🔄", name: "Month-End Nasdaq", id: "TOM", type: "ETF · few days a month", key: "turn_of_month",
+    tag: "Holds QQQ only around the turn of each month.", idea: "Stocks historically rise more in the last day and first 3 days of a month (pension and salary money).",
+    steps: ["Holds QQQ from the last trading day of the month to the 3rd trading day of the next.", "Bonds (IEF) the rest of the time."], buy: "End of each month.", sell: "3rd trading day.", freq: "4 orders a month.", hold: "4 days.",
+    bt: null, good: ["Short time in the market"], bad: ["Small edge"] },
+  s901: { icon: "🪙", name: "Crypto Trend Rider", id: "#901", type: "Crypto · nightly", key: "list:901",
+    tag: "Holds Bitcoin and Ethereum only while they are in an uptrend.", idea: "Crypto trends strongly; staying out below the 50-day average avoids most of the big crashes.",
+    steps: ["Every night compares BTC and ETH with their 50-day average price.", "Above = hold that coin (half the crypto money each).", "Below = sell it and wait in cash."],
+    buy: "The night a coin closes above its 50-day average.", sell: "The night it closes below.", freq: "A few orders a month (more in choppy markets).", hold: "Days to months.",
+    bt: null, good: ["The only crypto strategy that held up in our tests", "Avoids long crypto crashes"], bad: ["Whipsaws in sideways markets", "Fees 0.25% per order"] },
+  s902: { icon: "💎", name: "Crypto Momentum Top-3", id: "#902", type: "Crypto · weekly", key: "list:902",
+    tag: "The 3 strongest coins, only while they and Bitcoin are in an uptrend.", idea: "Momentum among coins.",
+    steps: ["4-week rise of each coin, only above its 50-day average.", "Only while Bitcoin is above its own 50-day average.", "Holds the top 3, checked weekly."], buy: "Weekly.", sell: "Weekly.", freq: "Weekly.", hold: "Weeks.",
+    bt: null, good: ["More coins"], bad: ["Did not hold up in our tests"] },
+  grid: { icon: "🕸️", name: "Crypto Grid Trader", id: "Grid", type: "Crypto · hourly", key: null,
+    tag: "Buys small slices as the price falls and sells each slice one step higher.", idea: "In a sideways market the price keeps bouncing between levels; each bounce earns one step.",
+    steps: ["Draws a range around today's price (GRID_RANGE, e.g. ±10%) and splits it into levels (GRID_LEVELS).", "Places a buy order at each level below the price.", "Each filled buy gets a sell order one level higher.", "If the price leaves the range, the grid is rebuilt around the new price."],
+    buy: "Automatically when the price falls to a level.", sell: "One level above its buy.", freq: "Many orders a day when the range is narrow.", hold: "Hours to days.",
+    bt: null, good: ["Many trades: good to test the system", "Earns in sideways markets"], bad: ["Loses in strong down-trends", "If the step is smaller than fees (≈0.30% round trip) every trade loses"] },
+};
+const COMBOS = { combo_134_62_maxmom: ["mom134", "rev62", "maxmom"], combo_134_62: ["mom134", "rev62"], combo_134_50_62: ["mom134", "mom50", "rev62"], frog_62: ["frog", "rev62"] };
+Object.entries(LIB).forEach(([k, v]) => { NAMES[k] = v.name; if (LEGS[k]) LEGS[k][0] = v.name; });
+
+function libList() {
+  const active = new Set(); ["stocks", "crypto"].forEach(b => { const e = ex(b); if (e) Object.keys(e.legs).forEach(k => active.add(k)); });
+  const st = data.bots.stocks; if (st && st.book) Object.keys(st.book).forEach(k => active.add(k)); if (data.bots.grid) active.add("grid");
+  const item = k => { const s = LIB[k]; return `<div class="menu" data-strat="${k}"><span style="font-size:24px">${s.icon}</span><div style="flex:1;min-width:0"><b>${s.name}</b> ${active.has(k) ? '<span class="pill buy" style="font-size:10px">ACTIVE</span>' : ""}
+      <div class="dim">${s.type}${s.bt ? ` · backtest ~${s.bt.med}%/yr` : ""}</div></div><span class="dim">›</span></div>`; };
+  const grp = (t, ks) => `<div class="sh"><b>${t}</b></div><div class="card">${ks.map(item).join("")}</div>`;
+  return grp("Stock strategies", ["mom134", "rev62", "maxmom", "mom50", "frog", "mom35", "resmom", "hi52", "cpmom", "season", "industry", "daa", "tom"])
+    + grp("Crypto strategies", ["s901", "s902", "grid"]);
+}
+function stratPage(k) {
+  const s = LIB[k]; if (!s) return `<div class="card empty">Unknown strategy.</div>`;
+  const st = data.bots.stocks, b = st && st.book && st.book[k], ps = (data.latest.positions || []).filter(p => (p.owners || []).includes(k));
+  const inCombos = Object.entries(COMBOS).filter(([, v]) => v.includes(k)).map(([n]) => n);
+  const T = trades().filter(f => (tradeWhy(f).leg || "") === k), S = T.filter(f => f.pl !== undefined);
+  const live = b ? (b.value / b.start - 1) * 100 : null, sec = (t, body) => `<div class="card"><b>${t}</b>${body}</div>`;
+  return `<div class="card"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button></div>
+    <div class="hero2"><div style="font-size:40px">${s.icon}</div><div class="gt" style="font-size:24px">${s.name}</div>
+      <div class="dim">${s.type} · lab code ${s.id}</div><div class="why" style="font-size:15px;margin-top:10px">${s.tag}</div>
+      ${s.bt ? `<div class="kpis" style="margin-top:12px">${[["Typical year", "+" + s.bt.med + "%", "backtest median"], ["Bad year", "+" + s.bt.bad + "%", "1 in 10 scenarios"], ["Worst drop", s.bt.dd ? s.bt.dd + "%" : "–", "from a peak"]].map(([a, v, c]) => `<div class="kpi"><div class="dim">${a}</div><div class="kv">${v}</div><div class="dim">${c}</div></div>`).join("")}</div>` : ""}</div>
+    ${b || ps.length ? sec("Live now", `${b ? `<div class="row srow"><span class="dim">Value</span><b>${usd(b.value)}</b></div><div class="row srow"><span class="dim">Started with</span><b>${usd(b.start)}</b></div>
+      <div class="row srow"><span class="dim">Result</span><b class="${cls(live)}">${pct(live)}</b></div>` : ""}
+      <div class="row srow"><span class="dim">Holdings</span><span>${ps.map(p => `<span class="tag" data-sym="${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pl)}">${pct(p.pl_pct)}</span></span>`).join("") || "none"}</span></div>
+      <div class="row srow"><span class="dim">Closed trades</span><b>${S.length} · ${usd(S.reduce((a, f) => a + f.pl, 0))} net</b></div>`) : ""}
+    ${sec("💡 The idea", `<div class="why">${s.idea}</div>`)}
+    ${sec("⚙️ How it picks, step by step", s.steps.map((x, i) => `<div class="why"><b>${i + 1}.</b> ${x}</div>`).join(""))}
+    ${sec("🟢 When it buys", `<div class="why">${s.buy}</div>`)}${sec("🔴 When it sells", `<div class="why">${s.sell}</div>`)}
+    ${sec("⏱ How often", `<div class="row srow"><span class="dim">Orders</span><span style="text-align:right">${s.freq}</span></div><div class="row srow"><span class="dim">Holding time</span><span style="text-align:right">${s.hold}</span></div>`)}
+    ${sec("👍 Strengths", s.good.map(x => `<div class="why up">✓ <span style="color:var(--text)">${x}</span></div>`).join(""))}
+    ${sec("⚠️ Risks", s.bad.map(x => `<div class="why down">✗ <span style="color:var(--text)">${x}</span></div>`).join(""))}
+    ${inCombos.length ? sec("🧩 Used in mixes", `<div class="why">${inCombos.map(n => `<span class="tag">${esc(n)}</span> = ${COMBOS[n].map(x => LIB[x].name).join(" + ")}`).join("<br>")}</div>`) : ""}
+    ${sec("📏 About the numbers", `<div class="dim why">${s.bt ? "Backtest 2017 → Dec 2026 with Alpaca costs, run over 50 scenarios (different start dates, delays, missing stocks). They use today's list of stocks, which flatters the past (real results are usually clearly lower). Not a promise." : "Tested in our labs but not in the final top list, so no headline numbers are shown."}</div>`)}
+    ${s.key ? `<div class="card"><button class="btn" data-go="ctl">Use it: Control → Strategy ${esc(s.key)}</button></div>` : ""}`;
+}
+
 
 function render() {
   const c = cfg();
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
-  const navv = ["bots", "ctl", "set"].includes(view) ? "more" : view.startsWith("sym:") || view.startsWith("trade:") ? prev : view;
+  const navv = ["bots", "ctl", "set"].includes(view) ? "more" : /^(sym|trade|strategy):/.test(view) ? prev : view;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === navv));
   let html = err ? `<div class="card down">${esc(err)}</div>` : "";
   if (liveErr && view !== "set") html += `<div class="card warn">${esc(liveErr)}</div>`;
@@ -1055,13 +1178,15 @@ function render() {
   else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
   else if (view.startsWith("sym:")) html += symView(view.slice(4));
   else if (view.startsWith("trade:")) html += tradeView(view.slice(6));
+  else if (view.startsWith("strategy:")) html += stratPage(view.slice(9));
   else if (view === "more") html += `<div class="card">${[["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch, grid"],
       ["set", "⚙️", "Settings", "tokens, keys, lock, theme"]].map(([v, i, t, d]) => `<div class="menu" data-go="${v}"><span style="font-size:22px">${i}</span><div style="flex:1"><b>${t}</b><div class="dim">${d}</div></div><span class="dim">›</span></div>`).join("")}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots, plan: planView, stats: statsView }[view]();
   $("#view").innerHTML = html;
   if (view === "ctl") wireControl();
-  document.querySelectorAll("[data-sym]").forEach(el => el.onclick = () => { vib(); prev = view.startsWith("sym:") || view.startsWith("trade:") ? prev : view; view = "sym:" + el.dataset.sym; render(); scrollTo(0, 0); });
-  document.querySelectorAll("[data-trade]").forEach(el => el.onclick = () => { vib(); if (!view.startsWith("sym:") && !view.startsWith("trade:")) prev = view; view = "trade:" + el.dataset.trade; render(); scrollTo(0, 0); });
+  document.querySelectorAll("[data-sym]").forEach(el => el.onclick = () => { vib(); prev = /^(sym|trade|strategy):/.test(view) ? prev : view; view = "sym:" + el.dataset.sym; render(); scrollTo(0, 0); });
+  document.querySelectorAll("[data-strat]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "strategy:" + el.dataset.strat; render(); scrollTo(0, 0); });
+  document.querySelectorAll("[data-trade]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "trade:" + el.dataset.trade; render(); scrollTo(0, 0); });
   document.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { vib(); view = el.dataset.go; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
   if (view === "home") wireChart();
   const bk = $("#back"); if (bk) bk.onclick = () => { vib(); view = prev || "home"; render(); };
