@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Trading Bot</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --bg:#0b1020; --card:#141a2e; --line:#232b45; --text:#e6e9f2; --dim:#8b93ad; --up:#34d399; --down:#f87171; --warn:#fbbf24; --acc:#60a5fa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text);
+         padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 16px 6px; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:999px; background:#1e3a5f; color:#93c5fd; text-transform:uppercase; letter-spacing:.05em; }
+  .badge.live { background:#4c1d1d; color:#fca5a5; }
+  main { padding:0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin:10px 0; }
+  .big { font-size:34px; font-weight:700; letter-spacing:-.02em; }
+  .dim { color:var(--dim); font-size:13px; }
+  .up { color:var(--up); } .down { color:var(--down); } .warn { color:var(--warn); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat .v { font-size:18px; font-weight:600; margin-top:2px; }
+  .meter { height:8px; border-radius:99px; background:#0f1426; overflow:hidden; margin-top:8px; }
+  .meter > div { height:100%; border-radius:99px; }
+  .pos { padding:10px 0; border-top:1px solid var(--line); }
+  .pos:first-child { border-top:none; }
+  .sym { font-weight:600; font-size:15px; }
+  .tag { display:inline-block; font-size:10px; padding:2px 6px; border-radius:6px; background:#1f2740; color:#a5b4fc; margin:2px 4px 0 0; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#0e1428ee; border-top:1px solid var(--line);
+        padding-bottom:env(safe-area-inset-bottom); backdrop-filter:blur(8px); }
+  nav button { flex:1; background:none; border:none; color:var(--dim); padding:10px 0 12px; font-size:11px; }
+  nav button.on { color:var(--acc); }
+  nav button span { display:block; font-size:19px; margin-bottom:2px; }
+  .seg { display:flex; background:#0f1426; border-radius:10px; padding:3px; margin-bottom:6px; }
+  .seg button { flex:1; border:none; background:none; color:var(--dim); padding:6px; border-radius:8px; font-size:13px; }
+  .seg button.on { background:var(--card); color:var(--text); }
+  pre { white-space:pre-wrap; font-size:12px; line-height:1.45; color:#c7cde0; margin:8px 0 0; font-family:ui-monospace,Menlo,Consolas,monospace; }
+  input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0f1426; color:var(--text); font-size:15px; margin:6px 0 10px; }
+  .btn { width:100%; padding:13px; border:none; border-radius:12px; background:var(--acc); color:#06122a; font-weight:700; font-size:15px; }
+  .btn.ghost { background:#1f2740; color:var(--text); }
+  svg text { fill:var(--dim); font-size:10px; }
+  .empty { text-align:center; padding:30px 10px; color:var(--dim); }
+  .hero { background:radial-gradient(120% 140% at 0% 0%, #1d3b6e 0%, #141a2e 55%); border-color:#2a3a63; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; }
+  .chip { flex:0 0 auto; background:#0f1426; border:1px solid var(--line); border-radius:12px; padding:8px 12px; }
+  .chip .v { font-weight:700; font-size:15px; margin-top:2px; }
+  .alloc { display:flex; height:10px; border-radius:99px; overflow:hidden; margin:10px 0 6px; background:#0f1426; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
+  .day { font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:14px 4px 4px; }
+  .ic { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; flex:0 0 34px; }
+  .ic.buy { background:#10331f; color:var(--up); } .ic.sell { background:#3a1717; color:var(--down); }
+  .tr { display:flex; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--line); }
+  .tr:first-child { border-top:none; } .tr .mid { flex:1; min-width:0; } .tr .end { text-align:right; }
+  nav button { font-size:10px; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Trading Bot</h1><span id="mode" class="badge">paper</span></header>
+<main id="view"></main>
+<nav id="nav">
+  <button data-v="home" class="on"><span>📈</span>Overview</button>
+  <button data-v="pos"><span>📋</span>Holdings</button>
+  <button data-v="trades"><span>🔁</span>Trades</button>
+  <button data-v="strat"><span>🏁</span>Strategies</button>
+  <button data-v="bots"><span>🤖</span>Bots</button>
+  <button data-v="set"><span>⚙️</span>Settings</button>
+</nav>
+<script>
+// READ-ONLY app: it only reads the bots' report files from your private GitHub repo with a
+// read-only token that stays on this phone. It cannot place orders and never sees Alpaca keys.
+const LS = localStorage;
+const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
+                     mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
+let data = null, view = "home", err = "", range = "all";
+const BOTS = { paper: ["stocks", "crypto", "grid"], live: ["stocks"] };
+const $ = s => document.querySelector(s);
+const usd = (v, d = 2) => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = v => (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const ago = iso => { const m = (Date.now() - new Date(iso)) / 60000; return m < 60 ? Math.round(m) + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function getFile(path) {
+  const c = cfg();
+  const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/${path}?t=${Date.now()}`,
+    { headers: { Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+  if (r.status === 404) return null;
+  if (r.status === 401 || r.status === 403) throw new Error("GitHub refused the token (check it in Settings).");
+  if (!r.ok) throw new Error("GitHub error " + r.status);
+  return r.json();
+}
+
+async function load() {
+  const c = cfg();
+  if (!c.token) { view = "set"; render(); return; }
+  err = "";
+  try {
+    const files = await Promise.all(BOTS[c.mode].map(b => getFile(`state/app_${b}_${c.mode}.json`)));
+    const snaps = files.filter(Boolean);
+    if (!snaps.length) { data = null; err = "No report yet. The bots create it on their next run."; render(); return; }
+    snaps.sort((a, b) => new Date(b.updated) - new Date(a.updated));
+    const latest = snaps[0];
+    const pts = {};
+    snaps.forEach(s => (s.history || []).forEach(([t, e]) => { pts[t.slice(0, 13)] = [t, e]; }));
+    const history = Object.values(pts).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    const peak = Math.max(...snaps.map(s => s.peak || 0), ...history.map(h => h[1]));
+    data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
+  } catch (e) { err = e.message; }
+  render();
+}
+
+function trades() {
+  // all fills from every bot file, oldest first; FIFO profit/loss for each sell
+  const seen = {};
+  Object.values(data.bots).forEach(b => (b.fills || []).forEach(f => seen[f.id] = { ...f }));
+  const fills = Object.values(seen).sort((a, b) => a.time < b.time ? -1 : 1), lots = {};
+  fills.forEach(f => {
+    const L = lots[f.symbol] = lots[f.symbol] || [];
+    if (f.side === "buy") { L.push({ q: f.qty, p: f.price, t: f.time }); return; }
+    let q = f.qty, pl = 0, cost = 0, held = 0, first = null;
+    while (q > 1e-9 && L.length) { const l = L[0], m = Math.min(q, l.q); pl += m * (f.price - l.p); cost += m * l.p;
+      first = first || l.t; l.q -= m; q -= m; if (l.q <= 1e-9) L.shift(); }
+    if (cost > 0) { f.pl = pl; f.plPct = pl / cost * 100; f.days = (new Date(f.time) - new Date(first)) / 864e5; }
+  });
+  return fills;
+}
+
+function tradeStats(fills) {
+  const sells = fills.filter(f => f.pl !== undefined), wins = sells.filter(f => f.pl > 0);
+  const realized = sells.reduce((s, f) => s + f.pl, 0);
+  const week = fills.filter(f => Date.now() - new Date(f.time) < 6048e5).length;
+  const best = sells.reduce((m, f) => !m || f.pl > m.pl ? f : m, null), worst = sells.reduce((m, f) => !m || f.pl < m.pl ? f : m, null);
+  const byBot = {}; sells.forEach(f => byBot[f.bot] = (byBot[f.bot] || 0) + f.pl);
+  return { realized, n: fills.length, sells: sells.length, win: sells.length ? wins.length / sells.length * 100 : null, week, best, worst, byBot };
+}
+
+function chart(hist) {
+  const now = Date.now(), cut = { "1d": 864e5, "1w": 6048e5, "1m": 2592e6, all: Infinity }[range];
+  const h = hist.filter(([t]) => now - new Date(t) <= cut);
+  if (h.length < 2) return `<div class="empty">The chart fills in as the bots run (one point per hour).</div>`;
+  const W = 340, H = 150, P = 6, xs = h.map(p => new Date(p[0]).getTime()), ys = h.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), dy = (y1 - y0) || 1;
+  const X = t => P + (W - 2 * P) * (t - x0) / ((x1 - x0) || 1), Y = v => H - P - (H - 2 * P) * (v - y0) / dy;
+  const d = h.map((p, i) => (i ? "L" : "M") + X(xs[i]).toFixed(1) + "," + Y(ys[i]).toFixed(1)).join(" ");
+  const col = ys[ys.length - 1] >= ys[0] ? "var(--up)" : "var(--down)";
+  return `<svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L${X(x1)},${H} L${X(x0)},${H} Z" fill="url(#g)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2"/>
+    <text x="${P}" y="${H + 12}">${usd(y0, 0)} low</text><text x="${W - P}" y="${H + 12}" text-anchor="end">${usd(y1, 0)} high</text></svg>`;
+}
+
+function home() {
+  const a = data.latest.account, h = data.history, c = cfg();
+  const first = h.length ? h[0][1] : a.equity;
+  const dayAgo = h.filter(([t]) => Date.now() - new Date(t) >= 864e5).pop();
+  const day = dayAgo ? (a.equity / dayAgo[1] - 1) * 100 : 0;
+  const total = (a.equity / first - 1) * 100;
+  const dd = data.peak ? (a.equity / data.peak - 1) : 0;
+  const used = Math.min(1, Math.abs(dd) / c.kill);
+  const mcol = used < .5 ? "var(--up)" : used < .8 ? "var(--warn)" : "var(--down)";
+  return `<div class="card hero"><div class="dim">Account value · updated ${ago(data.latest.updated)}</div>
+    <div class="big">${usd(a.equity)}</div>
+    <div class="row"><span class="${cls(day)}">${pct(day)} today</span><span class="${cls(total)}">${pct(total)} since start</span></div></div>
+    <div class="card"><div class="seg">${["1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(h)}</div>
+    ${overviewStats(a)}
+    <div class="card"><div class="row"><span>Kill switch</span><span class="dim">${(dd * 100).toFixed(1)}% from peak · stops at -${(c.kill * 100).toFixed(0)}%</span></div>
+    <div class="meter"><div style="width:${(used * 100).toFixed(0)}%;background:${mcol}"></div></div></div>`;
+}
+
+function overviewStats(a) {
+  const ps = data.latest.positions || [], st = tradeStats(trades());
+  const open = ps.reduce((s, p) => s + p.pl, 0);
+  const stk = ps.filter(p => p.kind === "stock").reduce((s, p) => s + p.value, 0);
+  const cry = ps.filter(p => p.kind === "crypto").reduce((s, p) => s + p.value, 0);
+  const cash = Math.max(0, a.equity - stk - cry), tot = Math.max(a.equity, 1);
+  const seg = (v, c) => `<div style="width:${(v / tot * 100).toFixed(1)}%;background:${c}"></div>`;
+  return `<div class="grid2">
+    <div class="card stat"><div class="dim">Open P/L</div><div class="v ${cls(open)}">${usd(open)}</div></div>
+    <div class="card stat"><div class="dim">Realized P/L</div><div class="v ${cls(st.realized)}">${usd(st.realized)}</div></div>
+    <div class="card stat"><div class="dim">Win rate</div><div class="v">${st.win === null ? "–" : st.win.toFixed(0) + "%"}</div><div class="dim">${st.sells} closed trades</div></div>
+    <div class="card stat"><div class="dim">Trades this week</div><div class="v">${st.week}</div><div class="dim">${st.n} in total</div></div></div>
+    <div class="card"><div class="row"><b>Where the money is</b><span class="dim">${ps.length} holdings</span></div>
+    <div class="alloc">${seg(stk, "var(--acc)")}${seg(cry, "#a78bfa")}${seg(cash, "#334155")}</div>
+    <div class="row dim"><span><i class="dot" style="background:var(--acc)"></i>Stocks ${usd(stk, 0)}</span>
+    <span><i class="dot" style="background:#a78bfa"></i>Crypto ${usd(cry, 0)}</span><span><i class="dot" style="background:#334155"></i>Cash ${usd(cash, 0)}</span></div></div>`;
+}
+
+function tradesView() {
+  const all = trades(), st = tradeStats(all), f = LS.getItem("tb_tf") || "all";
+  const list = all.filter(t => f === "all" || t.bot === f).reverse();
+  const chip = (k, v, c = "") => `<div class="chip"><div class="dim">${k}</div><div class="v ${c}">${v}</div></div>`;
+  let html = `<div class="card"><div class="chips">${chip("Realized", usd(st.realized), cls(st.realized))}
+    ${chip("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%")}
+    ${chip("Best", st.best ? esc(st.best.symbol) + " " + usd(st.best.pl) : "–", "up")}
+    ${chip("Worst", st.worst ? esc(st.worst.symbol) + " " + usd(st.worst.pl) : "–", "down")}
+    ${Object.entries(st.byBot).map(([b, v]) => chip(b, usd(v), cls(v))).join("")}</div></div>
+    <div class="seg">${["all", "stocks", "crypto", "grid"].map(x => `<button data-tf="${x}" class="${x === f ? "on" : ""}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div>`;
+  if (!list.length) return html + `<div class="card empty">No trades yet.</div>`;
+  let day = "";
+  list.slice(0, 300).forEach(t => {
+    const d = new Date(t.time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    if (d !== day) { html += (day ? "</div>" : "") + `<div class="day">${d}</div><div class="card">`; day = d; }
+    const tm = new Date(t.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    html += `<div class="tr"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
+      <div class="mid"><div class="sym">${esc(t.symbol)} <span class="tag">${esc(t.bot)}</span></div>
+      <div class="dim">${t.side} ${t.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(t.price)} · ${tm}</div></div>
+      <div class="end"><div>${usd(t.qty * t.price)}</div>${t.pl !== undefined ? `<div class="${cls(t.pl)}">${usd(t.pl)} (${pct(t.plPct)})</div>
+      <div class="dim">${t.days < 1 ? Math.max(1, Math.round(t.days * 24)) + " h" : t.days.toFixed(0) + " d"} held</div>` : ""}</div></div>`;
+  });
+  return html + "</div>";
+}
+
+function holdings() {
+  const ps = data.latest.positions || [];
+  if (!ps.length) return `<div class="card empty">No holdings right now.</div>`;
+  const tot = ps.reduce((s, p) => s + p.pl, 0);
+  return `<div class="card"><div class="row"><span>${ps.length} holdings</span><span class="${cls(tot)}">${usd(tot)} open P/L</span></div></div>
+   <div class="card">${ps.map(p => `<div class="pos"><div class="row"><span class="sym">${esc(p.symbol)}</span><span>${usd(p.value)}</span></div>
+     <div class="row dim"><span>${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</span>
+     <span class="${cls(p.pl)}">${usd(p.pl)} (${pct(p.pl_pct)})</span></div>
+     <div class="row"><span>${(p.owners || []).map(o => `<span class="tag">${esc(o)}</span>`).join("") || `<span class="tag">${p.kind}</span>`}</span>
+     <span class="dim ${cls(p.today_pct)}">${pct(p.today_pct || 0)} today</span></div></div>`).join("")}</div>`;
+}
+
+function strategies() {
+  const st = data.bots.stocks, gr = data.bots.grid;
+  let out = "";
+  const book = st && st.book ? Object.entries(st.book) : [];
+  out += `<div class="card"><div class="row"><b>Stock strategies</b><span class="dim">${st ? esc(st.extra.strategy || "") : ""}</span></div>`;
+  out += book.length ? book.map(([k, b]) => { const r = b.start ? (b.value / b.start - 1) * 100 : 0;
+      return `<div class="pos"><div class="row"><span class="sym">${esc(k)}</span><span>${usd(b.value)}</span></div>
+      <div class="row dim"><span>started with ${usd(b.start)}</span><span class="${cls(r)}">${pct(r)}</span></div></div>`; }).join("")
+    : `<div class="empty">Appears after the stock bot's first real run (Monday 16:40 Athens).</div>`;
+  out += `</div>`;
+  if (gr && gr.grids) {
+    out += `<div class="card"><b>Grid bot</b>${Object.entries(gr.grids).map(([c, g]) => `<div class="pos"><div class="row"><span class="sym">${esc(c)}</span>
+      <span class="${cls(g.profit)}">${usd(g.profit)} grid profit</span></div><div class="row dim"><span>${usd(g.low, 0)} – ${usd(g.high, 0)}</span>
+      <span>${g.fills} fills · ${g.open_orders} orders waiting</span></div></div>`).join("")}</div>`;
+  }
+  const cr = data.bots.crypto;
+  if (cr) out += `<div class="card"><div class="row"><b>Crypto trend bot</b><span class="dim">${esc(cr.extra.strategy || "")}</span></div>
+    <div class="dim" style="margin-top:6px">Holds BTC/ETH only while above their 50-day average.</div></div>`;
+  return out;
+}
+
+function bots() {
+  const names = { stocks: "Stock bot · weekdays 16:40", crypto: "Crypto bot · nightly 02:15", grid: "Grid bot · hourly" };
+  const limit = { stocks: 80, crypto: 26, grid: 3 };
+  return BOTS[cfg().mode].map(b => { const s = data.bots[b];
+    if (!s) return `<div class="card"><b>${names[b]}</b><div class="dim">No run yet.</div></div>`;
+    const late = (Date.now() - new Date(s.updated)) / 36e5 > limit[b];
+    const bad = (s.lines || []).some(l => /ERROR|STOP/.test(l));
+    return `<div class="card"><div class="row"><b>${names[b]}</b><span class="${bad ? "down" : late ? "warn" : "up"}">${bad ? "⚠ problem" : late ? "⏱ late" : "● ok"}</span></div>
+      <div class="dim">Last run ${ago(s.updated)}</div><pre>${esc((s.lines || []).slice(-25).join("\n"))}</pre></div>`; }).join("");
+}
+
+function settings() {
+  const c = cfg();
+  return `<div class="card"><b>Connect to your bot</b>
+    <div class="dim" style="margin:6px 0 10px">Paste a GitHub <b>read-only</b> token (fine-grained, only the trading-bot repo, Contents: Read-only).
+    It stays on this phone. This app can only look, never trade.</div>
+    <div class="dim">GitHub token</div><input id="tok" type="password" value="${esc(c.token)}" placeholder="github_pat_...">
+    <div class="dim">Repository</div><input id="repo" value="${esc(c.repo)}">
+    <div class="dim">Account</div><div class="seg"><button data-m="paper" class="${c.mode === "paper" ? "on" : ""}">Paper</button>
+      <button data-m="live" class="${c.mode === "live" ? "on" : ""}">Live</button></div>
+    <div class="dim">Kill switch level</div><input id="kill" value="${c.kill}" inputmode="decimal">
+    <button class="btn" id="save">Save & load</button></div>
+    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Data refreshes every minute while open.</div>`;
+}
+
+function render() {
+  const c = cfg();
+  $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  let html = err ? `<div class="card down">${esc(err)}</div>` : "";
+  if (view === "set") html += settings();
+  else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
+  else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots }[view]();
+  $("#view").innerHTML = html;
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; render(); });
+  document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); render(); });
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
+  const sv = $("#save");
+  if (sv) sv.onclick = () => { LS.setItem("tb_token", $("#tok").value.trim()); LS.setItem("tb_repo", $("#repo").value.trim());
+    LS.setItem("tb_kill", $("#kill").value.trim() || "0.25"); data = null; view = "home"; load(); };
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+render(); load(); setInterval(() => { if (view !== "set") load(); }, 60000);
+</script>
+</body>
+</html>
