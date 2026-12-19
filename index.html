@@ -79,6 +79,7 @@
 const LS = localStorage;
 const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
                      mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
+const editing = () => view === "set" || view === "ctl";   // never redraw a form while the user is changing it
 let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
 const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
@@ -152,7 +153,7 @@ async function live() {
     data.bots.__live = { bot: "live", fills, positions: [] };
     liveAt = Date.now(); liveErr = "";
   } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
-  if (view !== "set") render();
+  if (!editing()) render();
 }
 
 function trades() {
@@ -479,8 +480,8 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 render(); load().then(live).then(() => loadHist("1d"));
 setInterval(() => { if (view !== "set" && view !== "ctl") load().then(live); }, 60000);
-setInterval(() => { if (view !== "set" && document.visibilityState === "visible") live(); }, 15000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load().then(live); });
+setInterval(() => { if (!editing() && document.visibilityState === "visible") live(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!editing() && document.visibilityState === "visible") load().then(live); });
 </script>
 </body>
 </html>
