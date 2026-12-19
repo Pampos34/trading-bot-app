@@ -41,6 +41,8 @@
   pre { white-space:pre-wrap; font-size:12px; line-height:1.45; color:#c7cde0; margin:8px 0 0; font-family:ui-monospace,Menlo,Consolas,monospace; }
   input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0f1426; color:var(--text); font-size:15px; margin:6px 0 10px; }
   .btn { width:100%; padding:13px; border:none; border-radius:12px; background:var(--acc); color:#06122a; font-weight:700; font-size:15px; }
+  .sel { width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0f1426; color:var(--text); font-size:15px; margin:6px 0 10px; }
+  input[type=range] { accent-color: var(--acc); }
   .btn.ghost { background:#1f2740; color:var(--text); }
   svg text { fill:var(--dim); font-size:10px; }
   .empty { text-align:center; padding:30px 10px; color:var(--dim); }
@@ -67,6 +69,7 @@
   <button data-v="trades"><span>🔁</span>Trades</button>
   <button data-v="strat"><span>🏁</span>Strategies</button>
   <button data-v="bots"><span>🤖</span>Bots</button>
+  <button data-v="ctl"><span>🎛️</span>Control</button>
   <button data-v="set"><span>⚙️</span>Settings</button>
 </nav>
 <script>
@@ -200,7 +203,12 @@ async function loadHist(r) {
   try {
     let j; try { j = await alp(`/v2/account/portfolio/history?${PH[r]}&intraday_reporting=continuous`); }
     catch (e) { j = await alp(`/v2/account/portfolio/history?${PH[r]}`); }
-    phist[r] = (j.timestamp || []).map((t, i) => [new Date(t * 1000).toISOString(), j.equity[i]]).filter(p => p[1] > 0);
+    let h = (j.timestamp || []).map((t, i) => [new Date(t * 1000).toISOString(), j.equity[i]]).filter(p => p[1] > 0);
+    // Alpaca's history is sometimes off for paper/crypto accounts (e.g. double values). Keep only the part
+    // that matches today's real equity within 25%; if nothing matches, don't use it.
+    const eq = data && data.latest.account.equity;
+    if (eq) h = h.filter(p => Math.abs(p[1] / eq - 1) < 0.25);
+    phist[r] = h.length > 1 ? h : null;
   } catch (e) { phist[r] = null; }
   if (view === "home") render();
 }
@@ -360,6 +368,90 @@ function settings() {
     <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices every 15 seconds.</div>`;
 }
 
+// ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
+const STOCK_STRATS = ["combo_134_62_maxmom", "momentum_134", "momentum_134_top3", "combo_134_62", "combo_134_50_62", "momentum_50",
+  "momentum_35", "reversal_62", "frog_momentum", "frog_62", "max_filtered_momentum", "residual_momentum", "high52_momentum",
+  "crash_protected_momentum", "industry_momentum", "seasonality", "defensive_allocation", "turn_of_month"];
+const CRYPTO_STRATS = ["list:901", "list:902"];
+const DEF = { STOCK_SHARE: "0.4", CRYPTO_SHARE: "0.4", GRID_SHARE: "0.2", STRATEGY: "combo_134_62_maxmom", CRYPTO_STRATEGY: "list:901",
+  MAX_DRAWDOWN: "0.25", GRID_RANGE: "0.10", GRID_LEVELS: "10", GRID_COINS: "BTC,ETH" };
+let vars = null, ctlMsg = "", ctlBusy = false;
+const ctok = () => LS.getItem("tb_ctok") || "";
+async function gh(path, opt = {}) {
+  return fetch(`https://api.github.com/repos/${cfg().repo}/actions/variables${path}`, { ...opt, cache: "no-store",
+    headers: { Authorization: `Bearer ${ctok()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+}
+async function loadVars() {
+  ctlMsg = ""; vars = null; render();
+  try { const r = await gh("?per_page=30");
+    if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error("GitHub refused the control token. It needs Variables: Read and write on trading-bot.");
+    const j = await r.json(); vars = { ...DEF }; (j.variables || []).forEach(v => vars[v.name] = v.value);
+  } catch (e) { ctlMsg = e.message; }
+  render();
+}
+async function saveVars(nv) {
+  ctlBusy = true; ctlMsg = "Saving…"; render();
+  try {
+    for (const [k, v] of Object.entries(nv)) {
+      if (String(vars[k]) === String(v) && k in vars) continue;
+      let r = await gh("/" + k, { method: "PATCH", body: JSON.stringify({ name: k, value: String(v) }) });
+      if (r.status === 404) r = await gh("", { method: "POST", body: JSON.stringify({ name: k, value: String(v) }) });
+      if (!r.ok) throw new Error(`Could not save ${k} (GitHub ${r.status}).`);
+      vars[k] = String(v);
+    }
+    ctlMsg = "✓ Saved. Each bot uses the new settings from its next run.";
+  } catch (e) { ctlMsg = e.message; }
+  ctlBusy = false; render();
+}
+function control() {
+  if (!ctok()) return `<div class="card"><b>Control the bots</b>
+    <div class="dim" style="margin:6px 0 10px">To change settings from here, make a <b>second</b> GitHub token: fine-grained, only the
+    <b>trading-bot</b> repo, permission <b>Variables: Read and write</b> (nothing else). It can change these settings only, not the code,
+    keys or real-money switch.</div><div class="dim">Control token</div><input id="ctok" type="password" placeholder="github_pat_...">
+    <button class="btn" id="csave">Save</button></div>`;
+  if (!vars) return `<div class="card ${ctlMsg ? "down" : "empty"}">${esc(ctlMsg || "Loading settings…")}</div>
+    <div class="card"><button class="btn ghost" id="cforget">Change control token</button></div>`;
+  const v = vars, P = x => Math.round(parseFloat(x) * 100);
+  const sl = (id, label, val, min, max, step, unit) => `<div class="row"><span>${label}</span><b id="${id}_v">${val}${unit}</b></div>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}" data-u="${unit}" style="padding:0;margin:8px 0 14px">`;
+  const opt = (list, cur) => list.map(x => `<option ${x === cur ? "selected" : ""}>${x}</option>`).join("");
+  const coins = (v.GRID_COINS || "").split(",").map(x => x.trim());
+  return `<div class="card"><b>How the paper account is split</b>
+    <div class="dim" style="margin:4px 0 10px">The total can be at most 100%. The rest stays as cash. (When the stock bot goes live it uses its own live account at 100%.)</div>
+    ${sl("s_st", "📈 Stock bot", P(v.STOCK_SHARE), 0, 100, 5, "%")}${sl("s_cr", "🪙 Crypto trend bot", P(v.CRYPTO_SHARE), 0, 100, 5, "%")}
+    ${sl("s_gr", "🔁 Grid bot", P(v.GRID_SHARE), 0, 100, 5, "%")}<div class="row"><span class="dim">Total</span><b id="s_tot"></b></div></div>
+    <div class="card"><b>Strategies</b><div class="dim">Stock strategy</div><select id="c_st" class="sel">${opt(STOCK_STRATS, v.STRATEGY)}</select>
+    <div class="dim">Crypto strategy</div><select id="c_cr" class="sel">${opt(CRYPTO_STRATS, v.CRYPTO_STRATEGY)}</select></div>
+    <div class="card"><b>Safety</b>${sl("c_kill", "Kill switch: stop after a drop from peak of", P(v.MAX_DRAWDOWN), 10, 50, 1, "%")}</div>
+    <div class="card"><b>Grid bot</b>${sl("c_rng", "Range around price (±)", (parseFloat(v.GRID_RANGE) * 100).toFixed(1), 0.5, 15, 0.5, "%")}
+    ${sl("c_lvl", "Levels", parseInt(v.GRID_LEVELS), 4, 20, 1, "")}
+    <div class="row"><label><input type="checkbox" id="g_btc" ${coins.includes("BTC") ? "checked" : ""} style="width:auto;margin:0 6px 0 0">BTC</label>
+    <label><input type="checkbox" id="g_eth" ${coins.includes("ETH") ? "checked" : ""} style="width:auto;margin:0 6px 0 0">ETH</label></div></div>
+    ${ctlMsg ? `<div class="card ${ctlMsg.startsWith("✓") ? "up" : ctlMsg === "Saving…" ? "dim" : "down"}">${esc(ctlMsg)}</div>` : ""}
+    <div class="card"><button class="btn" id="capply" ${ctlBusy ? "disabled" : ""}>Save changes</button>
+    <div class="dim" style="margin-top:8px">Paper/live is not changeable from the phone, on purpose.</div>
+    <button class="btn ghost" id="creload" style="margin-top:10px">Reload</button></div>`;
+}
+function wireControl() {
+  const cs = $("#csave"); if (cs) cs.onclick = () => { LS.setItem("tb_ctok", $("#ctok").value.trim()); loadVars(); };
+  const cf = $("#cforget"); if (cf) cf.onclick = () => { LS.removeItem("tb_ctok"); ctlMsg = ""; render(); };
+  const cr = $("#creload"); if (cr) cr.onclick = loadVars;
+  document.querySelectorAll("input[type=range]").forEach(r => r.oninput = () => { $("#" + r.id + "_v").textContent = r.value + r.dataset.u; tot(); });
+  const tot = () => { const t = ["s_st", "s_cr", "s_gr"].reduce((a, id) => a + (+($("#" + id) || {}).value || 0), 0), e = $("#s_tot");
+    if (e) { e.textContent = t + "%" + (t > 100 ? " – too much" : ""); e.className = t > 100 ? "down" : ""; } return t; };
+  tot();
+  const ap = $("#capply"); if (ap) ap.onclick = () => {
+    if (tot() > 100) { ctlMsg = "The split adds up to more than 100%. Lower one of the bots."; render(); return; }
+    const c = [$("#g_btc").checked && "BTC", $("#g_eth").checked && "ETH"].filter(Boolean);
+    if (!c.length) { ctlMsg = "Choose at least one grid coin (or set the grid bot to 0%)."; render(); return; }
+    const nv = { STOCK_SHARE: ($("#s_st").value / 100).toFixed(2), CRYPTO_SHARE: ($("#s_cr").value / 100).toFixed(2),
+      GRID_SHARE: ($("#s_gr").value / 100).toFixed(2), STRATEGY: $("#c_st").value, CRYPTO_STRATEGY: $("#c_cr").value,
+      MAX_DRAWDOWN: ($("#c_kill").value / 100).toFixed(2), GRID_RANGE: ($("#c_rng").value / 100).toFixed(3),
+      GRID_LEVELS: $("#c_lvl").value, GRID_COINS: c.join(",") };
+    if (!confirm("Save these settings?\n\n" + Object.entries(nv).map(([k, x]) => k + " = " + x).join("\n"))) return;
+    saveVars(nv); };
+}
+
 function render() {
   const c = cfg();
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
@@ -367,9 +459,11 @@ function render() {
   let html = err ? `<div class="card down">${esc(err)}</div>` : "";
   if (liveErr && view !== "set") html += `<div class="card warn">${esc(liveErr)}</div>`;
   if (view === "set") html += settings();
+  else if (view === "ctl") html += control();
   else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots }[view]();
   $("#view").innerHTML = html;
+  if (view === "ctl") wireControl();
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; render(); loadHist(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); render(); });
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
@@ -381,10 +475,10 @@ function render() {
     LS.setItem("tb_akid", id); LS.setItem("tb_asec", sec); liveAt = null; liveErr = ""; data = null; view = "home"; load(); };
 }
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 render(); load().then(live).then(() => loadHist("1d"));
-setInterval(() => { if (view !== "set") load().then(live); }, 60000);
+setInterval(() => { if (view !== "set" && view !== "ctl") load().then(live); }, 60000);
 setInterval(() => { if (view !== "set" && document.visibilityState === "visible") live(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load().then(live); });
 </script>
