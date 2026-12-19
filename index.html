@@ -1199,8 +1199,15 @@ function stratPage(k) {
 }
 
 
+// Android back button: every screen change becomes a browser history step
+let shownView = null, fromPop = false;
+addEventListener("popstate", e => { fromPop = true; view = (e.state && e.state.view) || "home"; render(); scrollTo(0, 0); });
 function render() {
   const c = cfg();
+  if (view !== shownView) { if (shownView === null) history.replaceState({ view }, "");
+    else if (!fromPop) history.pushState({ view }, ""); shownView = view; }
+  fromPop = false;
+  window.__view = view;
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
   const navv = ["bots", "ctl", "set"].includes(view) ? "more" : /^(sym|trade|strategy):/.test(view) ? prev : view;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === navv));
@@ -1222,7 +1229,7 @@ function render() {
   document.querySelectorAll("[data-trade]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "trade:" + el.dataset.trade; render(); scrollTo(0, 0); });
   document.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { vib(); view = el.dataset.go; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
   if (view === "home") wireChart();
-  const bk = $("#back"); if (bk) bk.onclick = () => { vib(); view = prev || "home"; render(); };
+  const bk = $("#back"); if (bk) bk.onclick = () => { vib(); history.back(); };
   const cv = $("#csv"); if (cv) cv.onclick = exportCsv;
   const tn = $("#t_notif"); if (tn) tn.onclick = async () => { if (LS.getItem("tb_notif") === "1") LS.removeItem("tb_notif");
     else { const r = await Notification.requestPermission(); if (r === "granted") { LS.setItem("tb_notif", "1"); LS.removeItem("tb_seen"); notifyNew(); } else alert("Notifications are blocked for this site in Chrome settings."); } render(); };
