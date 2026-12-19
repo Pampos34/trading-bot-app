@@ -1291,63 +1291,131 @@ function dailySeries() {
 }
 function statsView() {
   if (liveOn()) loadHist("all");
-  const d = dailySeries(), eq = d.map(x => x[1]), rets = eq.slice(1).map((v, i) => v / eq[i] - 1);
+  const per = LS.getItem("tb_sp") || "all", tab = LS.getItem("tb_stab") || "over";
+  const cut = { "1w": 7, "1m": 31, "3m": 92, all: 1e5 }[per], from = new Date(Date.now() - cut * 864e5);
+  const d0 = dailySeries(), d = d0.filter(x => new Date(x[0] + "T23:00:00") >= from || per === "all");
+  const eq = d.map(x => x[1]), rets = eq.slice(1).map((v, i) => v / eq[i] - 1);
   const n = rets.length, mean = n ? rets.reduce((s, r) => s + r, 0) / n : 0;
   const sd = n > 1 ? Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (n - 1)) : 0;
   const dn = rets.filter(r => r < 0), dsd = dn.length > 1 ? Math.sqrt(dn.reduce((s, r) => s + r * r, 0) / dn.length) : 0;
   const days = d.length > 1 ? (new Date(d[d.length - 1][0]) - new Date(d[0][0])) / 864e5 : 0;
-  const tot = eq.length > 1 ? eq[eq.length - 1] / eq[0] - 1 : 0, ann = days >= 30 ? Math.pow(1 + tot, 365 / days) - 1 : null;
-  let pk = -1e9, mdd = 0, ddSeries = []; eq.forEach(v => { pk = Math.max(pk, v); const x = v / pk - 1; mdd = Math.min(mdd, x); ddSeries.push(x); });
-  const T = trades(), S = T.filter(f => f.pl !== undefined), W = S.filter(f => f.pl > 0), Lo = S.filter(f => f.pl <= 0);
-  const sum = a => a.reduce((s, f) => s + f.pl, 0), gw = sum(W), gl = -sum(Lo), fees = T.reduce((s, f) => s + (f.fee || 0), 0);
+  const tot = eq.length > 1 ? eq[eq.length - 1] / eq[0] - 1 : 0, gain = eq.length > 1 ? eq[eq.length - 1] - eq[0] : 0;
+  const ann = days >= 30 ? Math.pow(1 + tot, 365 / days) - 1 : null;
+  let pk = -1e9, mdd = 0; const dds = eq.map(v => { pk = Math.max(pk, v); const x = v / pk - 1; mdd = Math.min(mdd, x); return x; });
+  const nowDD = dds.length ? dds[dds.length - 1] : 0;
+  const T = trades().filter(f => new Date(f.time) >= from || per === "all"), S = T.filter(f => f.pl !== undefined);
+  const W = S.filter(f => f.pl > 0), Lo = S.filter(f => f.pl <= 0), sum = a => a.reduce((s, f) => s + f.pl, 0);
+  const gw = sum(W), gl = -sum(Lo), fees = T.reduce((s, f) => s + (f.fee || 0), 0), vol = T.reduce((s, f) => s + f.qty * f.price, 0);
   let st = 0, bw = 0, bl = 0; S.forEach(f => { st = f.pl > 0 ? Math.max(1, st + 1) : Math.min(-1, st - 1); bw = Math.max(bw, st); bl = Math.min(bl, st); });
-  const vol = T.reduce((s, f) => s + f.qty * f.price, 0);
-  const row = (k, v, c = "") => `<div class="row srow"><span class="dim">${k}</span><b class="${c}">${v}</b></div>`;
-  const by = (key) => { const m = {}; S.forEach(f => { const k = key(f); const r = m[k] = m[k] || { n: 0, pl: 0, w: 0, fee: 0 }; r.n++; r.pl += f.pl; r.fee += f.fees; if (f.pl > 0) r.w++; }); return Object.entries(m).sort((a, b) => b[1].pl - a[1].pl); };
-  const tbl = (rows, nm = x => x) => rows.length ? `<table class="tbl">${rows.map(([k, r]) => `<tr><td><b>${esc(nm(k))}</b></td><td>${r.n} trades</td><td>${Math.round(r.w / r.n * 100)}% won</td><td class="${cls(r.pl)}">${usd(r.pl)}</td></tr>`).join("")}</table>` : `<div class="dim">No closed trades yet.</div>`;
-  const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  // histogram of trade results (%)
-  const bins = [-10, -5, -2, -1, 0, 1, 2, 5, 10], cnt = Array(bins.length + 1).fill(0);
-  S.forEach(f => { let i = bins.findIndex(b => f.plPct < b); cnt[i < 0 ? bins.length : i]++; });
-  const mx = Math.max(1, ...cnt), lbl = ["<-10", "-10", "-5", "-2", "-1", "0", "+1", "+2", "+5", ">10"];
-  const hist = `<svg viewBox="0 0 340 120" width="100%">${cnt.map((c, i) => { const h = c / mx * 90, x = 6 + i * 33;
-    return `<rect x="${x}" y="${96 - h}" width="27" height="${h}" rx="4" fill="${i < 5 ? "var(--down)" : "var(--up)"}" opacity=".8"/>
-      <text x="${x + 13.5}" y="${92 - h}" text-anchor="middle" class="ax">${c || ""}</text><text x="${x + 13.5}" y="112" text-anchor="middle" class="ax">${lbl[i]}</text>`; }).join("")}</svg>`;
-  // drawdown chart
-  const ddc = ddSeries.length > 1 ? (() => { const W2 = 340, H2 = 90, lo = Math.min(-0.01, ...ddSeries);
-    const pts = ddSeries.map((v, i) => [8 + (W2 - 16) * i / (ddSeries.length - 1), 6 + (H2 - 12) * v / lo]);
-    return `<svg viewBox="0 0 ${W2} ${H2}" width="100%"><path d="${smooth(pts)} L${W2 - 8},6 L8,6 Z" fill="var(--down)" opacity=".25"/><path d="${smooth(pts)}" fill="none" stroke="var(--down)" stroke-width="2"/>
-      <text x="8" y="${H2 - 2}" class="ax">worst ${(lo * 100).toFixed(1)}%</text></svg>`; })() : `<div class="dim">Needs a few days of history.</div>`;
-  // calendar of daily returns
-  const cal = d.slice(1).map((x, i) => [x[0], rets[i]]).slice(-84);
-  const calH = cal.length ? `<div class="cal">${cal.map(([k, r]) => { const a = Math.min(1, Math.abs(r) / .03);
-    return `<div title="${k} ${pct(r * 100)}" style="background:${r >= 0 ? `rgba(52,211,153,${.15 + a * .85})` : `rgba(248,113,113,${.15 + a * .85})`}"></div>`; }).join("")}</div>
-    <div class="row dim" style="margin-top:6px"><span>${cal[0][0]}</span><span>${rets.filter(r => r > 0).length} green · ${rets.filter(r => r < 0).length} red days</span></div>` : `<div class="dim">Needs a few days of history.</div>`;
-  const best = S.slice().sort((a, b) => b.pl - a.pl);
-  return `<div class="card"><b>📈 Returns</b>
-    ${row("Total return", pct(tot * 100), cls(tot))}${row("Per year (annualised)", ann === null ? "after 30 days" : pct(ann * 100), cls(ann))}
-    ${row("Average day", pct(mean * 100), cls(mean))}${row("Best day", n ? pct(Math.max(...rets) * 100) : "–", "up")}${row("Worst day", n ? pct(Math.min(...rets) * 100) : "–", "down")}
-    ${row("Green days", n ? Math.round(rets.filter(r => r > 0).length / n * 100) + "%" : "–")}${row("Days running", Math.round(days))}</div>
-    <div class="card"><b>🛡 Risk</b>${row("Volatility (yearly)", n > 5 ? (sd * Math.sqrt(252) * 100).toFixed(1) + "%" : "–")}
-    ${row("Sharpe ratio", n > 5 && sd > 0 ? (mean / sd * Math.sqrt(252)).toFixed(2) : "–")}${row("Sortino ratio", n > 5 && dsd > 0 ? (mean / dsd * Math.sqrt(252)).toFixed(2) : "–")}
-    ${row("Max drop from peak", (mdd * 100).toFixed(1) + "%", "down")}${row("Now from peak", ((eq.length ? eq[eq.length - 1] / Math.max(...eq) - 1 : 0) * 100).toFixed(1) + "%")}
-    ${row("Return / max drop", mdd < 0 ? (tot / -mdd).toFixed(2) : "–")}<div style="margin-top:8px">${ddc}</div></div>
-    <div class="card"><b>🧾 Trades</b>${row("Orders filled", T.length)}${row("Closed trades", S.length)}
-    ${row("Win rate", S.length ? Math.round(W.length / S.length * 100) + "%" : "–")}${row("Average win", W.length ? usd(gw / W.length, 3) : "–", "up")}
-    ${row("Average loss", Lo.length ? usd(-gl / Lo.length, 3) : "–", "down")}${row("Profit factor", gl > 0 ? (gw / gl).toFixed(2) : W.length ? "∞" : "–")}
-    ${row("Expectancy per trade", S.length ? usd((gw - gl) / S.length, 3) : "–", cls(gw - gl))}${row("Net profit (closed)", usd(gw - gl), cls(gw - gl))}
-    ${row("Biggest win", best.length ? esc(best[0].symbol) + " " + usd(best[0].pl, 3) : "–", "up")}${row("Biggest loss", best.length ? esc(best[best.length - 1].symbol) + " " + usd(best[best.length - 1].pl, 3) : "–", "down")}
-    ${row("Average hold", S.length ? (S.reduce((s, f) => s + f.days, 0) / S.length).toFixed(1) + " days" : "–")}
-    ${row("Longest winning / losing streak", bw + " / " + Math.abs(bl))}${row("Traded volume", usd(vol, 0))}</div>
-    <div class="card"><b>💸 Fees</b>${row("Total fees paid", usd(fees, 3), "down")}${row("Real (posted by Alpaca)", usd(T.filter(f => f.feeReal).reduce((s, f) => s + f.fee, 0), 3))}
-    ${row("Fees as % of traded volume", vol ? (fees / vol * 100).toFixed(3) + "%" : "–")}${row("Fees vs gross profit", gw - gl + fees > 0 ? Math.round(fees / (gw - gl + fees) * 100) + "%" : "–")}</div>
-    <div class="card"><b>Result distribution (% per closed trade)</b>${S.length ? hist : `<div class="dim">No closed trades yet.</div>`}</div>
-    <div class="card"><b>📅 Daily results</b>${calH}</div>
-    <div class="card"><b>By bot</b>${tbl(by(f => f.bot), k => NAMES[k] === undefined ? k : (k === "grid" ? "Grid" : k === "crypto" ? "Crypto trend" : "Stocks"))}</div>
-    <div class="card"><b>By strategy</b>${tbl(by(f => tradeWhy(f).leg || f.bot), legName)}</div>
-    <div class="card"><b>By coin / stock</b>${tbl(by(f => f.symbol).slice(0, 12))}</div>
-    <div class="card"><b>By weekday</b>${tbl(by(f => new Date(f.time).getDay()).sort((a, b) => a[0] - b[0]), k => wd[k])}</div>
-    <div class="card"><b>By hour (Athens)</b>${tbl(by(f => new Date(f.time).getHours()).sort((a, b) => a[0] - b[0]), k => String(k).padStart(2, "0") + ":00")}</div>`;
+  const legs = {}; T.forEach(f => legs[f.id] = tradeLeg(f));
+  const f2 = (v, dgt = 2) => v === null || !isFinite(v) ? "–" : v.toFixed(dgt);
+  const sharpe = n > 5 && sd > 0 ? mean / sd * Math.sqrt(252) : null, sortino = n > 5 && dsd > 0 ? mean / dsd * Math.sqrt(252) : null;
+  const calmar = ann !== null && mdd < 0 ? ann / -mdd : null, pf = gl > 0 ? gw / gl : W.length ? Infinity : null;
+  const kill = parseFloat((vars && vars.MAX_DRAWDOWN) || LS.getItem("tb_kill") || "0.25");
+  const seg = (key, cur, opts) => `<div class="seg">${opts.map(([k, t]) => `<button data-sset="${key}:${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  const tile = (ic, k, v, c = "", sub = "") => `<div class="kpi"><div class="dim" style="font-size:11px">${ic} ${k}</div><div class="v ${c}" style="font-size:17px;font-weight:700;margin-top:2px">${v}</div>${sub ? `<div class="dim" style="font-size:10px">${sub}</div>` : ""}</div>`;
+  const bars = (rows, fmt = v => usd(v)) => { const mx = Math.max(1e-9, ...rows.map(r => Math.abs(r.v)));
+    return rows.map(r => `<div class="pos" ${r.attr || ""}><div class="row"><span>${r.k}</span><b class="${cls(r.v)}">${r.v >= 0 ? "+" : ""}${fmt(r.v)}</b></div>
+      <div class="bar"><i style="width:${Math.abs(r.v) / mx * 100}%;background:${r.v >= 0 ? "var(--up)" : "var(--down)"}"></i></div>${r.sub ? `<div class="dim" style="font-size:11px">${r.sub}</div>` : ""}</div>`).join(""); };
+  const group = key => { const m = {}; S.forEach(f => { const k = key(f), r = m[k] = m[k] || { n: 0, pl: 0, w: 0, fee: 0 }; r.n++; r.pl += f.pl; r.fee += f.fees; if (f.pl > 0) r.w++; });
+    return Object.entries(m).sort((a, b) => b[1].pl - a[1].pl); };
+  const empty = t => `<div class="dim" style="padding:6px 0">${t}</div>`;
+  // equity curve with drawdown below
+  const eqChart = eq.length > 2 ? (() => { const Wd = 340, H = 130, lo = Math.min(...eq), hi = Math.max(...eq), sp = hi - lo || 1;
+    const P = eq.map((v, i) => [6 + (Wd - 12) * i / (eq.length - 1), 8 + (H - 16) * (1 - (v - lo) / sp)]), dlo = Math.min(-0.005, ...dds);
+    const D = dds.map((v, i) => [6 + (Wd - 12) * i / (dds.length - 1), H + 6 + 40 * v / dlo]);
+    const col = tot >= 0 ? "var(--up)" : "var(--down)";
+    return `<svg viewBox="0 0 ${Wd} ${H + 52}" width="100%"><defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      <path d="${smooth(P)} L${Wd - 6},${H} L6,${H} Z" fill="url(#sg)"/><path d="${smooth(P)}" fill="none" stroke="${col}" stroke-width="2.2"/>
+      <text x="6" y="12" class="ax">${usd(hi, 0)}</text><text x="6" y="${H - 2}" class="ax">${usd(lo, 0)}</text>
+      <path d="${smooth(D)} L${Wd - 6},${H + 6} L6,${H + 6} Z" fill="var(--down)" opacity=".28"/><text x="${Wd - 6}" y="${H + 50}" text-anchor="end" class="ax">drop from peak · worst ${(dlo * 100).toFixed(1)}%</text></svg>`; })()
+    : empty("The curve appears after a few days of history.");
+  // monthly returns
+  const mon = {}; d0.forEach(([k, v]) => { const m = k.slice(0, 7); mon[m] = mon[m] || { a: v, b: v }; mon[m].b = v; });
+  const mk = Object.keys(mon).sort(); let prevB = null;
+  const monRows = mk.map(m => { const st0 = prevB ?? mon[m].a, r = mon[m].b / st0 - 1; prevB = mon[m].b; return [m, r, mon[m].b - st0]; }).reverse();
+  // backtest pace per strategy
+  const bk = (data.bots.stocks && data.bots.stocks.book) || {};
+  const pace = Object.entries(bk).map(([k, b]) => { const s0 = startOf("stocks"), dd2 = s0 ? Math.max(1, (Date.now() - new Date(s0)) / 864e5) : null, r = b.start ? b.value / b.start - 1 : 0;
+    const exp = LIB[k] && LIB[k].bt && dd2 ? Math.pow(1 + LIB[k].bt.med / 100, dd2 / 365) - 1 : null;
+    return `<div class="pos" ${LIB[k] ? `data-strat="${k}"` : ""}><div class="row"><span>${legIcon(k)} ${esc(legName(k))}</span><b class="${cls(r)}">${pct(r * 100)}</b></div>
+      <div class="dim" style="font-size:12px">${usd(b.value, 0)} now · ${exp !== null ? `backtest pace for ${Math.round(dd2)} days: ${pct(exp * 100)}` : "no backtest number"}</div></div>`; }).join("");
+  // ---------- tabs ----------
+  let body = "";
+  if (tab === "over") {
+    body = `<div class="card"><b>📈 Account value</b>${eqChart}</div>
+      <div class="kpis">${tile("💹", "Return", pct(tot * 100), cls(tot), usd(gain))}${tile("📆", "Per year", ann === null ? "–" : pct(ann * 100), cls(ann), ann === null ? "after 30 days" : "annualised")}
+        ${tile("⚖️", "Sharpe", f2(sharpe), sharpe > 1 ? "up" : "", "return per risk")}${tile("🔻", "Max drop", (mdd * 100).toFixed(1) + "%", "down", "from a peak")}
+        ${tile("🎯", "Win rate", S.length ? Math.round(W.length / S.length * 100) + "%" : "–", "", S.length + " closed")}${tile("🧾", "Fees", usd(fees), "down", vol ? (fees / vol * 100).toFixed(2) + "% of volume" : "")}</div>
+      <div class="card"><b>🗓 Month by month</b>${monRows.length ? monRows.map(([m, r, g]) => `<div class="row srow"><span>${new Date(m + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
+        <span><span class="dim" style="font-size:12px">${g >= 0 ? "+" : ""}${usd(g, 0)}</span> <b class="${cls(r)}">${pct(r * 100)}</b></span></div>`).join("") : empty("No full month yet.")}</div>
+      ${pace ? `<div class="card"><b>🧪 Strategies vs their backtest</b>${pace}<div class="dim" style="font-size:11px;margin-top:6px">Backtests are optimistic (survivorship bias). Weeks of data say little; judge after a few months.</div></div>` : ""}`;
+  } else if (tab === "risk") {
+    const ps = data.latest.positions || [], eqNow = +(data.latest.account || {}).equity || 0, inv = ps.reduce((s, p) => s + p.value, 0);
+    const top = ps.slice().sort((a, b) => b.value - a.value), top1 = top[0] ? top[0].value / eqNow : 0, top3 = top.slice(0, 3).reduce((s, p) => s + p.value, 0) / (eqNow || 1);
+    const worstDays = d.slice(1).map((x, i) => [x[0], rets[i]]).sort((a, b) => a[1] - b[1]).slice(0, 5);
+    const roll = rets.map((_, i) => { const w = rets.slice(Math.max(0, i - 6), i + 1); const m = w.reduce((s, r) => s + r, 0) / w.length;
+      return Math.sqrt(w.reduce((s, r) => s + (r - m) ** 2, 0) / Math.max(1, w.length - 1)) * Math.sqrt(252); });
+    const rc = roll.length > 3 ? (() => { const mx = Math.max(.01, ...roll), P = roll.map((v, i) => [6 + 328 * i / (roll.length - 1), 66 - 58 * v / mx]);
+      return `<svg viewBox="0 0 340 74" width="100%"><path d="${smooth(P)}" fill="none" stroke="var(--warn)" stroke-width="2"/><text x="6" y="10" class="ax">${(mx * 100).toFixed(0)}%/yr</text></svg>`; })() : empty("Needs about a week of history.");
+    const used = Math.min(1, -nowDD / kill);
+    body = `<div class="card"><b>🛑 Kill switch distance</b><div class="row" style="margin-top:6px"><span class="dim">Now ${(nowDD * 100).toFixed(1)}% from the peak</span><b>stops at -${Math.round(kill * 100)}%</b></div>
+        <div class="meter" style="height:10px"><div style="height:100%;width:${used * 100}%;border-radius:99px;background:${used > .7 ? "var(--down)" : used > .4 ? "var(--warn)" : "var(--up)"}"></div></div>
+        <div class="dim" style="font-size:12px;margin-top:6px">${Math.round(used * 100)}% of the allowed drop is used.</div></div>
+      <div class="kpis">${tile("🌊", "Volatility", n > 5 ? (sd * Math.sqrt(252) * 100).toFixed(0) + "%" : "–", "", "per year")}${tile("⚖️", "Sharpe", f2(sharpe))}
+        ${tile("🧯", "Sortino", f2(sortino), "", "downside only")}${tile("🏔", "Calmar", f2(calmar), "", "yearly ÷ max drop")}
+        ${tile("🔻", "Max drop", (mdd * 100).toFixed(1) + "%", "down")}${tile("🟢", "Green days", n ? Math.round(rets.filter(r => r > 0).length / n * 100) + "%" : "–", "", n + " days")}</div>
+      <div class="card"><b>🌡 Volatility, last 7 days (rolling)</b>${rc}</div>
+      <div class="card"><b>🎯 Concentration</b>${[["Invested", inv / (eqNow || 1)], ["Biggest holding" + (top[0] ? " (" + esc(top[0].symbol) + ")" : ""), top1], ["Top 3 holdings", top3]].map(([k, v]) =>
+        `<div class="row srow"><span class="dim">${k}</span><b>${(v * 100).toFixed(1)}%</b></div><div class="bar"><i style="width:${Math.min(100, v * 100)}%;background:${v > .5 && !/Invested/.test(k) ? "var(--warn)" : "var(--acc)"}"></i></div>`).join("")}
+        <div class="dim" style="font-size:12px;margin-top:6px">Of the whole account. One stock above 35% is a lot of risk in one name.</div></div>
+      <div class="card"><b>📉 Worst days</b>${worstDays.length ? worstDays.map(([k, r]) => `<div class="row srow"><span>${fmtD(k + "T12:00:00")}</span><b class="${cls(r)}">${pct(r * 100)}</b></div>`).join("") : empty("No history yet.")}</div>`;
+  } else if (tab === "trades") {
+    const bins = [-10, -5, -2, -1, 0, 1, 2, 5, 10], cnt = Array(bins.length + 1).fill(0);
+    S.forEach(f => { const i = bins.findIndex(b => f.plPct < b); cnt[i < 0 ? bins.length : i]++; });
+    const mx = Math.max(1, ...cnt), lbl = ["<-10", "-10", "-5", "-2", "-1", "0", "+1", "+2", "+5", ">10"];
+    const hist = `<svg viewBox="0 0 340 120" width="100%">${cnt.map((c, i) => { const h = c / mx * 90, x = 6 + i * 33;
+      return `<rect x="${x}" y="${96 - h}" width="27" height="${h}" rx="4" fill="${i < 5 ? "var(--down)" : "var(--up)"}" opacity=".85"/>
+        <text x="${x + 13.5}" y="${92 - h}" text-anchor="middle" class="ax">${c || ""}</text><text x="${x + 13.5}" y="112" text-anchor="middle" class="ax">${lbl[i]}</text>`; }).join("")}</svg>`;
+    const hb = [["< 1 h", 1 / 24], ["1–24 h", 1], ["1–7 d", 7], ["1–4 w", 28], ["> 4 w", 1e9]], hc = hb.map(() => ({ n: 0, pl: 0 }));
+    S.forEach(f => { const i = hb.findIndex(b => f.days < b[1]); hc[i].n++; hc[i].pl += f.pl; });
+    const aw = W.length ? gw / W.length : 0, al = Lo.length ? gl / Lo.length : 0, mxw = Math.max(aw, al, 1e-9);
+    const top5 = S.slice().sort((a, b) => b.pl - a.pl), row5 = f => `<div class="tr" data-trade="${esc(f.id)}"><div class="mid"><b>${esc(f.symbol)}</b> <span class="dim" style="font-size:12px">${legIcon(legs[f.id])} ${esc(legName(legs[f.id]))} · ${fmtD(f.time)}</span></div>
+      <div class="end ${cls(f.pl)}"><b>${f.pl >= 0 ? "+" : ""}${usd(f.pl)}</b> <span style="font-size:12px">${pct(f.plPct)}</span></div></div>`;
+    body = `<div class="kpis">${tile("✅", "Wins", W.length, "up")}${tile("❌", "Losses", Lo.length, "down")}${tile("🎯", "Win rate", S.length ? Math.round(W.length / S.length * 100) + "%" : "–")}
+        ${tile("🏭", "Profit factor", pf === Infinity ? "∞" : f2(pf), pf >= 1 ? "up" : pf !== null ? "down" : "", "wins ÷ losses")}${tile("🎲", "Per trade", S.length ? usd((gw - gl) / S.length) : "–", cls(gw - gl), "expectancy")}
+        ${tile("⏱", "Avg hold", S.length ? daysTxt(S.reduce((s, f) => s + f.days, 0) / S.length) : "–")}</div>
+      <div class="card"><b>⚔️ Average win vs average loss</b>
+        <div class="row srow"><span class="up">Win ${usd(aw)}</span><span class="down">Loss ${usd(-al)}</span></div>
+        <div class="row" style="gap:6px"><div class="bar" style="flex:1"><i style="width:${aw / mxw * 100}%;background:var(--up)"></i></div><div class="bar" style="flex:1"><i style="width:${al / mxw * 100}%;background:var(--down);margin-left:auto"></i></div></div>
+        <div class="dim" style="font-size:12px;margin-top:4px">Streaks: best ${bw} wins in a row, worst ${Math.abs(bl)} losses in a row.</div></div>
+      <div class="card"><b>📊 Result per trade (%)</b>${S.length ? hist : empty("No closed trades yet.")}</div>
+      <div class="card"><b>⏳ By holding time</b>${S.length ? bars(hb.map((b, i) => ({ k: b[0], v: hc[i].pl, sub: hc[i].n + " trades" })).filter((_, i) => hc[i].n)) : empty("No closed trades yet.")}</div>
+      <div class="card"><b>🏅 Best trades</b>${W.length ? top5.filter(f => f.pl > 0).slice(0, 5).map(row5).join("") : empty("No winning trades yet.")}</div>
+      <div class="card"><b>🔻 Worst trades</b>${top5.some(f => f.pl < 0) ? top5.filter(f => f.pl < 0).slice(-5).reverse().map(row5).join("") : empty("No losing trades yet.")}</div>
+      <div class="card"><b>💸 Fees</b>${[["Total fees", usd(fees, 2)], ["Already posted by Alpaca", usd(T.filter(f => f.feeReal).reduce((s, f) => s + f.fee, 0), 2)],
+        ["Traded volume", usd(vol, 0)], ["Fees ÷ volume", vol ? (fees / vol * 100).toFixed(3) + "%" : "–"], ["Fees ÷ profit before fees", gw - gl + fees > 0 ? Math.round(fees / (gw - gl + fees) * 100) + "%" : "–"]]
+        .map(([k, v]) => `<div class="row srow"><span class="dim">${k}</span><b>${v}</b></div>`).join("")}</div>`;
+  } else {
+    const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const cal = d.slice(1).map((x, i) => [x[0], rets[i]]).slice(-84);
+    const calH = cal.length ? `<div class="cal">${cal.map(([k, r]) => { const a = Math.min(1, Math.abs(r) / .03);
+      return `<div title="${k} ${pct(r * 100)}" style="background:${r >= 0 ? `rgba(52,211,153,${.15 + a * .85})` : `rgba(248,113,113,${.15 + a * .85})`}"></div>`; }).join("")}</div>
+      <div class="row dim" style="margin-top:6px;font-size:12px"><span>from ${cal[0][0]}</span><span>${rets.filter(r => r > 0).length} green · ${rets.filter(r => r < 0).length} red</span></div>` : empty("Needs a few days of history.");
+    const sub = r => `${r.n} trades · ${Math.round(r.w / r.n * 100)}% won · fees ${usd(r.fee)}`;
+    body = `<div class="card"><b>🧩 By strategy</b>${S.length ? bars(group(f => legs[f.id]).map(([k, r]) => ({ k: `${legIcon(k)} ${esc(legName(k))}`, v: r.pl, sub: sub(r), attr: LIB[k] ? `data-strat="${k}"` : "" }))) : empty("No closed trades yet.")}</div>
+      <div class="card"><b>🤖 By bot</b>${S.length ? bars(group(f => f.bot).map(([k, r]) => ({ k: { stocks: "📈 Stock bot", crypto: "🪙 Crypto trend bot", grid: "🕸️ Grid bot" }[k] || k, v: r.pl, sub: sub(r) }))) : empty("–")}</div>
+      <div class="card"><b>🏷 By stock / coin</b>${S.length ? bars(group(f => f.symbol).slice(0, 12).map(([k, r]) => ({ k: `<b>${esc(k)}</b>`, v: r.pl, sub: sub(r), attr: `data-sym="${esc(k)}"` }))) : empty("–")}</div>
+      <div class="card"><b>📅 By weekday</b>${S.length ? bars(group(f => new Date(f.time).getDay()).sort((a, b) => a[0] - b[0]).map(([k, r]) => ({ k: wd[k], v: r.pl, sub: sub(r) }))) : empty("–")}</div>
+      <div class="card"><b>🕐 By hour (Athens)</b>${S.length ? bars(group(f => new Date(f.time).getHours()).sort((a, b) => a[0] - b[0]).map(([k, r]) => ({ k: String(k).padStart(2, "0") + ":00", v: r.pl, sub: sub(r) }))) : empty("–")}</div>
+      <div class="card"><b>🟩 Daily results (last 12 weeks)</b>${calH}</div>`;
+  }
+  return `<div class="hero2 ${tot < 0 ? "neg" : ""}"><div class="row"><b style="font-size:17px">📊 Statistics</b><span class="dim">${Math.round(days)} days · ${T.length} orders</span></div>
+      <div class="big ${cls(tot)}" style="margin:6px 0 0">${pct(tot * 100)}</div>
+      <div class="row"><span class="${cls(gain)}">${gain >= 0 ? "+" : ""}${usd(gain)}</span><span class="dim">profit taken ${usd(gw - gl)}</span></div></div>
+    ${seg("tb_sp", per, [["1w", "1W"], ["1m", "1M"], ["3m", "3M"], ["all", "All"]])}
+    ${seg("tb_stab", tab, [["over", "Overview"], ["risk", "Risk"], ["trades", "Trades"], ["break", "Breakdown"]])}
+    ${body}<div class="dim" style="font-size:11px;margin:8px 4px">Profit figures are after fees. Paper results; the first weeks are mostly noise.</div>`;
 }
 
 Object.keys(NAMES).forEach(k => { if (LEGS[k]) LEGS[k][0] = NAMES[k]; });
@@ -1516,6 +1584,7 @@ function render() {
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); tlim = 60; render(); });
   document.querySelectorAll("[data-ts]").forEach(b => b.onclick = () => { LS.setItem("tb_ts", b.dataset.ts); tlim = 60; render(); });
+  document.querySelectorAll("[data-sset]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.sset.split(":"); LS.setItem(k, v); render(); });
   document.querySelectorAll("[data-hset]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.hset.split(":"); LS.setItem(k, v); render(); });
   const tm = $("#tmore"); if (tm) tm.onclick = () => { tlim += 100; render(); };
   const tqi = $("#tq"); if (tqi) { tqi.oninput = () => { tq = tqi.value; tlim = 60; clearTimeout(window.__tqT); window.__tqT = setTimeout(() => { render(); const e = $("#tq"); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 250); };
