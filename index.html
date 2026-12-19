@@ -58,11 +58,20 @@
   .tr { display:flex; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--line); }
   .tr:first-child { border-top:none; } .tr .mid { flex:1; min-width:0; } .tr .end { text-align:right; }
   nav button { font-size:10px; }
+  body.light { --bg:#f4f6fb; --card:#ffffff; --line:#e3e7f0; --text:#151a2c; --dim:#6b7390; }
+  body.light .hero { background:radial-gradient(120% 140% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; }
+  body.light nav { background:#ffffffee; } body.light .seg, body.light input, body.light .sel, body.light .chip, body.light .meter, body.light .alloc { background:#eef1f8; }
+  body.light .btn.ghost, body.light .tag { background:#e8ecf6; color:#1d2540; } body.light pre { color:#2a3250; }
+  #pull { height:0; overflow:hidden; text-align:center; color:var(--dim); font-size:13px; display:flex; align-items:flex-end; justify-content:center; transition:height .15s; }
+  #lock { position:fixed; inset:0; z-index:9; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  #lock .fp { font-size:64px; } [data-sym] { cursor:pointer; }
+  .toggle { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
 </style>
 </head>
 <body>
 <header><h1 id="title">Trading Bot</h1><span id="mode" class="badge">paper</span></header>
-<main id="view"></main>
+<div id="pull"></div><main id="view"></main>
+<div id="lock"><div class="fp">🔒</div><b>Trading Bot is locked</b><div class="dim" id="lockmsg">Tap to unlock with your fingerprint</div></div>
 <nav id="nav">
   <button data-v="home" class="on"><span>📈</span>Overview</button>
   <button data-v="pos"><span>📋</span>Holdings</button>
@@ -80,6 +89,7 @@ const LS = localStorage;
 const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
                      mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
 const editing = () => view === "set" || view === "ctl";   // never redraw a form while the user is changing it
+let prev = "home";
 let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
 const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
@@ -116,6 +126,7 @@ async function load() {
     const history = Object.values(pts).sort((a, b) => a[0] < b[0] ? -1 : 1);
     const peak = Math.max(...snaps.map(s => s.peak || 0), ...history.map(h => h[1]));
     data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
+    loadOther(); if (!liveOn()) notifyNew();
   } catch (e) { err = e.message; }
   render();
 }
@@ -151,7 +162,7 @@ async function live() {
       return { id: o.id, time: o.filled_at, symbol: crypto ? o.symbol.replace(/\/?USD$/, "") : o.symbol, side: o.side,
         qty: n(o.filled_qty), price: n(o.filled_avg_price), bot: crypto ? (o.type === "limit" ? "grid" : "crypto") : "stocks" }; });
     data.bots.__live = { bot: "live", fills, positions: [] };
-    liveAt = Date.now(); liveErr = "";
+    liveAt = Date.now(); liveErr = ""; loadSpy(range); notifyNew();
   } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
   if (!editing()) render();
 }
@@ -228,20 +239,25 @@ function chart(h) {
   const x0 = Math.min(...xs), x1 = Math.max(...xs); let y0 = Math.min(...ys), y1 = Math.max(...ys);
   const pad = Math.max((y1 - y0) * .1, y1 * .0005); y0 -= pad; y1 += pad; const dy = y1 - y0 || 1;
   const X = t => P + (W - 2 * P) * (t - x0) / ((x1 - x0) || 1), Y = v => H - P - (H - 2 * P) * (v - y0) / dy;
-  const pts = h.map((p, i) => [X(xs[i]), Y(ys[i])]), d = smooth(pts);
+  const sp = spySeries(h); if (sp) { const v = sp.map(p => p[1]); y0 = Math.min(y0, ...v); y1 = Math.max(y1, ...v); }
+  const dy2 = y1 - y0 || 1, Y2 = v => H - P - (H - 2 * P) * (v - y0) / dy2;
+  const pts = h.map((p, i) => [X(xs[i]), Y2(ys[i])]), d = smooth(pts);
+  const spyPath = sp ? `<path d="${smooth(sp.map(p => [X(new Date(p[0]).getTime()), Y2(p[1])]))}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" opacity=".8"/>` : "";
+  const spyTxt = sp ? `<span class="dim">SPY <span class="${cls(sp[sp.length - 1][2])}">${pct(sp[sp.length - 1][2] * 100)}</span></span>` : `<span class="dim">${range.toUpperCase()}</span>`;
   const ch = ys[ys.length - 1] - ys[0], col = ch >= 0 ? "var(--up)" : "var(--down)";
-  const base = Y(ys[0]), lp = pts[pts.length - 1];
+  const base = Y2(ys[0]), lp = pts[pts.length - 1];
   const tf = t => { const dt = new Date(t); return range === "1h" || range === "1d" ? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
     : dt.toLocaleDateString([], { day: "numeric", month: "short" }); };
   return `<div class="row" style="margin:4px 0 6px"><span class="${cls(ch)}">${ch >= 0 ? "+" : ""}${usd(ch)} (${pct(ch / ys[0] * 100)})</span>
-    <span class="dim">${range.toUpperCase()}</span></div>
+    ${spyTxt}</div>
     <svg viewBox="0 0 ${W} ${H + 14}" width="100%"><defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1">
     <stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     <line x1="${P}" x2="${W - P}" y1="${base.toFixed(1)}" y2="${base.toFixed(1)}" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="3 4"/>
     <path d="${d} L${lp[0].toFixed(1)},${H} L${pts[0][0].toFixed(1)},${H} Z" fill="url(#g)"/>
-    <path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${spyPath}<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="3.5" fill="${col}"/>
-    <text x="${P}" y="${H + 12}">${tf(x0)}</text><text x="${W - P}" y="${H + 12}" text-anchor="end">${tf(x1)}</text></svg>`;
+    <text x="${P}" y="${H + 12}">${tf(x0)}</text><text x="${W - P}" y="${H + 12}" text-anchor="end">${tf(x1)}</text></svg>
+    ${sp ? `<div class="dim"><span style="color:var(--up)">━</span> your bot &nbsp; <span style="color:#94a3b8">┅</span> SPY (same start)</div>` : ""}`;
 }
 
 function home() {
@@ -258,7 +274,7 @@ function home() {
     <div class="big">${usd(a.equity)}</div>
     <div class="row"><span class="${cls(day)}">${pct(day)} today</span><span class="${cls(total)}">${pct(total)} since start</span></div></div>
     <div class="card"><div class="seg">${["1h", "1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>${chart(series())}</div>
-    ${overviewStats(a)}
+    ${alertsCard()}${overviewStats(a)}${nextCard()}${compareCard()}
     <div class="card"><div class="row"><span>Kill switch</span><span class="dim">${(dd * 100).toFixed(1)}% from peak · stops at -${(c.kill * 100).toFixed(0)}%</span></div>
     <div class="meter"><div style="width:${(used * 100).toFixed(0)}%;background:${mcol}"></div></div></div>`;
 }
@@ -285,7 +301,7 @@ function tradesView() {
   const all = trades(), st = tradeStats(all), f = LS.getItem("tb_tf") || "all";
   const list = all.filter(t => f === "all" || t.bot === f).reverse();
   const chip = (k, v, c = "") => `<div class="chip"><div class="dim">${k}</div><div class="v ${c}">${v}</div></div>`;
-  let html = `<div class="card"><div class="chips">${chip("Realized", usd(st.realized), cls(st.realized))}
+  let html = monthly() + `<div class="card"><div class="chips">${chip("Realized", usd(st.realized), cls(st.realized))}
     ${chip("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%")}
     ${chip("Best", st.best ? esc(st.best.symbol) + " " + usd(st.best.pl) : "–", "up")}
     ${chip("Worst", st.worst ? esc(st.worst.symbol) + " " + usd(st.worst.pl) : "–", "down")}
@@ -297,7 +313,7 @@ function tradesView() {
     const d = new Date(t.time).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
     if (d !== day) { html += (day ? "</div>" : "") + `<div class="day">${d}</div><div class="card">`; day = d; }
     const tm = new Date(t.time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    html += `<div class="tr"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
+    html += `<div class="tr" data-sym="${esc(t.symbol)}"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
       <div class="mid"><div class="sym">${esc(t.symbol)} <span class="tag">${esc(t.bot)}</span></div>
       <div class="dim">${t.side} ${t.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(t.price)} · ${tm}</div></div>
       <div class="end"><div>${usd(t.qty * t.price)}</div>${t.pl !== undefined ? `<div class="${cls(t.pl)}">${usd(t.pl)} (${pct(t.plPct)})</div>
@@ -311,7 +327,7 @@ function holdings() {
   if (!ps.length) return `<div class="card empty">No holdings right now.</div>`;
   const tot = ps.reduce((s, p) => s + p.pl, 0);
   return `<div class="card"><div class="row"><span>${ps.length} holdings</span><span class="${cls(tot)}">${usd(tot)} open P/L</span></div></div>
-   <div class="card">${ps.map(p => `<div class="pos"><div class="row"><span class="sym">${esc(p.symbol)}</span><span>${usd(p.value)}</span></div>
+   <div class="card">${ps.map(p => `<div class="pos" data-sym="${esc(p.symbol)}"><div class="row"><span class="sym">${esc(p.symbol)}</span><span>${usd(p.value)}</span></div>
      <div class="row dim"><span>${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</span>
      <span class="${cls(p.pl)}">${usd(p.pl)} (${pct(p.pl_pct)})</span></div>
      <div class="row"><span>${(p.owners || []).map(o => `<span class="tag">${esc(o)}</span>`).join("") || `<span class="tag">${p.kind}</span>`}</span>
@@ -322,12 +338,8 @@ function strategies() {
   const st = data.bots.stocks, gr = data.bots.grid;
   let out = "";
   const book = st && st.book ? Object.entries(st.book) : [];
-  out += `<div class="card"><div class="row"><b>Stock strategies</b><span class="dim">${st ? esc(st.extra.strategy || "") : ""}</span></div>`;
-  out += book.length ? book.map(([k, b]) => { const r = b.start ? (b.value / b.start - 1) * 100 : 0;
-      return `<div class="pos"><div class="row"><span class="sym">${esc(k)}</span><span>${usd(b.value)}</span></div>
-      <div class="row dim"><span>started with ${usd(b.start)}</span><span class="${cls(r)}">${pct(r)}</span></div></div>`; }).join("")
-    : `<div class="empty">Appears after the stock bot's first real run (Monday 16:40 Athens).</div>`;
-  out += `</div>`;
+  out += `<div class="card"><div class="row"><b>Stock strategies</b><span class="dim">${st ? esc(st.extra.strategy || "") : ""}</span></div></div>`;
+  out += reportCards();
   if (gr && gr.grids) {
     out += `<div class="card"><b>Grid bot</b>${Object.entries(gr.grids).map(([c, g]) => `<div class="pos"><div class="row"><span class="sym">${esc(c)}</span>
       <span class="${cls(g.profit)}">${usd(g.profit)} grid profit</span></div><div class="row dim"><span>${usd(g.low, 0)} – ${usd(g.high, 0)}</span>
@@ -339,7 +351,8 @@ function strategies() {
   return out;
 }
 
-function bots() {
+function bots() { return alertsCard(30) + botsList(); }
+function botsList() {
   const names = { stocks: "Stock bot · weekdays 16:40", crypto: "Crypto bot · nightly 02:15", grid: "Grid bot · hourly" };
   const limit = { stocks: 80, crypto: 26, grid: 3 };
   return BOTS[cfg().mode].map(b => { const s = data.bots[b];
@@ -366,6 +379,12 @@ function settings() {
     <div class="dim">Alpaca paper Key ID</div><input id="akid" type="password" value="${esc(akey().id)}" placeholder="PK...">
     <div class="dim">Alpaca paper Secret</div><input id="asec" type="password" value="${esc(akey().sec)}">
     <button class="btn" id="save">Save & load</button></div>
+    <div class="card"><b>App</b>
+    <div class="toggle"><span>🔔 Notifications on this phone</span><button class="btn ghost" id="t_notif" style="width:auto;padding:7px 12px">${LS.getItem("tb_notif") === "1" ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>🔒 Fingerprint lock</span><button class="btn ghost" id="t_lock" style="width:auto;padding:7px 12px">${LS.getItem("tb_lock") ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>🌓 Theme</span><button class="btn ghost" id="t_theme" style="width:auto;padding:7px 12px">${LS.getItem("tb_theme") === "light" ? "Light" : "Dark"}</button></div>
+    <div class="dim">Notifications arrive while the app is open or was opened recently; Telegram stays the always-on channel.
+    The lock asks for your fingerprint when the app opens and after 1 minute in the background.</div></div>
     <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices every 15 seconds.</div>`;
 }
 
@@ -453,6 +472,235 @@ function wireControl() {
     saveVars(nv); };
 }
 
+// ======================= EXTRA FEATURES =======================
+const DATA_API = "https://data.alpaca.markets";
+async function alpData(path) {
+  const k = akey();
+  const r = await fetch(DATA_API + path, { headers: { "APCA-API-KEY-ID": k.id, "APCA-API-SECRET-KEY": k.sec }, cache: "no-store" });
+  if (!r.ok) throw new Error("Alpaca data " + r.status);
+  return r.json();
+}
+const vib = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+// ---- 1. SPY next to the bot ----
+const SPYQ = { "1h": ["1Min", 2], "1d": ["5Min", 2], "1w": ["1Hour", 8], "1m": ["1Day", 32], all: ["1Day", 400] };
+let spy = {}, spyAt = {};
+async function loadSpy(r) {
+  if (!liveOn() || (spyAt[r] && Date.now() - spyAt[r] < 120000)) return;
+  spyAt[r] = Date.now();
+  try { const [tf, days] = SPYQ[r], start = new Date(Date.now() - days * 864e5).toISOString();
+    const j = await alpData(`/v2/stocks/SPY/bars?timeframe=${tf}&start=${start}&limit=10000&feed=iex&adjustment=all`);
+    spy[r] = (j.bars || []).map(b => [b.t, b.c]);
+  } catch (e) { spy[r] = null; }
+  if (view === "home") render();
+}
+function spySeries(h) {
+  // SPY scaled so it starts at the same value as the bot: both lines then show % change from the same point
+  const s = spy[range]; if (!s || s.length < 2 || h.length < 2) return null;
+  const t0 = new Date(h[0][0]).getTime(), t1 = new Date(h[h.length - 1][0]).getTime();
+  const pts = s.filter(p => { const t = new Date(p[0]).getTime(); return t >= t0 && t <= t1; });
+  if (pts.length < 2) return null;
+  return pts.map(p => [p[0], h[0][1] * p[1] / pts[0][1], p[1] / pts[0][1] - 1]);
+}
+
+// ---- 3. alerts: new trades, bot problems, big moves; phone notification while the app is open ----
+function alerts() {
+  const out = [], now = Date.now(), lim = { stocks: 80, crypto: 26, grid: 3 };
+  trades().filter(f => now - new Date(f.time) < 3 * 864e5).slice(-8).reverse().forEach(f =>
+    out.push({ t: f.time, ic: f.side === "buy" ? "🟢" : "🔴", msg: `${f.bot}: ${f.side} ${esc(f.symbol)} ${usd(f.qty * f.price)}` +
+      (f.pl !== undefined ? ` (${usd(f.pl)})` : ""), id: "f" + f.id }));
+  Object.entries(data.bots).forEach(([b, s]) => { if (b === "__live") return;
+    const bad = (s.lines || []).filter(l => /ERROR|STOP|FAILED/.test(l)).pop();
+    if (bad) out.push({ t: s.updated, ic: "⚠️", msg: `${b} bot: ${esc(bad.slice(0, 120))}`, id: "e" + b + s.updated, bad: 1 });
+    if ((now - new Date(s.updated)) / 36e5 > lim[b]) out.push({ t: s.updated, ic: "⏱", msg: `${b} bot has not run for ${ago(s.updated)}`, id: "l" + b, bad: 1 }); });
+  const a = data.latest.account, dd = data.peak ? a.equity / data.peak - 1 : 0;
+  if (dd < -cfg().kill * .6) out.push({ t: new Date().toISOString(), ic: "📉", msg: `${(dd * 100).toFixed(1)}% from peak (kill switch at -${(cfg().kill * 100).toFixed(0)}%)`, id: "dd" + Math.round(dd * 100), bad: 1 });
+  if (a.last_equity > 0 && Math.abs(a.equity / a.last_equity - 1) > .03)
+    out.push({ t: new Date().toISOString(), ic: "⚡", msg: `Big move today: ${pct((a.equity / a.last_equity - 1) * 100)}`, id: "mv" + new Date().toDateString(), bad: 1 });
+  return out.sort((x, y) => x.t < y.t ? 1 : -1);
+}
+function notifyNew() {
+  if (LS.getItem("tb_notif") !== "1" || !data) return;
+  const seen = new Set(JSON.parse(LS.getItem("tb_seen") || "[]")), list = alerts(), first = !LS.getItem("tb_seen");
+  const fresh = list.filter(x => !seen.has(x.id));
+  list.forEach(x => seen.add(x.id)); LS.setItem("tb_seen", JSON.stringify([...seen].slice(-400)));
+  if (first || !fresh.length || Notification.permission !== "granted") return;
+  const body = fresh.slice(0, 4).map(x => x.ic + " " + x.msg.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")).join("\n");
+  navigator.serviceWorker.ready.then(r => r.showNotification("Trading Bot", { body, icon: "icon.svg", tag: "tb" })).catch(() => {});
+}
+function alertsCard(n = 4) {
+  const l = alerts(); if (!l.length) return "";
+  return `<div class="card"><div class="row"><b>🔔 Alerts</b><span class="dim">${l.filter(x => x.bad).length ? `<span class="warn">${l.filter(x => x.bad).length} need a look</span>` : "all fine"}</span></div>
+    ${l.slice(0, n).map(x => `<div class="tr"><div>${x.ic}</div><div class="mid"><div>${x.msg}</div><div class="dim">${ago(x.t)}</div></div></div>`).join("")}</div>`;
+}
+
+// ---- 4. strategy report cards ----
+const LEGS = {
+  mom134: ["Momentum #134", "Buys the strongest stocks of recent months; switches once a month.", 62],
+  rev62: ["Reversal #62", "Buys strong stocks after a short dip; can trade on any day.", 36],
+  maxmom: ["MAX-filtered momentum", "Momentum, but skips 'lottery' stocks with huge one-day jumps; monthly.", 34],
+  mom50: ["Momentum #50", "Momentum ensemble over 1/3/6/12 months; monthly.", 61],
+  mom35: ["Momentum #35", "Short-term momentum leaders; monthly.", null],
+  frog: ["Frog-in-the-pan momentum", "Momentum built from many small steady gains; monthly.", 38],
+  resmom: ["Residual momentum", "Momentum after removing the market's move; monthly.", null],
+  hi52: ["52-week-high momentum", "Stocks closest to their 52-week high; monthly.", null],
+  cpmom: ["Crash-protected momentum", "Momentum that steps aside after market crashes; monthly.", null],
+  season: ["Seasonality", "Stocks that historically rise in this calendar month.", null],
+  industry: ["Industry momentum", "Strongest industries; monthly.", null],
+  daa: ["Defensive allocation", "Switches to bonds when markets weaken.", null],
+  tom: ["Turn of the month", "Holds QQQ around month ends.", null],
+};
+function startOf(bot) { const s = data.bots[bot]; const h = s && s.history; return h && h.length ? h[0][0] : null; }
+function reportCards() {
+  const st = data.bots.stocks, book = st && st.book ? Object.entries(st.book) : [];
+  if (!book.length) return `<div class="card empty">Strategy report cards appear after the stock bot's first real run (Monday 16:40 Athens).</div>`;
+  const t0 = startOf("stocks"), days = t0 ? Math.max(1, (Date.now() - new Date(t0)) / 864e5) : 1;
+  const ps = data.latest.positions || [];
+  return book.map(([k, b]) => { const L = LEGS[k] || [k, "", null], r = b.start ? (b.value / b.start - 1) * 100 : 0;
+    const exp = L[2] ? (Math.pow(1 + L[2] / 100, days / 365) - 1) * 100 : null;
+    const held = ps.filter(p => (p.owners || []).includes(k));
+    const pl = held.reduce((s, p) => s + p.pl, 0);
+    const verdict = exp === null || days < 20 ? "too early to judge" : r >= exp * .5 ? "on track" : r >= 0 ? "behind the backtest" : "losing";
+    return `<div class="card"><div class="row"><span class="sym">${esc(L[0])}</span><span class="${cls(r)}">${pct(r)}</span></div>
+      <div class="dim" style="margin:4px 0 8px">${esc(L[1])}</div>
+      <div class="chips" style="flex-wrap:wrap"><div class="chip"><div class="dim">Value</div><div class="v">${usd(b.value)}</div></div>
+      <div class="chip"><div class="dim">Started</div><div class="v">${usd(b.start)}</div></div>
+      <div class="chip"><div class="dim">Open P/L</div><div class="v ${cls(pl)}">${usd(pl)}</div></div>
+      <div class="chip"><div class="dim">Backtest pace</div><div class="v">${exp === null ? "–" : pct(exp)}</div></div></div>
+      <div class="row dim" style="margin-top:8px"><span>${Math.round(days)} days · ${held.length} holdings</span><span>${verdict}</span></div>
+      ${held.length ? `<div style="margin-top:6px">${held.map(p => `<span class="tag" data-sym="${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pl)}">${pct(p.pl_pct)}</span></span>`).join("")}</div>` : ""}</div>`; }).join("")
+    + `<div class="card dim">"Backtest pace" = what the backtest's median year would give after the same number of days. Backtests are optimistic (survivorship bias), so being below it is normal; a big gap for 2–3 months is a warning.</div>`;
+}
+
+// ---- 5. one stock: chart with buy/sell marks, P/L, strategy, news ----
+let symInfo = {};
+async function loadSym(sym, kind) {
+  if (symInfo[sym] && symInfo[sym].at > Date.now() - 300000) return;
+  symInfo[sym] = { at: Date.now() };
+  const start = new Date(Date.now() - 120 * 864e5).toISOString();
+  try { const j = kind === "crypto" ? await alpData(`/v1beta3/crypto/us/bars?symbols=${sym}/USD&timeframe=1Day&start=${start}`)
+      : await alpData(`/v2/stocks/${sym}/bars?timeframe=1Day&start=${start}&feed=iex&adjustment=all`);
+    symInfo[sym].bars = (kind === "crypto" ? (j.bars || {})[sym + "/USD"] : j.bars) || [];
+  } catch (e) { symInfo[sym].bars = null; }
+  try { const n = await alpData(`/v1beta1/news?symbols=${kind === "crypto" ? sym + "USD" : sym}&limit=5`); symInfo[sym].news = n.news || []; }
+  catch (e) { symInfo[sym].news = null; }
+  if (view === "sym:" + sym) render();
+}
+function symView(sym) {
+  const p = (data.latest.positions || []).find(x => x.symbol === sym), fl = trades().filter(f => f.symbol === sym);
+  const kind = p ? p.kind : fl.length && fl[0].bot !== "stocks" ? "crypto" : "stock";
+  if (liveOn()) loadSym(sym, kind);
+  const I = symInfo[sym] || {}, bars = I.bars;
+  let ch = `<div class="empty">${liveOn() ? (bars === null ? "Price chart not available." : "Loading chart…") : "Add paper keys in Settings to see the price chart and news."}</div>`;
+  if (bars && bars.length > 1) {
+    const W = 340, H = 150, P = 8, xs = bars.map(b => new Date(b.t).getTime()), ys = bars.map(b => b.c);
+    const x0 = xs[0], x1 = xs[xs.length - 1], lo = Math.min(...ys, ...fl.map(f => f.price)), hi = Math.max(...ys, ...fl.map(f => f.price)), dy = hi - lo || 1;
+    const X = t => P + (W - 2 * P) * (t - x0) / ((x1 - x0) || 1), Y = v => H - P - (H - 2 * P) * (v - lo) / dy;
+    const marks = fl.filter(f => new Date(f.time).getTime() >= x0).map(f => { const x = X(new Date(f.time).getTime()), y = Y(f.price);
+      return f.side === "buy" ? `<path d="M${x - 5},${y + 9} L${x + 5},${y + 9} L${x},${y + 1} Z" fill="var(--up)"/>` : `<path d="M${x - 5},${y - 9} L${x + 5},${y - 9} L${x},${y - 1} Z" fill="var(--down)"/>`; }).join("");
+    ch = `<svg viewBox="0 0 ${W} ${H + 14}" width="100%"><path d="${smooth(bars.map((b, i) => [X(xs[i]), Y(ys[i])]))}" fill="none" stroke="var(--acc)" stroke-width="2"/>${marks}
+      <text x="${P}" y="${H + 12}">${new Date(x0).toLocaleDateString([], { day: "numeric", month: "short" })}</text>
+      <text x="${W - P}" y="${H + 12}" text-anchor="end">${usd(ys[ys.length - 1])}</text></svg><div class="dim">▲ buy &nbsp; ▼ sell · last 4 months</div>`;
+  }
+  const own = p && p.owners ? p.owners : [];
+  const real = fl.filter(f => f.pl !== undefined).reduce((s, f) => s + f.pl, 0);
+  return `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><span class="sym" style="font-size:20px">${esc(sym)}</span></div></div>
+    <div class="card">${ch}</div>
+    <div class="grid2"><div class="card stat"><div class="dim">Now</div><div class="v">${p ? usd(p.value) : "not held"}</div>${p ? `<div class="dim">${p.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(p.entry)} → ${usd(p.price)}</div>` : ""}</div>
+    <div class="card stat"><div class="dim">Profit / loss</div><div class="v ${cls((p ? p.pl : 0) + real)}">${usd((p ? p.pl : 0) + real)}</div><div class="dim">open ${usd(p ? p.pl : 0)} · taken ${usd(real)}</div></div></div>
+    ${own.length ? `<div class="card"><b>Why it's held</b>${own.map(o => `<div class="dim" style="margin-top:6px"><span class="tag">${esc((LEGS[o] || [o])[0])}</span> ${esc((LEGS[o] || [0, ""])[1])}</div>`).join("")}</div>` : ""}
+    <div class="card"><b>Trades</b>${fl.length ? fl.slice().reverse().map(f => `<div class="tr"><div class="ic ${f.side}">${f.side === "buy" ? "↗" : "↘"}</div><div class="mid">${f.side} ${f.qty.toLocaleString("en-US", { maximumFractionDigits: 6 })} @ ${usd(f.price)}<div class="dim">${new Date(f.time).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
+      <div class="end">${f.pl !== undefined ? `<span class="${cls(f.pl)}">${usd(f.pl)}</span>` : ""}</div></div>`).join("") : `<div class="dim">None yet.</div>`}</div>
+    <div class="card"><b>News</b>${I.news && I.news.length ? I.news.map(n => `<div class="pos"><a href="${esc(n.url)}" target="_blank" rel="noopener" style="color:var(--text);text-decoration:none">${esc(n.headline)}</a>
+      <div class="dim">${esc(n.source || "")} · ${ago(n.created_at)}</div></div>`).join("") : `<div class="dim">${liveOn() ? (I.news === null ? "News not available." : I.news ? "No recent news." : "Loading…") : "Needs paper keys."}</div>`}</div>`;
+}
+
+// ---- 6. next moves ----
+function nextSwitch() {
+  const n = new Date(); let d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1, 14, 40));
+  const hol = m => (m.getUTCMonth() === 0 && m.getUTCDate() === 1) || (m.getUTCMonth() === 6 && m.getUTCDate() === 4);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || hol(d)) d = new Date(d.getTime() + 864e5);
+  return d;
+}
+function nextCard() {
+  const d = nextSwitch(), ms = d - Date.now(), dd = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5);
+  const st = data.bots.stocks, plan = st ? (st.lines || []).filter(l => /\b(BUY|SELL|buy|sell)\b/.test(l)).slice(-10) : [];
+  const legs = st && st.book ? Object.keys(st.book) : [];
+  return `<div class="card"><div class="row"><b>⏭ Next moves</b><span class="dim">${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} 16:40</span></div>
+    <div class="big" style="font-size:24px;margin:6px 0">${dd} d ${hh} h</div>
+    <div class="dim">until the monthly switch: the momentum strategies sell what dropped out of their top list and buy the new leaders.
+    ${legs.includes("rev62") ? "Reversal #62 can also trade on normal days." : ""}</div>
+    ${plan.length ? `<div class="dim" style="margin-top:8px">Last run's orders / plan:</div><pre>${esc(plan.join("\n"))}</pre>` : ""}</div>`;
+}
+
+// ---- 7. monthly summary + CSV ----
+const FEE = f => f.bot === "grid" ? f.qty * f.price * .0015 : f.bot === "crypto" ? f.qty * f.price * .0025 : f.side === "sell" ? f.qty * .000166 : 0;
+function monthly() {
+  const m = {}; trades().forEach(f => { const k = f.time.slice(0, 7), r = m[k] = m[k] || { n: 0, pl: 0, fee: 0, w: 0, s: 0 };
+    r.n++; r.fee += FEE(f); if (f.pl !== undefined) { r.pl += f.pl; r.s++; if (f.pl > 0) r.w++; } });
+  const rows = Object.entries(m).sort((a, b) => a[0] < b[0] ? 1 : -1);
+  if (!rows.length) return "";
+  return `<div class="card"><div class="row"><b>📅 By month</b><button class="btn ghost" id="csv" style="width:auto;padding:7px 12px;font-size:13px">Export CSV</button></div>
+    ${rows.map(([k, r]) => `<div class="pos"><div class="row"><span class="sym">${new Date(k + "-01").toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
+      <span class="${cls(r.pl)}">${usd(r.pl)}</span></div><div class="row dim"><span>${r.n} trades · ${r.s ? Math.round(r.w / r.s * 100) + "% wins" : "no closed"}</span><span>fees ≈ ${usd(r.fee)}</span></div></div>`).join("")}
+    <div class="dim" style="margin-top:6px">Profit = closed trades only. Fees are estimates (crypto 0.15–0.25%, stocks ≈ $0).</div></div>`;
+}
+function exportCsv() {
+  const rows = [["time", "bot", "symbol", "side", "qty", "price", "amount_usd", "profit_usd", "profit_pct", "est_fee_usd"]]
+    .concat(trades().map(f => [f.time, f.bot, f.symbol, f.side, f.qty, f.price, (f.qty * f.price).toFixed(2), f.pl !== undefined ? f.pl.toFixed(2) : "",
+      f.plPct !== undefined ? f.plPct.toFixed(2) : "", FEE(f).toFixed(4)]));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = `trades_${cfg().mode}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+
+// ---- 8. paper vs live ----
+let other = null, otherAt = 0;
+async function loadOther() {
+  if (Date.now() - otherAt < 300000) return; otherAt = Date.now();
+  try { const m = cfg().mode === "paper" ? "live" : "paper"; other = { mode: m, s: await getFile(`state/app_stocks_${m}.json`) }; } catch (e) { other = null; }
+}
+function compareCard() {
+  const me = data.bots.stocks;
+  if (!other || !other.s || !me) return "";
+  const lv = other.mode === "live" ? other.s : me, pp = other.mode === "live" ? me : other.s;
+  const t0 = lv.history && lv.history.length ? lv.history[0][0] : null; if (!t0) return "";
+  const ret = s => { const h = (s.history || []).filter(p => p[0] >= t0); return h.length > 1 ? (h[h.length - 1][1] / h[0][1] - 1) * 100 : null; };
+  const a = ret(pp), b = ret(lv);
+  return `<div class="card"><div class="row"><b>Paper vs live</b><span class="dim">since ${new Date(t0).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span></div>
+    <div class="grid2" style="margin-top:6px"><div><div class="dim">Paper</div><div class="v ${cls(a)}" style="font-size:18px">${a === null ? "–" : pct(a)}</div></div>
+    <div><div class="dim">Live</div><div class="v ${cls(b)}" style="font-size:18px">${b === null ? "–" : pct(b)}</div></div></div>
+    <div class="dim" style="margin-top:6px">${a !== null && b !== null ? Math.abs(a - b) < 2 ? "✓ Live follows paper closely." : "⚠ Live and paper differ by " + Math.abs(a - b).toFixed(1) + " points: check fills and costs." : ""}</div></div>`;
+}
+
+// ---- 9. fingerprint lock, theme, pull to refresh ----
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let locked = !!LS.getItem("tb_lock"), hiddenAt = 0;
+async function setupLock() {
+  try { const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: "Trading Bot", id: location.hostname }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "owner", displayName: "Trading Bot owner" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000 } });
+    LS.setItem("tb_lock", b64(c.rawId)); vib(20); return true;
+  } catch (e) { alert("Fingerprint lock could not be set up on this phone (" + e.name + ")."); return false; }
+}
+async function unlock() {
+  try { await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname,
+      allowCredentials: [{ type: "public-key", id: unb64(LS.getItem("tb_lock")) }], userVerification: "required", timeout: 60000 } });
+    locked = false; vib(15); $("#lock").style.display = "none"; render();
+  } catch (e) { $("#lockmsg").textContent = "Not unlocked. Tap to try again."; }
+}
+function showLock() { if (!LS.getItem("tb_lock")) return; locked = true; $("#lock").style.display = "flex"; $("#lockmsg").textContent = "Tap to unlock with your fingerprint"; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") hiddenAt = Date.now();
+  else if (LS.getItem("tb_lock") && hiddenAt && Date.now() - hiddenAt > 60000) showLock(); });
+function applyTheme() { document.body.classList.toggle("light", LS.getItem("tb_theme") === "light");
+  document.querySelector("meta[name=theme-color]").content = LS.getItem("tb_theme") === "light" ? "#f4f6fb" : "#0b1020"; }
+let pullY = null;
+addEventListener("touchstart", e => { pullY = scrollY <= 0 && !editing() ? e.touches[0].clientY : null; }, { passive: true });
+addEventListener("touchmove", e => { if (pullY === null) return; const d = e.touches[0].clientY - pullY, el = $("#pull");
+  el.style.height = Math.min(60, Math.max(0, d / 2)) + "px"; el.textContent = d > 120 ? "↻ Release to refresh" : "↓ Pull to refresh"; }, { passive: true });
+addEventListener("touchend", e => { const el = $("#pull"); if (pullY !== null && parseFloat(el.style.height) >= 60) {
+    vib(12); el.textContent = "Refreshing…"; phAt = {}; spyAt = {}; load().then(live).then(() => { el.style.height = "0"; }); } else el.style.height = "0"; pullY = null; });
+
 function render() {
   const c = cfg();
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
@@ -462,10 +710,18 @@ function render() {
   if (view === "set") html += settings();
   else if (view === "ctl") html += control();
   else if (!data) html += `<div class="card empty">${c.token ? "Loading…" : "Open Settings to connect."}</div>`;
+  else if (view.startsWith("sym:")) html += symView(view.slice(4));
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots }[view]();
   $("#view").innerHTML = html;
   if (view === "ctl") wireControl();
-  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; render(); loadHist(range); });
+  document.querySelectorAll("[data-sym]").forEach(el => el.onclick = () => { vib(); prev = view.startsWith("sym:") ? prev : view; view = "sym:" + el.dataset.sym; render(); scrollTo(0, 0); });
+  const bk = $("#back"); if (bk) bk.onclick = () => { vib(); view = prev || "home"; render(); };
+  const cv = $("#csv"); if (cv) cv.onclick = exportCsv;
+  const tn = $("#t_notif"); if (tn) tn.onclick = async () => { if (LS.getItem("tb_notif") === "1") LS.removeItem("tb_notif");
+    else { const r = await Notification.requestPermission(); if (r === "granted") { LS.setItem("tb_notif", "1"); LS.removeItem("tb_seen"); notifyNew(); } else alert("Notifications are blocked for this site in Chrome settings."); } render(); };
+  const tl = $("#t_lock"); if (tl) tl.onclick = async () => { if (LS.getItem("tb_lock")) LS.removeItem("tb_lock"); else await setupLock(); render(); };
+  const tt = $("#t_theme"); if (tt) tt.onclick = () => { LS.setItem("tb_theme", LS.getItem("tb_theme") === "light" ? "dark" : "light"); applyTheme(); render(); };
+  document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); loadSpy(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); render(); });
   document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LS.setItem("tb_mode", b.dataset.m); render(); });
   const sv = $("#save");
@@ -476,7 +732,8 @@ function render() {
     LS.setItem("tb_akid", id); LS.setItem("tb_asec", sec); liveAt = null; liveErr = ""; data = null; view = "home"; load(); };
 }
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => { view = b.dataset.v; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
+applyTheme(); if (locked) showLock(); $("#lock").onclick = unlock;
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { vib(); view = b.dataset.v; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 render(); load().then(live).then(() => loadHist("1d"));
 setInterval(() => { if (view !== "set" && view !== "ctl") load().then(live); }, 60000);
