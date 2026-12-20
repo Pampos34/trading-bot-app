@@ -1,5 +1,5 @@
 // Offline shell only; data is always fetched fresh.
-const CACHE = "tradebot-v1";
+const CACHE = "tradebot-v2";
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "./index.html", "./manifest.json", "./icon.svg"]))));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);

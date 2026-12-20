@@ -12,5 +12,38 @@
    "type": "image/svg+xml",
    "purpose": "any maskable"
   }
+ ],
+ "description": "Your trading bot: holdings, plan, trades and alerts",
+ "shortcuts": [
+  {
+   "name": "Plan",
+   "url": "./index.html#plan",
+   "icons": [
+    {
+     "src": "icon.svg",
+     "sizes": "any"
+    }
+   ]
+  },
+  {
+   "name": "Holdings",
+   "url": "./index.html#pos",
+   "icons": [
+    {
+     "src": "icon.svg",
+     "sizes": "any"
+    }
+   ]
+  },
+  {
+   "name": "Price alerts",
+   "url": "./index.html#alerts",
+   "icons": [
+    {
+     "src": "icon.svg",
+     "sizes": "any"
+    }
+   ]
+  }
  ]
 }
