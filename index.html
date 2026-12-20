@@ -990,6 +990,18 @@ const LEGS = {
   tom: ["Turn of the month", "Holds QQQ around month ends.", null],
 };
 function startOf(bot) { const s = data.bots[bot]; const h = s && s.history; return h && h.length ? h[0][0] : null; }
+function shadowCard() {
+  const sh = data.bots.stocks && data.bots.stocks.shadow;
+  if (!sh || !Object.keys(sh).length) return `<div class="card"><b>👥 Shadow portfolios</b><div class="dim" style="margin-top:6px">Start with the first real paper run: virtual $1,000 accounts that follow simpler structures with the same prices, without orders.</div></div>`;
+  const real = data.bots.stocks.book ? Object.values(data.bots.stocks.book).reduce((a, b) => [a[0] + (b.value || 0), a[1] + (b.start || 0)], [0, 0]) : null;
+  const rows = Object.entries(sh).map(([n, v]) => [n, v.start ? (v.value / v.start - 1) * 100 : 0, v]);
+  if (real && real[1]) rows.unshift(["Real bot (paper, real fills)", (real[0] / real[1] - 1) * 100, null]);
+  rows.sort((a, b) => b[1] - a[1]);
+  const mx = Math.max(1, ...rows.map(r => Math.abs(r[1])));
+  return `<div class="card"><b>👥 Shadow portfolios · same prices, no orders</b><div class="dim" style="margin:4px 0 8px">Which structure would have done best since ${esc((Object.values(sh)[0] || {}).start_date || "")}? Judge only after 1–3 months.</div>`
+    + rows.map(([n, r, v]) => `<div class="row" style="font-size:13px;margin:4px 0"><span>${n.startsWith("Real") ? "<b>" + esc(n) + "</b>" : esc(n)}</span><span class="${cls(r)}">${pct(r)}${v ? ` <span class="dim">${usd(v.value, 0)}</span>` : ""}</span></div>
+      <div class="sb" style="height:5px"><i style="width:${Math.max(2, 50 + 50 * r / mx)}%;background:${r >= 0 ? "#3fb950" : "#f85149"}"></i></div>`).join("") + `</div>`;
+}
 function reportCards() {
   const st = data.bots.stocks, book = st && st.book ? Object.entries(st.book) : [];
   if (!book.length) return `<div class="card empty">Strategy report cards appear after the stock bot's first real run (Monday 16:40 Athens).</div>`;
@@ -1005,10 +1017,13 @@ function reportCards() {
       <div class="chips" style="flex-wrap:wrap"><div class="chip"><div class="dim">Value</div><div class="v">${usd(b.value)}</div></div>
       <div class="chip"><div class="dim">Started</div><div class="v">${usd(b.start)}</div></div>
       <div class="chip"><div class="dim">Open P/L</div><div class="v ${cls(pl)}">${usd(pl)}</div></div>
-      <div class="chip"><div class="dim">Backtest pace</div><div class="v">${exp === null ? "–" : pct(exp)}</div></div></div>
+      <div class="chip"><div class="dim">Backtest pace</div><div class="v">${exp === null ? "–" : pct(exp)}</div></div>
+      <div class="chip"><div class="dim">Trades</div><div class="v">${b.trades || 0}</div></div>
+      <div class="chip"><div class="dim">Slippage</div><div class="v ${cls(-(b.slip_usd || 0))}">${b.turnover ? `${usd(-(b.slip_usd || 0))} (${(100 * (b.slip_usd || 0) / b.turnover).toFixed(2)}%)` : "–"}</div></div></div>
       <div class="row dim" style="margin-top:8px"><span>${Math.round(days)} days · ${held.length} holdings</span><span>${verdict}</span></div>
       ${held.length ? `<div style="margin-top:6px">${held.map(p => `<span class="tag" data-sym="${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pl)}">${pct(p.pl_pct)}</span></span>`).join("")}</div>` : ""}</div>`; }).join("")
-    + `<div class="card dim">"Backtest pace" = what the backtest's median year would give after the same number of days. Backtests are optimistic (survivorship bias), so being below it is normal; a big gap for 2–3 months is a warning.</div>`;
+    + shadowCard()
+    + `<div class="card dim">"Slippage" = how much worse the real fill was than the price the bot saw just before ordering (+ = cost). "Backtest pace" = what the backtest's median year would give after the same number of days. Backtests are optimistic (survivorship bias), so being below it is normal; a big gap for 2–3 months is a warning.</div>`;
 }
 
 // ---- 5. one stock: chart with buy/sell marks, P/L, strategy, news ----
