@@ -725,13 +725,13 @@ function settings() {
 }
 
 // ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
-const STOCK_MIXES = ["combo_134_62_maxmom", "combo_134_62", "combo_134_50_62", "frog_62"];
+const STOCK_MIXES = ["mix5_equal_weekly", "combo_134_62_maxmom", "combo_134_62", "combo_134_50_62", "frog_62"];
 const STOCK_SINGLES = ["momentum_134", "momentum_134_top3", "momentum_50", "reversal_62", "max_filtered_momentum", "frog_momentum",
   "momentum_35", "residual_momentum", "high52_momentum", "crash_protected_momentum", "industry_momentum", "seasonality",
   "defensive_allocation", "turn_of_month"];
 const STOCK_STRATS = [...STOCK_MIXES, ...STOCK_SINGLES];
 const CRYPTO_STRATS = ["list:901", "list:902"];
-const MIX_DD = { combo_134_62_maxmom: -38, combo_134_50_62: -47.5 };   // measured in the final backtests; others unknown
+const MIX_DD = { mix5_equal_weekly: -60, combo_134_62_maxmom: -38, combo_134_50_62: -47.5 };   // measured in the final backtests; others unknown
 const DEF = { STOCK_SHARE: "1.0", CRYPTO_SHARE: "0.4", GRID_SHARE: "0.2", STRATEGY: "combo_134_62_maxmom", CRYPTO_STRATEGY: "list:901",
   MAX_DRAWDOWN: "0.25", GRID_RANGE: "0.10", GRID_LEVELS: "10", GRID_COINS: "BTC,ETH" };
 const PRESETS = {
@@ -773,7 +773,8 @@ async function saveVars(nv) {
 function stratInfo(key) {
   if (COMBOS[key]) { const legs = COMBOS[key].map(x => LIB[x]);
     return { icon: "🧩", name: legs.map(l => l.name).join(" + "), sub: `Mix of ${legs.length} · ${legs.map(l => l.icon).join("")}`,
-      dd: MIX_DD[key] ?? null, med: null, lk: null, rec: key === "combo_134_62_maxmom" }; }
+      dd: MIX_DD[key] ?? null, med: null, lk: null, rec: key === "mix5_equal_weekly",
+      ...(key === "mix5_equal_weekly" ? { name: "Final mix: 5 strategies, 20% each", sub: `Mix of 5 · ${legs.map(l => l.icon).join("")} · Dip Buyer best 2 · back to 20% each week` } : {}) }; }
   if (key === "momentum_134_top3") return { ...stratInfo("momentum_134"), name: "Momentum Leaders (top 3)", sub: "Stocks · monthly · only 3 stocks, even bigger swings", med: null, dd: null };
   const lk = Object.keys(LIB).find(k => LIB[k].key === key), s = lk && LIB[lk];
   if (!s) return { icon: "❔", name: key, sub: "", dd: null, med: null, lk: null };
@@ -2014,7 +2015,7 @@ const LIB = {
     buy: "Automatically when the price falls to a level.", sell: "One level above its buy.", freq: "Many orders a day when the range is narrow.", hold: "Hours to days.",
     bt: null, good: ["Many trades: good to test the system", "Earns in sideways markets"], bad: ["Loses in strong down-trends", "If the step is smaller than fees (≈0.30% round trip) every trade loses"] },
 };
-const COMBOS = { combo_134_62_maxmom: ["mom134", "rev62", "maxmom"], combo_134_62: ["mom134", "rev62"], combo_134_50_62: ["mom134", "mom50", "rev62"], frog_62: ["frog", "rev62"] };
+const COMBOS = { mix5_equal_weekly: ["mom134", "rev62", "maxmom", "mom50", "frog"], combo_134_62_maxmom: ["mom134", "rev62", "maxmom"], combo_134_62: ["mom134", "rev62"], combo_134_50_62: ["mom134", "mom50", "rev62"], frog_62: ["frog", "rev62"] };
 Object.entries(LIB).forEach(([k, v]) => { NAMES[k] = v.name; if (LEGS[k]) LEGS[k][0] = v.name; });
 
 function libList() {
