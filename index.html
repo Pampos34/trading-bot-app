@@ -183,6 +183,7 @@ const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_r
                      mode: LS.getItem("tb_mode") || "paper", kill: parseFloat(LS.getItem("tb_kill") || "0.25") });
 const editing = () => view === "set" || view === "ctl";   // never redraw a form while the user is changing it
 let prev = "home";
+let lastLive = null;   // newest live Alpaca numbers: kept when the GitHub report reloads, so pages never fall back to old run numbers
 let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
 const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
@@ -219,6 +220,10 @@ async function load() {
     const history = Object.values(pts).sort((a, b) => a[0] < b[0] ? -1 : 1);
     const peak = Math.max(...snaps.map(s => s.peak || 0), ...history.map(h => h[1]));
     data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
+    if (liveOn() && lastLive && Date.now() - new Date(lastLive.updated) < 120000) {
+      data.latest = { ...latest, ...lastLive };
+      data.history = history.concat([[lastLive.updated, lastLive.account.equity, true]]);
+      data.peak = Math.max(peak, lastLive.account.equity); }
     loadOther(); if (!liveOn()) notifyNew();
     getFile("state/companies.json").then(j => { if (j) { COS = j; if (!editing()) render(); } }).catch(() => {});
     Promise.all([getFile("state/prices.json").catch(() => null), getFile("state/alerts.json").catch(() => null), getFile("state/last_run.json").catch(() => null)])
@@ -246,10 +251,13 @@ async function live() {
     const n = v => parseFloat(v || 0);
     const positions = pos.map(p => { const crypto = p.asset_class === "crypto", sym = crypto ? p.symbol.replace(/\/?USD$/, "") : p.symbol;
       return { symbol: sym, kind: crypto ? "crypto" : "stock", qty: n(p.qty), entry: n(p.avg_entry_price), price: n(p.current_price),
-        value: n(p.market_value), pl: n(p.unrealized_pl), pl_pct: n(p.unrealized_plpc) * 100, today_pct: n(p.change_today) * 100,
+        value: n(p.market_value), pl: n(p.unrealized_pl), pl_pct: n(p.unrealized_plpc) * 100,
+        today_usd: n(p.unrealized_intraday_pl), today_pct: (p.unrealized_intraday_plpc != null ? n(p.unrealized_intraday_plpc) : n(p.change_today)) * 100,
+        stock_today_pct: n(p.change_today) * 100,
         owners: owners[sym] }; });
     const equity = n(acc.equity), now = new Date().toISOString();
     data.latest = { ...data.latest, account: { equity, cash: n(acc.cash), last_equity: n(acc.last_equity) }, positions, updated: now };
+    lastLive = { account: data.latest.account, positions, updated: now };
     data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]);
     data.peak = Math.max(data.peak || 0, equity);
     livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
@@ -443,6 +451,13 @@ function donut(parts) {
     ${parts.map(([, v, c]) => { const L = v / tot * C, el = `<circle cx="45" cy="45" r="${R}" fill="none" stroke="${c}" stroke-width="11" stroke-dasharray="${L} ${C - L}" stroke-dashoffset="${-off}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>`; off += L; return el; }).join("")}
     <text x="45" y="49" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--text)">${Math.round((1 - parts[parts.length - 1][1] / tot) * 100)}%</text></svg>`;
 }
+function liveBanner() {   // every money page says plainly whether its numbers are live
+  const fresh = liveAt && Date.now() - liveAt < 60000;
+  if (fresh) return "";
+  const why = !liveOn() ? `Numbers are from the bot run ${data && data.latest ? ago(data.latest.updated) : ""}. Add your <b>paper keys</b> in Settings to see everything live (every 15 s).`
+    : liveErr ? esc(liveErr) : "Connecting to Alpaca for live numbers…";
+  return `<div class="card warnc" style="font-size:13px" ${!liveOn() ? 'data-go="set"' : ""}>⏸ Not live. ${why}</div>`;
+}
 function home() {
   const a = data.latest.account, h = data.history, c = cfg(), d = dailySeries();
   const first = h.length ? h[0][1] : a.equity;
@@ -461,7 +476,7 @@ function home() {
   const movers = ps.slice().sort((x, y) => (y.today_pct || 0) - (x.today_pct || 0)), mx = Math.max(1, ...ps.map(p => Math.abs(p.today_pct || 0)));
   const kpi = (k, v, sub, cl = "") => `<div class="kpi"><div class="dim">${k}</div><div class="kv ${cl}">${v}</div><div class="dim">${sub}</div></div>`;
   const sgn = v => (v >= 0 ? "+" : "") + usd(v);
-  return `<div class="greet"><div><div class="dim">${hello}</div><div class="gt">Your bots ${al.length ? `need a look <span class="warn">⚠ ${al.length}</span>` : `are working <span class="up">✓</span>`}</div></div>
+  return `${liveBanner()}<div class="greet"><div><div class="dim">${hello}</div><div class="gt">Your bots ${al.length ? `need a look <span class="warn">⚠ ${al.length}</span>` : `are working <span class="up">✓</span>`}</div></div>
       <div class="mk ${ms.open ? "on" : ""}"><span class="pulse"></span>${ms.open ? "Open" : "Closed"}</div></div>
     ${todayCard()}
     <div class="hero2 ${day >= 0 ? "pos" : "neg"}">
@@ -602,7 +617,7 @@ function holdings() {
     <button class="btn" data-go="plan" style="margin-top:12px">📋 See the plan</button><button class="btn ghost" data-go="co" style="margin-top:8px">🏢 About the planned companies</button></div>`;
   const srt = LS.getItem("tb_hs") || "value", grp = LS.getItem("tb_hg") || "strat", lots = openLots();
   const val = ps.reduce((s, p) => s + p.value, 0), pl = ps.reduce((s, p) => s + p.pl, 0), cost = val - pl;
-  const today = ps.reduce((s, p) => s + p.value * (p.today_pct || 0) / (100 + (p.today_pct || 0)), 0);
+  const today = ps.reduce((s, p) => s + (p.today_usd !== undefined ? p.today_usd : p.value * (p.today_pct || 0) / (100 + (p.today_pct || 0))), 0);
   const best = ps.reduce((m, p) => !m || p.pl_pct > m.pl_pct ? p : m, null), worst = ps.reduce((m, p) => !m || p.pl_pct < m.pl_pct ? p : m, null);
   const by = { value: (x, y) => y.value - x.value, pl: (x, y) => y.pl_pct - x.pl_pct, today: (x, y) => (y.today_pct || 0) - (x.today_pct || 0), az: (x, y) => x.symbol < y.symbol ? -1 : 1 }[srt];
   ps.sort(by);
@@ -630,7 +645,7 @@ function holdings() {
   } else body = `<div class="card">${ps.map(card).join("")}</div>`;
   const seg = (key, cur, opts) => `<div class="seg">${opts.map(([k, t]) => `<button data-hset="${key}:${k}" class="${k === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
   const inv = eq ? Math.min(100, val / eq * 100) : 0;
-  return `<div class="hero2 ${pl < 0 ? "neg" : ""}"><div class="row"><b style="font-size:17px">💼 Holdings</b><span class="dim">${ps.length} positions</span></div>
+  return `${liveBanner()}<div class="hero2 ${pl < 0 ? "neg" : ""}"><div class="row"><b style="font-size:17px">💼 Holdings</b><span class="dim">${liveAt && Date.now() - liveAt < 60000 ? '<span class="up">● live</span> · ' : ""}${ps.length} positions</span></div>
     <div class="big" style="margin:6px 0 0">${usd(val)}</div>
     <div class="row"><span class="${cls(pl)}"><b>${pl >= 0 ? "+" : ""}${usd(pl)}</b> (${pct(cost ? pl / cost * 100 : 0)}) open</span><span class="${cls(today)}">${today >= 0 ? "+" : ""}${usd(today)} today</span></div>
     <div class="alloc" style="height:10px"><i style="width:${inv}%;background:var(--acc)"></i></div>
