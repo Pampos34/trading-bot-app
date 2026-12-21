@@ -122,6 +122,12 @@
   .bn { font-weight:700; margin-top:6px; } .bv { font-size:20px; font-weight:700; margin-top:6px; }
   .st { font-size:11px; } .st.ok { color:var(--up); } .st.warn { color:var(--warn); } .st.bad { color:var(--down); } .st.off { color:var(--dim); }
   .warnc { border-color:#5b4a1d; background:linear-gradient(180deg, rgba(251,191,36,.10), var(--card)); }
+  .lh { display:grid; grid-template-columns:62px 1fr 92px 78px; align-items:center; gap:6px; padding:9px 0; border-top:1px solid var(--line); }
+  .lh:first-of-type { border-top:none; } .lh .px { text-align:right; font-variant-numeric:tabular-nums; } .lh .ch { text-align:right; font-variant-numeric:tabular-nums; }
+  .flashu { animation:fu 1.2s; } .flashd { animation:fd 1.2s; }
+  @keyframes fu { 0% { background:rgba(34,197,94,.35); } 100% { background:transparent; } } @keyframes fd { 0% { background:rgba(239,68,68,.35); } 100% { background:transparent; } }
+  .ohlc { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; } .ohlc div { background:rgba(255,255,255,.04); border-radius:10px; padding:6px 8px; }
+  .ohlc b { display:block; font-size:13px; font-variant-numeric:tabular-nums; }
   .mv { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); } .mv:first-of-type { border-top:none; }
   .mv .bar { flex:1; height:8px; position:relative; background:#0f1426; border-radius:99px; } .mv .bar div { position:absolute; top:0; bottom:0; border-radius:99px; }
   body.light .hero2 { background:radial-gradient(130% 120% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; } body.light .hero2.neg { background:radial-gradient(130% 120% at 0% 0%, #ffe1e1 0%, #ffffff 60%); }
@@ -270,7 +276,7 @@ async function live() {
       liveFees = fz.map(r => { const q = Math.abs(parseFloat(r.qty || 0)), px = parseFloat(r.price || 0), net = Math.abs(parseFloat(r.net_amount || 0));
         let sym = String(r.symbol || "").replace("/", ""); if (r.activity_type === "CFEE") sym = sym.replace(/USD$/, "");
         return { id: r.id, date: String(r.date).slice(0, 10), type: r.activity_type, symbol: sym, usd: net || q * px }; }); } catch (e) {}
-    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts();
+    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday();
   } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
   if (!editing()) render();
 }
@@ -365,18 +371,18 @@ function series() {
 function chart(h) {
   if (h.length < 2) return `<div class="empty">${liveOn() ? "Loading chart…" : "The chart fills in as the bots run. Add paper keys in Settings for a live chart."}</div>`;
   // 1) at most 90 points, 2) gentle moving average, 3) monotone cubic curve => very smooth, never invents peaks
-  const step = Math.max(1, Math.ceil(h.length / 90)), ds = h.filter((_, i) => i % step === 0 || i === h.length - 1);
-  const raw = ds.map(p => p[1]), k = Math.max(1, Math.round(ds.length / 25));
-  const sm = raw.map((_, i) => { const a = raw.slice(Math.max(0, i - k), Math.min(raw.length, i + k + 1)); return a.reduce((s, v) => s + v, 0) / a.length; });
-  sm[0] = raw[0]; sm[sm.length - 1] = raw[raw.length - 1];
-  const W = 360, H = 190, L = 52, R = 10, T = 12, B = 22, xs = ds.map(p => new Date(p[0]).getTime());
-  let y0 = Math.min(...raw), y1 = Math.max(...raw); const pad = Math.max((y1 - y0) * .12, y1 * .0008); y0 -= pad; y1 += pad;
+  const step = Math.max(1, Math.ceil(h.length / 240)), ds = h.filter((_, i) => i % step === 0 || i === h.length - 1);
+  const raw = ds.map(p => p[1]), sm = raw.slice();   // real values, no smoothing: every move is shown
+  const W = 360, H = 240, L = 52, R = 10, T = 14, B = 22, xs = ds.map(p => new Date(p[0]).getTime());
+  const a0 = data.latest.account || {}, prevC = range === "1d" && +a0.last_equity > 0 ? +a0.last_equity : null;
+  let y0 = Math.min(...raw, prevC || Infinity), y1 = Math.max(...raw, prevC || -Infinity); const pad = Math.max((y1 - y0) * .12, y1 * .0008); y0 -= pad; y1 += pad;
   // nice round grid lines
   const span = y1 - y0, mag = Math.pow(10, Math.floor(Math.log10(span / 4))), stepY = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= 5) || mag * 10;
   const ticks = []; for (let v = Math.ceil(y0 / stepY) * stepY; v <= y1; v += stepY) ticks.push(v);
   const x0 = xs[0], x1 = xs[xs.length - 1];
   const X = t => L + (W - L - R) * (t - x0) / ((x1 - x0) || 1), Y = v => T + (H - T - B) * (1 - (v - y0) / (y1 - y0 || 1));
-  const pts = sm.map((v, i) => [X(xs[i]), Y(v)]), d = smooth(pts), lp = pts[pts.length - 1];
+  const pts = sm.map((v, i) => [X(xs[i]), Y(v)]), d = "M" + pts.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" L"), lp = pts[pts.length - 1];
+  const hiI = raw.indexOf(Math.max(...raw)), loI = raw.indexOf(Math.min(...raw));
   const ch = raw[raw.length - 1] - raw[0], up = ch >= 0, col = up ? "var(--up)" : "var(--down)";
   const dec = stepY < 1 ? 2 : 0;
   const tf = t => { const dt = new Date(t); return range === "1h" || range === "1d" ? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -395,10 +401,16 @@ function chart(h) {
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>
     <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="7" fill="${col}" opacity=".18"><animate attributeName="r" values="5;10;5" dur="2s" repeatCount="indefinite"/></circle>
     <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="3.8" fill="${col}"/>
+    ${prevC ? `<line x1="${L}" x2="${W - R}" y1="${Y(prevC).toFixed(1)}" y2="${Y(prevC).toFixed(1)}" stroke="var(--dim)" stroke-dasharray="2 4"/>
+      <text x="${W - R}" y="${(Y(prevC) - 4).toFixed(1)}" text-anchor="end" class="ax">yesterday ${usd(prevC, 0)}</text>` : ""}
+    <circle cx="${pts[hiI][0].toFixed(1)}" cy="${pts[hiI][1].toFixed(1)}" r="2.6" fill="var(--up)"/><text x="${Math.min(W - R - 30, Math.max(L + 30, pts[hiI][0])).toFixed(1)}" y="${(pts[hiI][1] - 6).toFixed(1)}" text-anchor="middle" class="ax">high ${usd(raw[hiI])}</text>
+    <circle cx="${pts[loI][0].toFixed(1)}" cy="${pts[loI][1].toFixed(1)}" r="2.6" fill="var(--down)"/><text x="${Math.min(W - R - 30, Math.max(L + 30, pts[loI][0])).toFixed(1)}" y="${(pts[loI][1] + 13).toFixed(1)}" text-anchor="middle" class="ax">low ${usd(raw[loI])}</text>
     <text x="${L}" y="${H - 6}" class="ax">${tf(x0)}</text><text x="${X(mid)}" y="${H - 6}" text-anchor="middle" class="ax">${tf(mid)}</text>
     <text x="${W - R}" y="${H - 6}" text-anchor="end" class="ax">${tf(x1)}</text>
     <g id="cross" style="display:none"><line id="cx" y1="${T}" y2="${H - B}" stroke="var(--dim)" stroke-dasharray="3 3"/><circle id="cd" r="4.5" fill="var(--text)" stroke="${col}" stroke-width="2"/></g>
-    </svg></div>`;
+    </svg></div>
+    <div class="ohlc"><div><span class="dim">Start</span><b>${usd(raw[0])}</b></div><div><span class="dim">High</span><b class="up">${usd(Math.max(...raw))}</b></div>
+      <div><span class="dim">Low</span><b class="down">${usd(Math.min(...raw))}</b></div><div><span class="dim">Swing</span><b>${pct((Math.max(...raw) / Math.min(...raw) - 1) * 100)}</b></div></div>`;
 }
 function wireChart() {
   const svg = $("#chartsvg"), C = window._chart; if (!svg || !C) return;
@@ -428,7 +440,7 @@ function nextRuns() {
       if (d > now && (!days || days.includes(d.getDay()))) return d; } return null; };
   const g = new Date(now); g.setMinutes(5, 0, 0); if (g <= now) g.setHours(g.getHours() + 1);
   const until = d => { const s = Math.round((d - now) / 6e4); return s >= 1440 ? `${Math.floor(s / 1440)}d ${Math.floor(s % 1440 / 60)}h` : `${Math.floor(s / 60)}h ${s % 60}m`; };
-  return { stocks: until(at(16, 40, [1, 2, 3, 4, 5])), crypto: until(at(2, 15)), grid: until(g) };
+  return { stocks: until(at(16, 30, [1, 2, 3, 4, 5])), crypto: until(at(2, 15)), grid: until(g) };
 }
 function botCards() {
   const ps = data.latest.positions || [], nr = nextRuns(), lim = { stocks: 80, crypto: 26, grid: 3 };
@@ -450,6 +462,36 @@ function donut(parts) {
   return `<svg viewBox="0 0 90 90" width="96" height="96"><circle cx="45" cy="45" r="${R}" fill="none" stroke="var(--line)" stroke-width="11"/>
     ${parts.map(([, v, c]) => { const L = v / tot * C, el = `<circle cx="45" cy="45" r="${R}" fill="none" stroke="${c}" stroke-width="11" stroke-dasharray="${L} ${C - L}" stroke-dashoffset="${-off}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>`; off += L; return el; }).join("")}
     <text x="45" y="49" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--text)">${Math.round((1 - parts[parts.length - 1][1] / tot) * 100)}%</text></svg>`;
+}
+// ---- live holdings: price, today's move and a 5-minute sparkline for every stock we own ----
+let ibars = {}, ibarsAt = 0, prevPx = {};
+async function loadIntraday() {
+  const syms = (data && data.latest.positions || []).filter(p => p.kind === "stock").map(p => p.symbol);
+  if (!liveOn() || !syms.length || Date.now() - ibarsAt < 60000) return;
+  ibarsAt = Date.now();
+  try { const start = new Date(Date.now() - 864e5 * 4).toISOString();
+    const j = await alpData(`/v2/stocks/bars?symbols=${syms.join(",")}&timeframe=5Min&start=${start}&limit=10000&feed=iex`);
+    const out = {}; Object.entries(j.bars || {}).forEach(([k, L]) => { const day = L.length ? nyDate(L[L.length - 1].t) : null; out[k] = L.filter(b => nyDate(b.t) === day).map(b => b.c); });
+    ibars = out; if (view === "home" && !editing()) render(); } catch (e) {}
+}
+function spark(v, up) {
+  if (!v || v.length < 2) return `<span class="dim" style="font-size:11px">no trades yet today</span>`;
+  const W = 110, H = 30, a = Math.min(...v), b = Math.max(...v), X = i => i / (v.length - 1) * W, Y = x => H - 2 - (H - 4) * (x - a) / ((b - a) || 1);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="30" preserveAspectRatio="none"><path d="M${v.map((x, i) => X(i).toFixed(1) + "," + Y(x).toFixed(1)).join(" L")}" fill="none" stroke="${up ? "var(--up)" : "var(--down)"}" stroke-width="1.6"/></svg>`;
+}
+function liveHoldingsCard() {
+  const ps = (data.latest.positions || []).filter(p => p.kind === "stock").slice().sort((x, y) => (y.today_usd ?? 0) - (x.today_usd ?? 0));
+  if (!ps.length) return "";
+  const fresh = liveAt && Date.now() - liveAt < 60000, tot = ps.reduce((s, p) => s + (p.today_usd ?? 0), 0);
+  const rows = ps.map(p => { const t = p.today_pct || 0, old = prevPx[p.symbol], fl = old && p.price !== old ? (p.price > old ? "flashu" : "flashd") : "";
+    prevPx[p.symbol] = p.price;
+    return `<div class="lh ${fl}" data-sym="${esc(p.symbol)}"><div><span class="sym">${esc(p.symbol)}</span><div class="dim" style="font-size:10px">${esc(legName((p.owners || [])[0] || "stocks")).slice(0, 14)}</div></div>
+      <div>${spark(ibars[p.symbol], (p.stock_today_pct ?? t) >= 0)}</div>
+      <div class="px"><b>${usd(p.price)}</b><div class="dim" style="font-size:11px">stock ${pct(p.stock_today_pct ?? t)}</div></div>
+      <div class="ch ${cls(p.today_usd ?? 0)}"><b>${(p.today_usd ?? 0) >= 0 ? "+" : ""}${usd(p.today_usd ?? 0)}</b><div style="font-size:11px">${pct(t)}</div></div></div>`; }).join("");
+  return `<div class="card"><div class="row"><b>📡 Live holdings</b><span class="dim">${fresh ? '<span class="up">● live</span> · every 15 s' : "from last run"}</span></div>
+    <div class="row dim" style="font-size:11px;margin:4px 0 2px"><span>today's 5-min price line</span><span>your P/L today: <b class="${cls(tot)}">${tot >= 0 ? "+" : ""}${usd(tot)}</b></span></div>${rows}
+    <div class="dim" style="font-size:11px;margin-top:6px">"stock" = the stock's move since yesterday's close. Right column = your own gain or loss today (from your buy price if bought today). Tap a stock for details.</div></div>`;
 }
 function liveBanner() {   // every money page says plainly whether its numbers are live
   const fresh = liveAt && Date.now() - liveAt < 60000;
@@ -476,9 +518,7 @@ function home() {
   const movers = ps.slice().sort((x, y) => (y.today_pct || 0) - (x.today_pct || 0)), mx = Math.max(1, ...ps.map(p => Math.abs(p.today_pct || 0)));
   const kpi = (k, v, sub, cl = "") => `<div class="kpi"><div class="dim">${k}</div><div class="kv ${cl}">${v}</div><div class="dim">${sub}</div></div>`;
   const sgn = v => (v >= 0 ? "+" : "") + usd(v);
-  return `${liveBanner()}<div class="greet"><div><div class="dim">${hello}</div><div class="gt">Your bots ${al.length ? `need a look <span class="warn">⚠ ${al.length}</span>` : `are working <span class="up">✓</span>`}</div></div>
-      <div class="mk ${ms.open ? "on" : ""}"><span class="pulse"></span>${ms.open ? "Open" : "Closed"}</div></div>
-    ${todayCard()}
+  return `${liveBanner()}
     <div class="hero2 ${day >= 0 ? "pos" : "neg"}">
       <div class="row"><span class="dim">Total account value</span><span class="dim">${isLive ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</span></div>
       <div class="hv">${usd(a.equity)}</div>
@@ -488,9 +528,13 @@ function home() {
       <div class="seg" style="margin-top:14px">${["1h", "1d", "1w", "1m", "all"].map(r => `<button data-r="${r}" class="${r === range ? "on" : ""}">${r.toUpperCase()}</button>`).join("")}</div>
       ${chart(series())}
       <div class="dim" style="margin-top:2px">${ms.txt}</div></div>
+    ${liveHoldingsCard()}
     <div class="kpis">${kpi("This week", sgn(back(7)), "change", cls(back(7)))}${kpi("This month", sgn(back(30)), "change", cls(back(30)))}
       ${kpi("Open P/L", sgn(open), ps.length + " holdings", cls(open))}${kpi("Profit taken", sgn(st.realized), "after fees", cls(st.realized))}
       ${kpi("Win rate", st.win === null ? "–" : st.win.toFixed(0) + "%", S.length + " closed")}${kpi("Fees paid", usd(fees, 2), T.length + " orders")}</div>
+<div class="greet"><div><div class="dim">${hello}</div><div class="gt">Your bots ${al.length ? `need a look <span class="warn">⚠ ${al.length}</span>` : `are working <span class="up">✓</span>`}</div></div>
+      <div class="mk ${ms.open ? "on" : ""}"><span class="pulse"></span>${ms.open ? "Open" : "Closed"}</div></div>
+    ${todayCard()}
     ${al.length ? `<div class="card warnc" data-go="bots">${al.slice(0, 3).map(x => `<div class="why">${x.ic} ${x.msg}</div>`).join("")}<div class="dim" style="margin-top:6px">Open Bots ›</div></div>` : ""}
     <div class="sh"><b>Bots</b><span class="dim" data-go="more">manage ›</span></div>${botCards()}
     <div class="card"><div class="row"><b>Where the money is</b><span class="dim">${usd(a.equity, 0)}</span></div>
@@ -498,11 +542,6 @@ function home() {
       <div style="flex:1">${[["Stocks", stk, "var(--acc)"], ["Crypto", cry, "#a78bfa"], ["Cash", cash, "#64748b"]].map(([k, v, col]) =>
         `<div class="row" style="padding:5px 0"><span><i class="dot" style="background:${col}"></i>${k}</span><span><b>${usd(v, 0)}</b> <span class="dim">${Math.round(v / (a.equity || 1) * 100)}%</span></span></div>`).join("")}
       <div class="dim">The % in the ring = money at work</div></div></div></div>
-    ${movers.length ? `<div class="card"><div class="row"><b>Today's movers</b><span class="dim" data-go="pos">all ›</span></div>
-      ${movers.slice(0, 3).concat(movers.length > 4 ? movers.slice(-2) : movers.slice(3)).filter((p, i, A) => A.indexOf(p) === i).map(p => { const t = p.today_pct || 0;
-        return `<div class="mv" data-sym="${esc(p.symbol)}"><span class="sym" style="width:58px">${esc(p.symbol)}</span>
-        <div class="bar"><div style="width:${Math.abs(t) / mx * 50}%;${t >= 0 ? "left:50%;background:var(--up)" : `right:50%;background:var(--down)`}"></div></div>
-        <span class="${cls(t)}" style="width:62px;text-align:right">${pct(t)}</span></div>`; }).join("")}</div>` : ""}
     <div class="card" data-go="plan"><div class="row"><b>🧭 Next moves</b><span class="dim">Plan ›</span></div>
       <div class="row" style="margin-top:8px"><div><div class="kv" style="font-size:20px">${(() => { const ms2 = nextSwitch() - Date.now(); return Math.floor(ms2 / 864e5) + "d " + Math.floor(ms2 % 864e5 / 36e5) + "h"; })()}</div>
       <div class="dim">to the monthly switch · ${fmtD(nextSwitch())}</div></div>
