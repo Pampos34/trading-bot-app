@@ -115,8 +115,8 @@ const DK = (() => {
     put(q("sm"), `<i class="dot ${ms.open ? "g" : ""}"></i>${esc(ms.txt)}`);
     put(q("sn"), late ? `<i class="dot r"></i>The bot missed a run` : `Next run ${nr.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`);
     put(q("sc"), R ? `Days without an error: ${R.streak} of 20` : "");
-    put(q("su"), upd.state === "ready" ? `<button id="upgo" style="color:var(--acc)">Restart to update to ${esc(upd.version)}</button>` : upd.state === "loading" ? `Downloading update ${upd.pct || 0}%` : `Version ${esc(B.version)}`);
-    const g = q("upgo"); if (g) g.onclick = () => B.updateInstall();
+    put(q("su"), upd.state === "ready" ? `<button id="upgo" style="color:var(--acc)">Restart to update to ${esc(upd.version)}</button>` : upd.state === "loading" ? `Downloading update ${upd.pct || 0}%` : `<button id="upck" title="Check for updates">Version ${esc(B.version)} · ${upd.state === "checking" ? "checking…" : upd.state === "error" ? "update check failed, try again" : upd.state === "newest" ? "up to date" : "check for updates"}</button>`);
+    const g = q("upgo"); if (g) g.onclick = () => B.updateInstall(); const k = q("upck"); if (k) k.onclick = () => B.updateCheck();
     const bad = alerts().filter(x => x.bad).length, badge = (v, n, c) => { const b = document.querySelector(`#side [data-nav="${v}"] .n`); b.hidden = !n; b.textContent = n || ""; b.classList.toggle("bad", !!c); };
     badge("rel", bad, 1); badge("pos", (data.latest.positions || []).length); badge("alerts", palerts().length); badge("shadow", Object.keys(allShadows()).length);
   }

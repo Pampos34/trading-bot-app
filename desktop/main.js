@@ -74,6 +74,7 @@ function openMain(show = true) {
   const vis = () => main && main.webContents.send("hidden", !main.isVisible() || main.isMinimized());
   ["show", "hide", "minimize", "restore"].forEach(e => main.on(e, vis));
   main.on("close", e => { if (!quitting && store.dk_tray !== "0") { e.preventDefault(); main.hide(); if (!store.dk_traytold) { setKey("dk_traytold", "1"); note("Trading Bot keeps watching", "It is still running next to the clock. Right-click its icon there to close it completely."); } } });
+  main.on("focus", () => { if (updater && Date.now() - checkedAt > 6e5) check(false); });      // the X only hides the program, so opening it again must look for updates too
   main.on("closed", () => { main = null; if (!quitting) app.quit(); });
   main.webContents.on("render-process-gone", (e, d) => { if (d.reason !== "clean-exit" && main) main.reload(); });
   return main;
@@ -120,9 +121,10 @@ function startUpdates() {
   updater.on("update-downloaded", i => { setUpdate({ state: "ready", version: i.version }); note("A new version is ready", "Open Trading Bot and press “Restart to update”, or it installs itself the next time you close the program."); });
   updater.on("update-not-available", () => { setUpdate({ state: "newest", at: Date.now() }); if (asked) note("Trading Bot is up to date", "You have version " + app.getVersion() + "."); asked = false; });
   updater.on("error", e => { setUpdate({ state: "error", msg: String(e.message || e).split("\n")[0].slice(0, 160) }); asked = false; });
-  setTimeout(() => check(false), 15000); setInterval(() => check(false), 4 * 36e5);
+  setTimeout(() => check(false), 15000); setInterval(() => check(false), 36e5);
 }
-function check(byHand) { asked = byHand; if (updater && update.state !== "loading" && update.state !== "ready") updater.checkForUpdates().catch(() => {}); }
+let checkedAt = 0;
+function check(byHand) { asked = byHand; checkedAt = Date.now(); if (byHand && updater && !["loading", "ready"].includes(update.state)) setUpdate({ state: "checking" }); if (updater && update.state !== "loading" && update.state !== "ready") updater.checkForUpdates().catch(() => {}); }
 function install() { if (update.state === "ready") { quitting = true; flush(); updater.quitAndInstall(true, true); } }
 
 // ---------- what the page may ask for ----------
