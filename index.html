@@ -184,17 +184,17 @@
 <script>
 // The app reads the bots' report files from your private GitHub repo with a read-only token.
 // Optional LIVE VIEW (paper account only): Alpaca paper keys stored only on this phone are used
-// to READ account, positions and filled orders every 15 s. The only order it can send is "Sell now", after a confirm.
+// to READ account, positions and filled orders every 5 s, plus a price stream. The only order it can send is "Sell now", after a confirm.
 const LS = localStorage;
 const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot",
                      mode: LS.getItem("tb_mode") || "paper" });
 const editing = () => view === "set" || view === "ctl";   // never redraw a form while the user is changing it
 let touching = false;                                    // a finger is on a chart
 const soft = () => { const f = document.activeElement;   // redraw after new data, but never under the user's fingers
-  if (data && (editing() || touching || (f && f.id !== "tq" && f.matches && f.matches("#view input, #view select")))) return; render(); };
+  if (data && (editing() || touching || (f && f.id !== "tq" && f.matches && f.matches("#view input, #view select")))) return; render(true); };
 let prev = "home";
 let lastLive = null;   // newest live Alpaca numbers: kept when the GitHub report reloads, so pages never fall back to old run numbers
-let lastFills = [], heavyKey = null, liveBusy = false;
+let slowAt = 0, lastFills = [], heavyKey = null, liveBusy = false;
 let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
 const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
@@ -236,7 +236,7 @@ async function load() {
       data.latest = { ...latest, ...lastLive };
       data.history = history.concat([[lastLive.updated, lastLive.account.equity, true]]);
       data.peak = Math.max(peak, lastLive.account.equity); }
-    loadOther(); if (!liveOn()) notifyNew();
+      loadOther(); pushRenew(); if (!liveOn()) notifyNew();
     const key = snaps.map(s => s.updated).join(), heavy = key !== heavyKey || !PX || !Object.keys(COS).length;   // 300 KB: only after a new bot run
     if (heavy) { heavyKey = key; getFile("state/companies.json").then(j => { if (j) { COS = j; cacheData(); soft(); } }).catch(() => { heavyKey = null; }); }
     Promise.all([heavy ? getFile("state/prices.json").catch(() => { heavyKey = null; return null; }) : null, getFile("state/alerts.json").catch(() => null), getFile("state/last_run.json").catch(() => null)])
@@ -258,8 +258,9 @@ async function live() {
   if (!liveOn() || !data || liveBusy) return;
   liveBusy = true;
   try {
+    const slow = Date.now() - slowAt > 25000;                // orders, fees and deposits change rarely: every 30 s
     const [acc, pos, ords] = await Promise.all([alp("/v2/account"), alp("/v2/positions"),
-      alp("/v2/orders?status=closed&limit=100&direction=desc")]);
+      slow ? alp("/v2/orders?status=closed&limit=100&direction=desc") : null]);
     const owners = {}; (data.latest.positions || []).forEach(p => owners[p.symbol] = p.owners);
     Object.values(data.bots).forEach(b => (b.positions || []).forEach(p => owners[p.symbol] = owners[p.symbol] || p.owners));
     const n = v => parseFloat(v || 0);
@@ -274,17 +275,24 @@ async function live() {
     lastLive = { account: data.latest.account, positions, updated: now };
     data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]);
     data.peak = Math.max(data.peak || 0, equity);
-    livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
+    if (!livePts.length || Date.now() - new Date(livePts[livePts.length - 1][0]) > 14000) livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
     loadHist(range);
+    if (slow) {
     const fills = ords.filter(o => n(o.filled_qty) > 0).map(o => { const crypto = o.asset_class === "crypto";
       return { id: o.id, time: o.filled_at, symbol: crypto ? o.symbol.replace(/\/?USD$/, "") : o.symbol, side: o.side,
         qty: n(o.filled_qty), price: n(o.filled_avg_price), bot: crypto ? (o.type === "limit" ? "grid" : "crypto") : "stocks" }; });
     lastFills = fills; data.bots.__live = { bot: "live", fills, positions: [] };
+    slowAt = Date.now();
     try { const fz = await alp("/v2/account/activities?activity_types=CFEE,FEE&page_size=100&direction=desc");
       liveFees = fz.map(r => { const q = Math.abs(parseFloat(r.qty || 0)), px = parseFloat(r.price || 0), net = Math.abs(parseFloat(r.net_amount || 0));
         let sym = String(r.symbol || "").replace("/", ""); if (r.activity_type === "CFEE") sym = sym.replace(/USD$/, "");
         return { id: r.id, date: String(r.date).slice(0, 10), type: r.activity_type, symbol: sym, usd: net || q * px }; }); } catch (e) {}
-    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday(); loadShadowPx();
+    try { const from = ((data.bots.stocks || {}).history || []).slice(-1)[0], known = new Set(((data.bots.stocks || {}).flows || []).map(f => f.id));
+      if (from && data.bots.stocks.flows) liveFlows = (await alp(`/v2/account/activities?activity_types=CSD,CSW,JNLC&after=${from[0].slice(0, 10)}&direction=asc&page_size=100`))
+        .filter(x => !known.has(String(x.id)) && !/cancel|reject|fail/i.test(x.status || "")).map(x => { const v = parseFloat(x.net_amount || 0);
+          return { id: String(x.id), date: String(x.date || "").slice(0, 10), amount: x.activity_type === "CSD" ? Math.abs(v) : x.activity_type === "CSW" ? -Math.abs(v) : v }; }); } catch (e) {}
+    }
+    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday(); loadShadowPx(); stream();
   } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
   liveBusy = false; soft();
 }
@@ -392,7 +400,7 @@ function chart(h) {
   const X = t => L + (W - L - R) * (t - x0) / ((x1 - x0) || 1), Y = v => T + (H - T - B) * (1 - (v - y0) / (y1 - y0 || 1));
   const pts = sm.map((v, i) => [X(xs[i]), Y(v)]), d = "M" + pts.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" L"), lp = pts[pts.length - 1];
   const hiI = raw.indexOf(Math.max(...raw)), loI = raw.indexOf(Math.min(...raw));
-  const ch = raw[raw.length - 1] - raw[0], up = ch >= 0, col = up ? "var(--up)" : "var(--down)";
+  const ch = raw[raw.length - 1] - raw[0] - flowSum(range === "1d" ? nextDay(nyDate(xs[0]), -1) : nyDate(xs[0])), up = ch >= 0, col = up ? "var(--up)" : "var(--down)";
   const dec = stepY < 1 ? 2 : 0;
   const tf = t => { const dt = new Date(t); return range === "1h" || range === "1d" ? dt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
     : dt.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
@@ -408,7 +416,7 @@ function chart(h) {
       <text x="${L - 8}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end" class="ax">${usd(v, dec)}</text>`).join("")}
     <path d="${d} L${lp[0].toFixed(1)},${H - B} L${pts[0][0].toFixed(1)},${H - B} Z" fill="url(#g)"/>
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/>
-    <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="7" fill="${col}" opacity=".18"><animate attributeName="r" values="5;10;5" dur="2s" repeatCount="indefinite"/></circle>
+    <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="7" fill="${col}" opacity=".18"></circle>
     <circle cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="3.8" fill="${col}"/>
     ${prevC ? `<line x1="${L}" x2="${W - R}" y1="${Y(prevC).toFixed(1)}" y2="${Y(prevC).toFixed(1)}" stroke="var(--dim)" stroke-dasharray="2 4"/>
       <text x="${W - R}" y="${(Y(prevC) - 4).toFixed(1)}" text-anchor="end" class="ax">yesterday ${usd(prevC, 0)}</text>` : ""}
@@ -473,6 +481,41 @@ function donut(parts) {
     ${parts.map(([, v, c]) => { const L = v / tot * C, el = `<circle cx="45" cy="45" r="${R}" fill="none" stroke="${c}" stroke-width="11" stroke-dasharray="${L} ${C - L}" stroke-dashoffset="${-off}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>`; off += L; return el; }).join("")}
     <text x="45" y="49" text-anchor="middle" style="font-size:13px;font-weight:700;fill:var(--text)">${Math.round((1 - parts[parts.length - 1][1] / tot) * 100)}%</text></svg>`;
 }
+// ---- Alpaca's free price stream: every trade of the stocks we hold, the moment it happens ----
+let ws = null, wsOn = false, wsSyms = "", wsTry = 0, wsWait = 0, wsNew = {}, tickAt = 0, wsNote = "";
+const streamHours = () => { const n = new Date(), d = nyDate(n); return tradingDay(d) && n >= nyAt(d, "04:00") && n < nyAt(d, "20:00"); };
+function stopStream() { const w = ws; ws = null; wsOn = false; wsSyms = ""; if (w) { w.onclose = null; try { w.close(); } catch (e) {} } }
+function stream() {
+  const syms = ((data && data.latest.positions) || []).filter(p => p.kind === "stock").sort((a, b) => b.value - a.value).slice(0, 30).map(p => p.symbol);   // the free plan allows 30
+  if (!liveOn() || !syms.length || document.visibilityState !== "visible" || !streamHours() || !("WebSocket" in window)) { stopStream(); return; }
+  const want = syms.slice().sort().join();
+  if (ws) { if (wsOn && want !== wsSyms) { const old = wsSyms.split(",").filter(x => x && !syms.includes(x)), add = syms.filter(x => !wsSyms.split(",").includes(x));
+      if (old.length) ws.send(JSON.stringify({ action: "unsubscribe", trades: old })); if (add.length) ws.send(JSON.stringify({ action: "subscribe", trades: add })); wsSyms = want; } return; }
+  if (Date.now() < wsWait) return;
+  const w = ws = new WebSocket("wss://stream.data.alpaca.markets/v2/iex"), k = akey();
+  w.onmessage = ev => { if (w !== ws) return; let L; try { L = JSON.parse(ev.data); } catch (e) { return; }
+    (Array.isArray(L) ? L : [L]).forEach(m => {
+      if (m.T === "success" && m.msg === "connected") w.send(JSON.stringify({ action: "auth", key: k.id, secret: k.sec }));
+      else if (m.T === "success" && m.msg === "authenticated") { wsOn = true; wsTry = 0; wsNote = ""; wsSyms = want; w.send(JSON.stringify({ action: "subscribe", trades: syms })); }
+      else if (m.T === "t" && m.p > 0) wsNew[m.S] = m.p;
+      else if (m.T === "error") { wsNote = m.code === 406 ? "The app is open on another device, which gets the second-by-second prices." : ""; if (!wsOn || m.code !== 405) w.close(); } }); };
+  w.onclose = () => { if (w !== ws) return; ws = null; wsOn = false; wsSyms = ""; wsWait = Date.now() + Math.min(60000, 3000 * 2 ** wsTry++); };
+}
+function tick() {      // once a second: put the new prices into every number on the screen
+  const syms = Object.keys(wsNew); if (!syms.length || !data || !liveAt) return;
+  const N = wsNew; wsNew = {}; let diff = 0;
+  const ps = data.latest.positions.map(p => { const px = p.kind === "stock" ? N[p.symbol] : 0; if (!px || px === p.price) return p;
+    const d = p.qty * (px - p.price), close = p.price / (1 + (p.stock_today_pct || 0) / 100), base = p.value - (p.today_usd || 0); diff += d;
+    const today = (p.today_usd || 0) + d, pl = p.pl + d;
+    return { ...p, price: px, value: p.value + d, pl, pl_pct: p.entry ? pl / (p.qty * p.entry) * 100 : p.pl_pct, today_usd: today, today_pct: base ? today / base * 100 : p.today_pct, stock_today_pct: (px / close - 1) * 100 }; });
+  tickAt = Date.now(); if (!diff) return;
+  const now = new Date().toISOString(), account = { ...data.latest.account, equity: data.latest.account.equity + diff };
+  data.latest = { ...data.latest, positions: ps, account, updated: now }; lastLive = { account, positions: ps, updated: now };
+  data.history = data.history.filter(h => !h[2]).concat([[now, account.equity, true]]); data.peak = Math.max(data.peak || 0, account.equity);
+  if (/^(home|pos|plan|stats|strat|why|league|shadow|sym:|strategy:)/.test(view)) soft();
+}
+const liveTxt = () => wsOn ? "live · every second" : "live · every 5 s";
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stopStream(); });
 // ---- live holdings: price, today's move and a 5-minute sparkline for every stock we own ----
 let ibars = {}, ibarsAt = 0, prevPx = {};
 async function loadIntraday() {
@@ -499,24 +542,24 @@ function liveHoldingsCard() {
       <div>${spark(ibars[p.symbol], (p.stock_today_pct ?? t) >= 0)}</div>
       <div class="px"><b>${usd(p.price)}</b><div class="dim" style="font-size:11px">stock ${pct(p.stock_today_pct ?? t)}</div></div>
       <div class="ch ${cls(p.today_usd ?? 0)}"><b>${(p.today_usd ?? 0) >= 0 ? "+" : ""}${usd(p.today_usd ?? 0)}</b><div style="font-size:11px">${pct(t)}</div></div></div>`; }).join("");
-  return `<div class="card"><div class="row"><b>📡 Live holdings</b><span class="dim">${fresh ? '<span class="up">● live</span> · every 15 s' : "from last run"}</span></div>
+  return `<div class="card"><div class="row"><b>📡 Live holdings</b><span class="dim">${fresh ? `<span class="up">● ${liveTxt()}</span>` : "from last run"}</span></div>
     <div class="row dim" style="font-size:11px;margin:4px 0 2px"><span>today's 5-min price line</span><span>your P/L today: <b class="${cls(tot)}">${tot >= 0 ? "+" : ""}${usd(tot)}</b></span></div>${rows}
-    <div class="dim" style="font-size:11px;margin-top:6px">"stock" = the stock's move since yesterday's close. Right column = your own gain or loss today (from your buy price if bought today). Tap a stock for details.</div></div>`;
+    <div class="dim" style="font-size:11px;margin-top:6px">"stock" = the stock's move since yesterday's close. Right column = your own gain or loss today (from your buy price if bought today). Tap a stock for details.${wsOn ? " A price moves when a trade happens, so rarely traded stocks can stand still for minutes." : ""}${wsNote ? " " + esc(wsNote) : ""}</div></div>`;
 }
 function liveBanner() {   // every money page says plainly whether its numbers are live
   const fresh = liveAt && Date.now() - liveAt < 60000;
   if (fresh) return "";
-  const why = !liveOn() ? `Numbers are from the bot run ${data && data.latest ? ago(data.latest.updated) : ""}. Add your <b>paper keys</b> in Settings to see everything live (every 15 s).`
+  const why = !liveOn() ? `Numbers are from the bot run ${data && data.latest ? ago(data.latest.updated) : ""}. Add your <b>paper keys</b> in Settings to see everything live.`
     : liveErr ? esc(liveErr) : "Connecting to Alpaca for live numbers…";
   return `<div class="card warnc" style="font-size:13px" ${!liveOn() ? 'data-go="set"' : ""}>⏸ Not live. ${why}</div>`;
 }
 function home() {
-  const a = data.latest.account, h = data.history, c = cfg(), d = dailySeries();
+  const a = data.latest.account, h = data.history, c = cfg(), d = rawDaily(), TP = trueProfit(), ny = nyDate(Date.now());
   const first = h.length ? h[0][1] : a.equity;
   const dayAgo = h.filter(([t]) => Date.now() - new Date(t) >= 864e5).pop();
   const d1 = liveOn() && a.last_equity > 0 ? a.last_equity : dayAgo && dayAgo[1];
-  const dayUsd = d1 ? a.equity - d1 : 0, day = d1 ? (a.equity / d1 - 1) * 100 : 0, totUsd = a.equity - first, total = (a.equity / first - 1) * 100;
-  const back = days => { const t = Date.now() - days * 864e5, x = d.filter(([k]) => new Date(k) <= t).pop() || d[0]; return x ? a.equity - x[1] : 0; };
+  const dayUsd = d1 ? a.equity - d1 - flowSum(nextDay(ny, -1)) : 0, day = d1 ? dayUsd / d1 * 100 : 0, totUsd = TP ? TP.usd : a.equity - first, total = TP ? TP.pct : (a.equity / first - 1) * 100;
+  const back = days => { const t = Date.now() - days * 864e5, x = d.filter(([k]) => new Date(k) <= t).pop() || d[0]; return x ? a.equity - x[1] - flowSum(x[0]) : 0; };
   const dd = data.peak ? (a.equity / data.peak - 1) : 0, used = Math.min(1, Math.abs(dd) / killFrac());
   const mcol = used < .5 ? "var(--up)" : used < .8 ? "var(--warn)" : "var(--down)";
   const T = trades(), S = T.filter(f => f.pl !== undefined), st = tradeStats(T), fees = T.reduce((s, f) => s + (f.fee || 0), 0);
@@ -530,7 +573,7 @@ function home() {
   const sgn = v => (v >= 0 ? "+" : "") + usd(v);
   return `${liveBanner()}
     <div class="hero2 ${day >= 0 ? "pos" : "neg"}">
-      <div class="row"><span class="dim">Total account value</span><span class="dim">${isLive ? `<span class="up">● live</span>` : "updated " + ago(data.latest.updated)}</span></div>
+      <div class="row"><span class="dim">Total account value</span><span class="dim">${isLive ? `<span class="up">● ${liveTxt()}</span>` : "updated " + ago(data.latest.updated)}</span></div>
       <div class="hv">${usd(a.equity)}</div>
       <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">
         <span class="chg ${day >= 0 ? "up" : "down"}">${day >= 0 ? "▲" : "▼"} ${sgn(dayUsd)} (${pct(day)}) today</span>
@@ -561,6 +604,7 @@ function home() {
       ${T.length ? T.slice(-5).reverse().map(t => `<div class="tr" data-trade="${esc(t.id)}"><div class="ic ${t.side}">${t.side === "buy" ? "↗" : "↘"}</div>
         <div class="mid"><div><b>${esc(t.symbol)}</b> <span class="tag">${esc(tradeLegs(t))}</span></div><div class="dim">${t.side} ${usd(t.qty * t.price)} · ${ago(t.time)}</div></div>
         <div class="end">${t.pl !== undefined ? `<b class="${cls(t.pl)}">${sgn(t.pl)}</b><div class="dim">net</div>` : `<span class="dim">open</span>`}</div></div>`).join("") : `<div class="empty">No trades yet.</div>`}</div>
+    ${profitCard()}
     ${compareCard()}
     <div class="card"><div class="row"><b>🛡 Safety</b><span class="dim">kill switch at -${(killFrac() * 100).toFixed(0)}%</span></div>
       <div class="meter" style="height:10px;margin-top:10px"><div style="width:${Math.max(2, used * 100).toFixed(0)}%;background:${mcol}"></div></div>
@@ -690,7 +734,7 @@ function holdings() {
     ${seg("tb_hg", grp, [["strat", "By strategy"], ["all", "All together"]])}
     ${seg("tb_hs", srt, [["value", "Value"], ["pl", "P/L %"], ["today", "Today"], ["az", "A–Z"]])}
     ${body}
-    <div class="dim card" style="font-size:12px">Tap a holding for its chart, why it was bought and news. Prices ${liveOn() ? "update every 15 s (live view)" : "are from the last bot run"}.</div>`;
+    <div class="dim card" style="font-size:12px">Tap a holding for its chart, why it was bought and news. Prices ${liveOn() ? "update live" : "are from the last bot run"}.</div>`;
 }
 
 // open grid slices of a coin (FIFO of grid fills) -> each one's planned sell price
@@ -756,7 +800,7 @@ function settings() {
     <div class="dim">Account</div><div class="seg"><button data-m="paper" class="${c.mode === "paper" ? "on" : ""}">Paper</button>
       <button data-m="live" class="${c.mode === "live" ? "on" : ""}">Live</button></div>
     <div class="dim" style="margin-top:12px"><b>Live view (paper account only, optional)</b><br>
-    Alpaca <b>paper</b> Key ID and Secret. They stay only on this phone. They read prices, holdings and trades every 15 seconds, and place an order only when you press "Sell now" and confirm.
+    Alpaca <b>paper</b> Key ID and Secret. They stay only on this phone. They read prices, holdings and trades live, and place an order only when you press "Sell now" and confirm.
     Never put live (real-money) keys here.</div>
     <div class="dim">Alpaca paper Key ID</div><input id="akid" type="password" value="${esc(akey().id)}" placeholder="PK...">
     <div class="dim">Alpaca paper Secret</div><input id="asec" type="password" value="${esc(akey().sec)}">
@@ -765,9 +809,9 @@ function settings() {
     <div class="toggle"><span>🔔 Notifications on this phone</span><button class="btn ghost" id="t_notif" style="width:auto;padding:7px 12px">${LS.getItem("tb_notif") === "1" ? "On" : "Off"}</button></div>
     <div class="toggle"><span>🔒 Fingerprint lock</span><button class="btn ghost" id="t_lock" style="width:auto;padding:7px 12px">${LS.getItem("tb_lock") ? "On" : "Off"}</button></div>
     <div class="toggle"><span>🌓 Theme</span><button class="btn ghost" id="t_theme" style="width:auto;padding:7px 12px">${LS.getItem("tb_theme") === "light" ? "Light" : "Dark"}</button></div>
-    <div class="dim">Notifications arrive while the app is open or was opened recently; Telegram stays the always-on channel.
-    The lock asks for your fingerprint when the app opens and after 1 minute in the background.</div></div>
-    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices every 15 seconds.</div>`;
+    <div class="dim">🔔 ${pushTxt()} You get the bot's moves, problems and price alerts, the same as on Telegram.<br>
+    🔒 The lock asks for your fingerprint when the app opens and after 1 minute in the background.</div></div>
+    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices move every second.</div>`;
 }
 
 // ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
@@ -981,12 +1025,13 @@ function alerts() {
     if (botLate(s)) out.push({ t: s.updated, ic: "⏱", msg: `The ${b === "stocks" ? "stock" : b} bot missed a run. Last report ${ago(s.updated)}`, id: "l" + b + s.updated, bad: 1 }); });
   const a = data.latest.account, dd = data.peak ? a.equity / data.peak - 1 : 0;
   if (dd < -killFrac() * .6) out.push({ t: new Date().toISOString(), ic: "📉", msg: `${(dd * 100).toFixed(1)}% from peak (kill switch at -${(killFrac() * 100).toFixed(0)}%)`, id: "dd" + Math.round(dd * 100), bad: 1 });
-  if (a.last_equity > 0 && Math.abs(a.equity / a.last_equity - 1) > .03)
-    out.push({ t: new Date().toISOString(), ic: "⚡", msg: `Big move today: ${pct((a.equity / a.last_equity - 1) * 100)}`, id: "mv" + new Date().toDateString(), bad: 1 });
+  const dayFlow = flowSum(nextDay(nyDate(Date.now()), -1));
+  if (a.last_equity > 0 && Math.abs((a.equity - dayFlow) / a.last_equity - 1) > .03)
+    out.push({ t: new Date().toISOString(), ic: "⚡", msg: `Big move today: ${pct(((a.equity - dayFlow) / a.last_equity - 1) * 100)}`, id: "mv" + new Date().toDateString(), bad: 1 });
   return out.sort((x, y) => x.t < y.t ? 1 : -1);
 }
 function notifyNew() {
-  if (LS.getItem("tb_notif") !== "1" || !data) return;
+  if (LS.getItem("tb_notif") !== "1" || LS.getItem("tb_push") || !data) return;      // the bot sends them itself when the phone is registered
   const seen = new Set(JSON.parse(LS.getItem("tb_seen") || "[]")), list = alerts(), first = !LS.getItem("tb_seen");
   const fresh = list.filter(x => !seen.has(x.id));
   list.forEach(x => seen.add(x.id)); LS.setItem("tb_seen", JSON.stringify([...seen].slice(-400)));
@@ -1037,7 +1082,7 @@ const SHADOW_NEW = {      // shown as "starts at the next run" until the bot has
 let shPx = {}, shAt = 0, shBusy = false;
 const shadows = () => (data && data.bots.stocks && data.bots.stocks.shadow) || {};
 async function loadShadowPx() {      // live prices of everything the shadows hold (one request, at most every 14 s)
-  if (!liveOn() || shBusy || !view.startsWith("shadow") || Date.now() - shAt < 14000) return;
+  if (!liveOn() || shBusy || !view.startsWith("shadow") || Date.now() - shAt < 4500) return;
   const syms = [...new Set(Object.values(shadows()).flatMap(v => ((v.view || {}).legs || []).flatMap(l => l.holdings.map(h => h.sym))))];
   if (!syms.length) return;
   shBusy = true;
@@ -1058,11 +1103,12 @@ function shNow(v) {
 const shPct = v => v.start ? (shNow(v) / v.start - 1) * 100 : 0;
 function realPct() {
   const st = data.bots.stocks, start = st && st.book ? Object.values(st.book).reduce((a, b) => a + (b.start || 0), 0) : 0;
-  return start && data.latest && data.latest.account ? (data.latest.account.equity / start - 1) * 100 : null;
+  const t0 = startOf(), f = t0 ? flowSum(nyDate(t0)) : 0;
+  return start && data.latest && data.latest.account ? (data.latest.account.equity - f) / start * 100 - 100 : null;
 }
 const shDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 function shBanner() {
-  return shLive() ? `<div class="dim" style="font-size:12px;margin:0 6px 8px"><span class="up">● live prices</span> · every 15 s · virtual money, no orders</div>`
+  return shLive() ? `<div class="dim" style="font-size:12px;margin:0 6px 8px"><span class="up">● live prices</span> · every 5 s · virtual money, no orders</div>`
     : `<div class="dim" style="font-size:12px;margin:0 6px 8px">⏸ Prices from the last bot run${data.bots.stocks ? " (" + ago(data.bots.stocks.updated) + ")" : ""} · virtual money, no orders</div>`;
 }
 function shadowsView() {
@@ -1072,7 +1118,7 @@ function shadowsView() {
   const lastDay = newest.length ? newest[0].date : null, today = newest.filter(m => m.date === lastDay);
   const wait = Object.keys(SHADOW_NEW).filter(n => !sh[n]);
   return shBanner()
-    + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
+    + leagueCard() + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
       ${real === null ? "" : `<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>🤖 Your real bot (paper)</b><b class="${cls(real)}">${pct(real)}</b></div>`}</div>`
     + rows.map(([n, r, v]) => { const legs = (v.view || {}).legs || [], held = legs.reduce((s, l) => s + l.holdings.length, 0), last = (v.moves || []).slice(-1)[0];
       const lm = last ? (v.moves || []).filter(m => m.date === last.date) : [], b = lm.filter(m => m.side === "buy").length, s = lm.length - b;
@@ -1336,6 +1382,36 @@ function compareCard() {
 // ---- 9. fingerprint lock, theme, pull to refresh ----
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let locked = !!LS.getItem("tb_lock"), hiddenAt = 0;
+// The phone gets an address from Google; the bot sends its messages there, encrypted. The address is kept in the GitHub variable PUSH_SUB.
+const pushKey = () => ((data && data.bots.stocks && data.bots.stocks.extra) || {}).push_key || "";
+const b64u = buf => b64(buf).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function pushVar(change) {
+  const r = await gh("/PUSH_SUB"); if (!r.ok && r.status !== 404) throw new Error("GitHub " + r.status);
+  let L = []; if (r.ok) try { L = JSON.parse((await r.json()).value); } catch (e) {}
+  L = change(Array.isArray(L) ? L : []).slice(-5); const body = JSON.stringify({ name: "PUSH_SUB", value: JSON.stringify(L) });
+  const w = r.ok ? L.length ? await gh("/PUSH_SUB", { method: "PATCH", body }) : await gh("/PUSH_SUB", { method: "DELETE" }) : L.length ? await gh("", { method: "POST", body }) : { ok: true };
+  if (!w.ok) throw new Error("GitHub " + w.status);
+}
+async function pushOn() {
+  const reg = await navigator.serviceWorker.ready, key = pushKey(); let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options.applicationServerKey && b64u(sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const me = { e: sub.endpoint, p: b64u(sub.getKey("p256dh")), a: b64u(sub.getKey("auth")) }, old = LS.getItem("tb_push");
+  if (old !== sub.endpoint) await pushVar(L => [...L.filter(x => x.e !== me.e && x.e !== old), me]);
+  LS.setItem("tb_push", sub.endpoint);
+}
+async function pushOff() {
+  const old = LS.getItem("tb_push"); if (!old) return; const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (sub) await sub.unsubscribe(); LS.removeItem("tb_push"); if (ctok()) await pushVar(L => L.filter(x => x.e !== old));
+}
+const pushTxt = () => LS.getItem("tb_notif") !== "1" ? "Off." : LS.getItem("tb_push") ? "✓ On, also when the app is closed." : !("PushManager" in window) ? "On while the app is open. This browser can't get them when it is closed."
+  : !ctok() ? "On while the app is open. For notifications when it is closed, add the control token (More → Control) and turn this off and on." : !pushKey() ? "On while the app is open. They will also work when it is closed after the bot's next run with the new version."
+  : "On while the app is open. Turn this off and on to get them when it is closed too.";
+let pushTried = false;
+function pushRenew() {      // once per opening: registers the phone when the bot is ready for it, or again if the address changed
+  if (pushTried || LS.getItem("tb_notif") !== "1" || !pushKey() || !ctok() || !("PushManager" in window) || !("serviceWorker" in navigator)) return;
+  pushTried = true; pushOn().catch(() => {});
+}
 async function setupLock() {
   try { const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)),
       rp: { name: "Trading Bot", id: location.hostname }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "owner", displayName: "Trading Bot owner" },
@@ -1359,8 +1435,8 @@ let pullY = null;
 addEventListener("touchstart", e => { pullY = scrollY <= 0 && !editing() ? e.touches[0].clientY : null; }, { passive: true });
 addEventListener("touchmove", e => { if (pullY === null) return; const d = e.touches[0].clientY - pullY, el = $("#pull");
   el.style.height = Math.min(60, Math.max(0, d / 2)) + "px"; el.textContent = d > 120 ? "↻ Release to refresh" : "↓ Pull to refresh"; }, { passive: true });
-addEventListener("touchstart", e => { touching = !!e.target.closest("#chartsvg,#pcsvg"); }, { passive: true });
-["touchend", "touchcancel"].forEach(n => addEventListener(n, () => { touching = false; }, { passive: true }));
+addEventListener("touchstart", e => { touching = !!e.target.closest("#view"); }, { passive: true });
+["touchend", "touchcancel"].forEach(n => addEventListener(n, () => { setTimeout(() => { touching = false; }, 350); }, { passive: true }));
 addEventListener("touchend", e => { const el = $("#pull"); if (pullY !== null && parseFloat(el.style.height) >= 60) {
     vib(12); el.textContent = "Refreshing…"; phAt = {}; ibarsAt = 0; symInfo = {}; load().then(live).then(() => { el.style.height = "0"; }); } else el.style.height = "0"; pullY = null; });
 
@@ -1760,8 +1836,8 @@ function spyDayPct() {
 function todayCard() {
   loadSpyDay();
   const a = data.latest.account, ps = (data.latest.positions || []).filter(p => p.kind === "stock");
-  const dayUsd = a.last_equity > 0 ? a.equity - a.last_equity : null, day = a.last_equity > 0 ? (a.equity / a.last_equity - 1) * 100 : null;
-  const td = nyDate(Date.now()), T = trades().filter(f => nyDate(f.time) === td);
+  const td = nyDate(Date.now()), dayUsd = a.last_equity > 0 ? a.equity - a.last_equity - flowSum(nextDay(td, -1)) : null, day = dayUsd === null ? null : dayUsd / a.last_equity * 100;
+  const T = trades().filter(f => nyDate(f.time) === td);
   const b = T.filter(f => f.side === "buy"), s = T.filter(f => f.side === "sell"), realized = s.filter(f => f.pl !== undefined).reduce((t, f) => t + f.pl, 0);
   const sp = spyDayPct(), mv = ps.slice().sort((x, y) => (y.today_pct || 0) - (x.today_pct || 0));
   const hits = palerts().filter(x => alertState(x).hit), ms = marketStatus(), t = nextRunDate();
@@ -1773,15 +1849,92 @@ function todayCard() {
     if (day !== null) story.push(`Your account is <b class="${cls(day)}">${pct(day)}</b>${sp !== null ? ` while the S&P 500 is <b class="${cls(sp)}">${pct(sp)}</b> — ${day >= sp ? "you're ahead 🎉" : "you're behind"}` : ""}.`);
     if (ps.length) story.push(`${ups} of ${ps.length} holdings are up${mv[0] && mv[0].today_pct ? `; best <b>${esc(mv[0].symbol)}</b> ${pct(mv[0].today_pct)}, weakest <b>${esc(mv[mv.length - 1].symbol)}</b> ${pct(mv[mv.length - 1].today_pct || 0)}` : ""}.`);
   }
+  const wl = whyLine(); if (wl) story.push(wl);
   if (hits.length) story.push(`🔔 ${hits.length} price alert${hits.length > 1 ? "s" : ""} triggered: ${hits.map(x => esc(x[0])).join(", ")}.`);
   const lr = LASTRUN && LASTRUN.date === td && LASTRUN.code !== 0 ? `<div class="why warn">⚠ Today's bot run had a problem: ${esc(LASTRUN.reason || "code " + LASTRUN.code)}. The watchdog retries it by itself.</div>` : "";
   return `<div class="card todayc"><div class="row"><b>📰 Today</b><span class="dim">${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</span></div>
     <div class="story">${story.map(x => `<div>${x}</div>`).join("")}</div>${lr}
+    ${ps.length ? `<button class="btn ghost" data-go="why" style="margin-top:10px">🔍 Why did I win or lose today?</button>` : ""}
     <div class="chips" style="margin-top:10px;flex-wrap:wrap">
       <div class="chip"><div class="dim">Today</div><div class="v ${cls(dayUsd)}">${dayUsd === null ? "–" : (dayUsd >= 0 ? "+" : "") + usd(dayUsd)}</div></div>
       <div class="chip"><div class="dim">S&P 500</div><div class="v ${cls(sp)}">${sp === null ? "–" : pct(sp)}</div></div>
       <div class="chip"><div class="dim">Moves</div><div class="v">${b.length}🟢 ${s.length}🔴</div></div>
       <div class="chip" data-go="plan"><div class="dim">Next run</div><div class="v">${t ? cdTxt(t - Date.now()).replace(/:\d\d$/, "") : "–"}</div></div></div></div>`;
+}
+
+// ======================= WHY DID I WIN OR LOSE TODAY =======================
+let whyNews = {}, whyAt = 0;
+async function loadWhyNews(syms) {
+  if (!liveOn() || !syms.length || Date.now() - whyAt < 600000) return; whyAt = Date.now();
+  try { const j = await alpData(`/v1beta1/news?symbols=${syms.join(",")}&limit=20&start=${new Date(Date.now() - 36e5 * 40).toISOString()}`), m = {};
+    (j.news || []).forEach(n => (n.symbols || []).forEach(x => { if (syms.includes(x) && !m[x] && n.symbols.length <= 4) m[x] = n; })); whyNews = m; if (view === "why") soft(); } catch (e) {}
+}
+function whyData() {
+  const a = data.latest.account, td = nyDate(Date.now()), day = a.last_equity > 0 ? a.equity - a.last_equity - flowSum(nextDay(td, -1)) : null;
+  const ps = (data.latest.positions || []).filter(p => p.today_usd != null), held = ps.reduce((s, p) => s + p.today_usd, 0), legs = {};
+  ps.forEach(p => legParts(p).forEach(x => legs[x.leg] = (legs[x.leg] || 0) + p.today_usd * x.f));
+  const sp = spyDayPct(), inv = ps.reduce((s, p) => s + p.value - p.today_usd, 0), market = sp === null ? null : inv * sp / 100;
+  return { day, held, legs: Object.entries(legs).sort((x, y) => y[1] - x[1]), ps: ps.slice().sort((x, y) => y.today_usd - x.today_usd), rest: day === null ? null : day - held, sp, market, base: a.last_equity };
+}
+function whyLine() {      // one sentence for the Today card
+  const W = whyData(); if (W.day === null || !W.ps.length || Math.abs(W.day) < .01 || Math.abs(W.rest) > Math.abs(W.held)) return "";
+  const up = W.day >= 0, L = up ? W.ps : W.ps.slice().reverse(), top = L.filter(p => up ? p.today_usd > 0 : p.today_usd < 0).slice(0, 2); if (!top.length) return "";
+  return `Mostly because of ${top.map(p => `<b>${esc(p.symbol)}</b> (${sg(p.today_usd, usd)})`).join(" and ")}.`;
+}
+function whyView() {
+  loadSpyDay(); const W = whyData(), back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b style="text-align:right">🔍 Why, today?</b></div></div>`;
+  if (W.day === null || !W.ps.length) return back + `<div class="card empty">${liveOn() ? "The numbers appear as soon as Alpaca answers." : "This page needs the live view. Add your paper keys in Settings."}</div>`;
+  const big = W.ps.slice().sort((x, y) => Math.abs(y.today_usd) - Math.abs(x.today_usd)).slice(0, 5); loadWhyNews(big.map(p => p.symbol));
+  const bar = (rows, attr) => { const mx = Math.max(.01, ...rows.map(x => Math.abs(x.v)));
+    return rows.map(x => `<div class="pos" ${attr(x)}><div class="row"><span>${x.k}</span><b class="${cls(x.v)}">${sg(x.v, usd)}</b></div><div class="plbar"><i class="${x.v >= 0 ? "plp" : "pln"}" style="width:${Math.abs(x.v) / mx * 50}%;${x.v >= 0 ? "left:50%" : `left:${50 - Math.abs(x.v) / mx * 50}%`}"></i></div>${x.s ? `<div class="dim" style="font-size:12px">${x.s}</div>` : ""}</div>`).join(""); };
+  const own = W.market === null ? null : W.held - W.market;
+  const say = W.market === null || Math.abs(W.rest) > Math.abs(W.held) ? "" : Math.abs(W.market) > Math.abs(own) && Math.sign(W.market) === Math.sign(W.held) ? "Today was mostly the whole market, not your picks." : `Today was mostly your own stocks, not the market.`;
+  return back + `<div class="hero2 ${W.day >= 0 ? "pos" : "neg"}"><div class="dim">Today, without deposits</div><div class="hv ${cls(W.day)}" style="font-size:34px">${sg(W.day, usd)}</div><div class="dim">${pct(W.day / W.base * 100)} of the account</div>
+      <div class="story" style="margin-top:10px">${say ? `<div>${say}</div>` : ""}<div>${whyLine()}</div></div></div>
+    <div class="card"><b>🧮 Where it came from</b>${bar([...(W.market !== null ? [{ k: "The market", v: W.market, s: `if your stocks had moved like the S&P 500 (${pct(W.sp)})` }, { k: "Your stock picks", v: own, s: "how much better or worse they did than the market" }] : [{ k: "Stocks you hold", v: W.held }]),
+        ...(Math.abs(W.rest) >= .01 ? [{ k: "Stocks sold today, fees and rounding", v: W.rest }] : [])], () => "")}</div>
+    <div class="card"><b>🧩 By strategy</b>${bar(W.legs.map(([k, v]) => ({ k: `${legIcon(k)} ${esc(legName(k))}`, v, id: k })), x => LIB[x.id] ? `data-strat="${x.id}"` : "")}</div>
+    <div class="card"><b>📰 The 5 biggest movers of your money</b>${big.map(p => { const n = whyNews[p.symbol]; return `<div class="pos" data-sym="${esc(p.symbol)}"><div class="row"><b>${esc(p.symbol)}</b><b class="${cls(p.today_usd)}">${sg(p.today_usd, usd)} (${pct(p.today_pct || 0)})</b></div>
+        <div class="dim" style="font-size:12px">${n ? `📰 ${esc(n.headline)} · ${ago(n.created_at)}` : "No company news found in the last 40 hours."}</div></div>`; }).join("")}<div class="dim" style="font-size:11px;margin-top:6px">The news may explain the move, but it is not proof.</div></div>
+    <div class="card"><b>📋 Every stock</b>${bar(W.ps.map(p => ({ k: `<b>${esc(p.symbol)}</b>`, v: p.today_usd, sym: p.symbol })), x => `data-sym="${esc(x.sym)}"`)}</div>`;
+}
+
+// ======================= SHADOW LEAGUE =======================
+const LEAGUE_DAYS = 60;      // trading days before anything can be promoted (about 3 months)
+function league() {
+  const sh = shadows(), names = Object.keys(sh).filter(n => (sh[n].history || []).length); if (!names.length) return null;
+  const starts = names.map(n => sh[n].start_date).sort(), first = starts[0], old = names.filter(n => tdays(first, sh[n].start_date) <= 10), from = old.map(n => sh[n].start_date).sort().pop();
+  const realAll = {}; ((data.bots.stocks || {}).history || []).forEach(([t, v]) => realAll[nyDate(t)] = v);
+  const stat = pts => { const v = pts.map(p => p[1]); if (v.length < 1 || !v[0]) return null; let pk = v[0], dd = 0; v.forEach(x => { pk = Math.max(pk, x); dd = Math.min(dd, x / pk - 1); }); return { ret: (v[v.length - 1] / v[0] - 1) * 100, dd: dd * 100 }; };
+  const cut = (h, now) => { const x = h.filter(p => p[0] >= from).map(p => [...p]); if (now) x.push(["now", now]); return x; };
+  const lv = shLive(), rd = Object.entries(realAll).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, v]) => [d, v - flowSum(from, d)]);
+  const real = stat(cut(rd, lv && liveAt ? data.latest.account.equity - flowSum(from) : null));
+  const rows = old.map(n => ({ n, ...stat(cut(sh[n].history, lv ? shNow(sh[n]) : null)) })).filter(x => x.ret !== undefined);
+  const spy = rows.find(x => /^S&P 500/.test(x.n)), days = tdays(from, nyDate(Date.now()));
+  rows.forEach(x => { x.score = x.ret + x.dd / 2; x.checks = [["at least " + LEAGUE_DAYS + " trading days", days >= LEAGUE_DAYS], ["more profit than your real bot", !!real && x.ret > real.ret], ["more profit than the S&P 500", !!spy && x.ret > spy.ret],
+    ["worst drop at most 5 points bigger than the real bot's", !!real && x.dd >= real.dd - 5]]; x.ok = x !== spy && !/^Final mix/.test(x.n) && x.checks.every(c => c[1]); });
+  rows.sort((a, b) => b.score - a.score);
+  return { rows, real: real && { ...real, score: real.ret + real.dd / 2 }, from, days, fresh: names.filter(n => !old.includes(n)) };
+}
+function tdays(a, b) { let n = 0, d = a; while (d < b && n < 999) { d = nextDay(d); if (tradingDay(d)) n++; } return n; }
+function leagueCard() { const L = league(); if (!L) return "";
+  const ok = L.rows.filter(x => x.ok);
+  return `<div class="card" data-go="league"><div class="row"><b>🏆 Shadow league ›</b><span class="dim">day ${L.days}${L.days < LEAGUE_DAYS ? " of " + LEAGUE_DAYS : ""}</span></div><div class="meter" style="height:8px;margin:8px 0"><div style="height:100%;border-radius:99px;background:var(--acc);width:${Math.min(100, L.days / LEAGUE_DAYS * 100)}%"></div></div>
+    <div class="dim" style="font-size:12px">${ok.length ? `<b class="up">${ok.length} passed every check:</b> ${ok.map(x => esc(x.n)).join(", ")}` : L.days < LEAGUE_DAYS ? "Fair ranking on the same days. Nobody can be promoted before day " + LEAGUE_DAYS + "." : "Nobody passed every check yet."}</div></div>`; }
+function leagueView() {
+  const L = league(), back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b>🏆 Shadow league</b></div></div>`;
+  if (!L) return back + `<div class="card empty">The league starts after the shadows' first run.</div>`;
+  const all = [...L.rows, ...(L.real ? [{ n: "Your real bot", real: 1, ...L.real }] : [])].sort((a, b) => b.score - a.score); let pos = 0;
+  return back + `<div class="hero2"><div class="row"><b>Day ${L.days}${L.days < LEAGUE_DAYS ? " of " + LEAGUE_DAYS : ""}</b><span class="dim">from ${shDay(L.from)}</span></div><div class="meter" style="height:10px;margin:10px 0"><div style="height:100%;border-radius:99px;background:var(--acc);width:${Math.min(100, L.days / LEAGUE_DAYS * 100)}%"></div></div>
+      <div class="dim">${L.days < 20 ? "Far too early: the order now is mostly luck." : L.days < LEAGUE_DAYS ? "Starting to mean something, but still a lot of luck." : "Long enough for a first judgement."}</div></div>
+    <div class="card"><div class="row dim" style="font-size:11px"><span>same days for everyone</span><span>profit · worst drop · score</span></div>
+      ${all.map(x => { pos++; return `<div class="pos" ${x.real ? "" : `data-go="shadow:${esc(x.n)}"`} ${x.real ? 'style="background:rgba(96,165,250,.12);border-radius:10px;padding-left:8px;padding-right:8px"' : ""}><div class="row"><span style="flex:1"><b>${pos === 1 ? "🥇" : pos === 2 ? "🥈" : pos === 3 ? "🥉" : pos + "."} ${x.real ? "🤖 " : ""}${esc(x.n)}</b>${x.ok ? ' <span class="pill buy" style="font-size:10px">PASSED</span>' : ""}</span>
+        <span style="text-align:right;white-space:nowrap"><b class="${cls(x.ret)}">${pct(x.ret)}</b> <span class="dim" style="font-size:12px">· ${x.dd.toFixed(1)}% · ${x.score.toFixed(1)}</span></span></div>
+        ${!x.real && L.days >= LEAGUE_DAYS ? `<div class="dim" style="font-size:11px">${x.ok ? "✓ passed every check" : "✗ missing: " + x.checks.filter(c => !c[1]).map(c => c[0]).join(" · ") || ""}</div>` : ""}</div>`; }).join("")}</div>
+    ${L.fresh.length ? `<div class="card"><b>🌱 Joined later, ranked when they catch up</b>${L.fresh.map(n => `<div class="pos" data-go="shadow:${esc(n)}">${esc(n)}</div>`).join("")}</div>` : ""}
+    <div class="card"><b>📏 The rules, fixed on 22 December 2026</b><div class="why">Score = profit in % minus half of the worst drop. All are compared on exactly the same days, at the prices of the bot's daily run.</div>
+      <div class="why">To pass, a shadow needs: at least ${LEAGUE_DAYS} trading days, more profit than your real bot and the S&P 500, and a worst drop at most 5 points bigger than the real bot's.</div>
+      <div class="why">With 20 shadows, one or two can pass by luck alone. Passing means "worth a closer look". Nothing changes in your bot unless you decide it.</div></div>`;
 }
 
 // ======================= STRATEGY HEALTH =======================
@@ -1868,9 +2021,9 @@ let FX = {}, fxBusy = false, fxAt = {};
 async function loadFx(y) {
   if (FX[y] || fxBusy || Date.now() - (fxAt[y] || 0) < 60000) return; fxBusy = true; fxAt[y] = Date.now(); let j = null;
   for (const base of ["https://api.frankfurter.dev/v1/", "https://api.frankfurter.app/"]) {
-    try { const r = await fetch(`${base}${y}-01-01..${y}-12-31?${base.includes(".dev") ? "base=USD&symbols=EUR" : "from=USD&to=EUR"}`); if (r.ok) { j = await r.json(); break; } } catch (e) {} }
+    try { const r = await fetch(`${base}${y - 1}-12-20..${y}-12-31?${base.includes(".dev") ? "base=USD&symbols=EUR" : "from=USD&to=EUR"}`); if (r.ok) { j = await r.json(); break; } } catch (e) {} }
   FX[y] = j && j.rates ? Object.fromEntries(Object.entries(j.rates).map(([d, v]) => [d, v.EUR])) : null;
-  fxBusy = false; if (view === "tax") soft();
+  fxBusy = false; if (view === "tax" || view === "home") soft();
 }
 function fxOn(y, d) {         // ECB rate of that day, or the last one before it (weekends/holidays)
   const m = FX[y]; if (!m) return null; let k = d;
@@ -1933,11 +2086,40 @@ function fromCache() { try { const c = JSON.parse(LS.getItem("tb_cache") || "nul
 
 
 // ---- STATS ----
-function dailySeries() {
+let liveFlows = [];                                      // deposits the bot has not seen yet
+function flows() { return ((data && data.bots.stocks && data.bots.stocks.flows) || []).concat(liveFlows).filter(f => f.date && f.amount); }
+const flowSum = (from, to = "9999") => flows().filter(f => f.date > from && f.date <= to).reduce((s, f) => s + f.amount, 0);   // after `from`, up to `to`
+const usdEur = d => fxOn(+d.slice(0, 4), d);
+function trueProfit() {
+  const h = data.history; if (!h.length) return null;
+  const d0 = nyDate(h[0][0]), start = h[0][1], F = flows().filter(f => f.date > d0), put = start + F.reduce((s, f) => s + f.amount, 0), eq = data.latest.account.equity, today = nyDate(Date.now());
+  const out = { d0, start, n: F.length, added: put - start, put, eq, usd: eq - put, pct: put > 0 ? (eq / put - 1) * 100 : 0 };
+  [...new Set([d0, today, ...F.map(f => f.date)].map(d => +d.slice(0, 4)))].forEach(loadFx);
+  const r = d => usdEur(d), now = r(today), days = [d0, ...F.map(f => f.date)];
+  if (now && days.every(r)) { out.rate = now; out.putE = start * r(d0) + F.reduce((s, f) => s + f.amount * r(f.date), 0); out.eqE = eq * now; out.eur = out.eqE - out.putE; out.stocksE = out.usd * now; out.fxE = out.eur - out.stocksE; }
+  return out;
+}
+const eur = v => (v < 0 ? "-€" : "€") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), sg = (v, f) => (v >= 0 ? "+" : "") + f(v);
+function profitCard() {
+  const t = trueProfit(); if (!t) return "";
+  const line = (k, v, c = "") => `<div class="row srow"><span class="dim">${k}</span><b class="${c}">${v}</b></div>`;
+  return `<div class="card"><div class="row"><b>💶 True profit</b><span class="dim">since ${fmtD(t.d0 + "T12:00:00")}</span></div>
+    <div class="hv ${cls(t.eur ?? t.usd)}" style="font-size:30px;margin:6px 0 2px">${t.eur !== undefined ? sg(t.eur, eur) : sg(t.usd, usd)}</div>
+    <div class="dim" style="margin-bottom:6px">${pct(t.eur !== undefined ? (t.eqE / t.putE - 1) * 100 : t.pct)} on the money you put in. Deposits are never counted as profit.</div>
+    ${t.eur !== undefined ? line("You put in", eur(t.putE)) + line("Worth now", eur(t.eqE)) + line("From your stocks", sg(t.stocksE, eur), cls(t.stocksE)) + line("From the euro/dollar rate", sg(t.fxE, eur), cls(t.fxE))
+      : line("You put in", usd(t.put)) + line("Worth now", usd(t.eq))}
+    <div class="dim" style="font-size:11px;margin-top:6px">${t.n ? `${t.n} deposit${t.n > 1 ? "s" : ""} or withdrawal${t.n > 1 ? "s" : ""} since the start: ${sg(t.added, usd)}. ` : "No deposits since the start. "}${t.eur !== undefined ? `€1 = $${(1 / t.rate).toFixed(4)}, European Central Bank.` : "The euro amounts appear when the exchange rate has loaded."}</div></div>`;
+}
+function rawDaily() {
   const src = liveOn() && phist.all && phist.all.length > 5 ? phist.all : data.history.map(p => [p[0], p[1]]);
   const m = {}; src.forEach(([t, v]) => m[nyDate(t)] = v);
   if (data.latest && data.latest.account) m[nyDate(Date.now())] = data.latest.account.equity;
   return Object.entries(m).sort((a, b) => a[0] < b[0] ? -1 : 1);
+}
+function dailySeries() {      // the same days without the effect of deposits: only what the strategies did
+  const d = rawDaily(), out = d.map(x => [...x]);
+  for (let i = d.length - 1; i > 0; i--) { const g = (d[i][1] - flowSum(d[i - 1][0], d[i][0])) / d[i - 1][1]; out[i - 1][1] = g > 0 ? out[i][1] / g : out[i][1]; }
+  return out;
 }
 function statsView() {
   if (liveOn()) loadHist("all");
@@ -1949,7 +2131,7 @@ function statsView() {
   const sd = n > 1 ? Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (n - 1)) : 0;
   const dn = rets.filter(r => r < 0), dsd = dn.length > 1 ? Math.sqrt(dn.reduce((s, r) => s + r * r, 0) / dn.length) : 0;
   const days = d.length > 1 ? (new Date(d[d.length - 1][0]) - new Date(d[0][0])) / 864e5 : 0;
-  const tot = eq.length > 1 ? eq[eq.length - 1] / eq[0] - 1 : 0, gain = eq.length > 1 ? eq[eq.length - 1] - eq[0] : 0;
+  const tot = eq.length > 1 ? eq[eq.length - 1] / eq[0] - 1 : 0, gain = d.length > 1 ? (x => x[x.length - 1][1] - x[0][1] - flowSum(x[0][0]))(rawDaily().filter(x => x[0] >= d[0][0])) : 0;
   const ann = days >= 30 ? Math.pow(1 + tot, 365 / days) - 1 : null;
   let pk = -1e9, mdd = 0; const dds = eq.map(v => { pk = Math.max(pk, v); const x = v / pk - 1; mdd = Math.min(mdd, x); return x; });
   const nowDD = data.peak ? Math.min(0, data.latest.account.equity / data.peak - 1) : 0;   // same peak as the bot, whatever period is chosen
@@ -2193,12 +2375,24 @@ function stratPage(k) {
 
 
 // Android back button: every screen change becomes a browser history step
-let shownView = null, fromPop = false, depth = 0;
+let lastDrawn = null, shownView = null, fromPop = false, depth = 0;
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", e => { fromPop = true; const S = e.state || {}; depth = S.depth || 0; view = S.view || "home"; render(); scrollTo(0, S.y || 0); });
 function go(v) { if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = v; render(); scrollTo(0, 0); }
-const tabOf = v => ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
-function render() {
+const tabOf = v => v === "why" ? "home" : v === "league" ? "shadow" : ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
+// changes only what is different on the screen: no blinking, nothing jumps, side-scrolled rows stay where they are
+function morph(a, b) {
+  if (a.isEqualNode(b)) return;
+  if (a.nodeName !== b.nodeName || a.id !== b.id || a.id === "chartsvg" || a.id === "pcsvg") { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { a.data = b.data; return; }
+  a.onclick = null;                                   // set again right after, for what it shows now
+  for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
+  for (const x of b.attributes) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  const A = [...a.childNodes], B = [...b.childNodes];
+  B.forEach((n, i) => A[i] ? morph(A[i], n) : a.appendChild(n));
+  A.slice(B.length).forEach(n => n.remove());
+}
+function render(gentle) {
   const c = cfg();
   if (view !== shownView) { if (shownView === null) history.replaceState({ view, depth }, "");
     else if (!fromPop) { history.replaceState({ view: shownView, depth, y: scrollY }, ""); history.pushState({ view, depth: ++depth }, ""); } shownView = view; }
@@ -2216,6 +2410,8 @@ function render() {
   else if (view.startsWith("trade:")) html += tradeView(view.slice(6));
   else if (view.startsWith("strategy:")) html += stratPage(view.slice(9));
   else if (view.startsWith("shadow:")) html += shadowPage(view.slice(7));
+  else if (view === "why") html += whyView();
+  else if (view === "league") html += leagueView();
   else if (view === "co") html += companiesView();
   else if (view === "alerts") html += alertsView();
   else if (view === "gloss") html += glossView();
@@ -2226,7 +2422,10 @@ function render() {
       + (window.matchMedia("(display-mode: standalone)").matches ? `<div class="dim" style="font-size:12px;margin:0 6px">✓ Installed as an app.</div>` : `<button class="btn ghost" id="inst">📲 Install as an app (icon on the home screen, works offline)</button>`);
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, shadow: shadowsView, bots, plan: planView, stats: statsView }[view]();
   window.__tqFocus = document.activeElement && document.activeElement.id === "tq";
-  $("#view").innerHTML = html;
+  const fresh = document.createElement("main"); fresh.innerHTML = html; glossify(fresh);
+  if (gentle === true && lastDrawn === view) { fresh.id = "view"; fresh.className = $("#view").className; morph($("#view"), fresh); }
+  else $("#view").replaceChildren(...fresh.childNodes);
+  lastDrawn = view;
   if (view === "ctl") { wireControl(); if (ctok() && !vars && !ctlMsg) loadVars(); }
   // the innermost thing tapped wins (a stock inside a strategy card opens the stock), and every new page starts at its top
   const open = (attr, to) => document.querySelectorAll(`#view [data-${attr}]`).forEach(el => el.onclick = e => { if (view === "ctl" && attr !== "strat") return; e.stopPropagation(); vib(); go(to + el.dataset[attr]); });
@@ -2237,7 +2436,6 @@ function render() {
   if (view === "home") wireChart();
   if (view.startsWith("sym:")) wirePriceChart();
   if (view === "alerts") wireAlerts();
-  glossify($("#view"));
   document.querySelectorAll("[data-pcr]").forEach(b => b.onclick = () => { vib(); LS.setItem("tb_pcr", b.dataset.pcr); render(); });
   document.querySelectorAll("[data-alsym]").forEach(b => b.onclick = () => { vib(); alSym = b.dataset.alsym; go("alerts"); });
   document.querySelectorAll("[data-ty]").forEach(b => b.onclick = () => { vib(); LS.setItem("tb_ty", b.dataset.ty); render(); });
@@ -2247,8 +2445,8 @@ function render() {
   const ins = $("#inst"); if (ins) ins.onclick = doInstall;
   const bk = $("#back"); if (bk) bk.onclick = () => { vib(); if (depth > 0) history.back(); else go("home"); };
   const cv = $("#csv"); if (cv) cv.onclick = exportCsv;
-  const tn = $("#t_notif"); if (tn) tn.onclick = async () => { if (LS.getItem("tb_notif") === "1") LS.removeItem("tb_notif");
-    else { const r = await Notification.requestPermission(); if (r === "granted") { LS.setItem("tb_notif", "1"); LS.removeItem("tb_seen"); notifyNew(); } else alert("Notifications are blocked for this site in Chrome settings."); } render(); };
+  const tn = $("#t_notif"); if (tn) tn.onclick = async () => { if (LS.getItem("tb_notif") === "1") { LS.removeItem("tb_notif"); try { await pushOff(); } catch (e) { alert("This phone is off, but GitHub could not be told (" + e.message + ")."); } }
+    else { const r = await Notification.requestPermission(); if (r === "granted") { LS.setItem("tb_notif", "1"); LS.removeItem("tb_seen"); notifyNew(); if (pushKey() && ctok() && "PushManager" in window) try { await pushOn(); } catch (e) { alert("Notifications work while the app is open, but not when it is closed yet (" + e.message + ")."); } } else alert("Notifications are blocked for this site in Chrome settings."); } render(); };
   const tl = $("#t_lock"); if (tl) tl.onclick = async () => { if (LS.getItem("tb_lock")) LS.removeItem("tb_lock"); else await setupLock(); render(); };
   const tt = $("#t_theme"); if (tt) tt.onclick = () => { LS.setItem("tb_theme", LS.getItem("tb_theme") === "light" ? "dark" : "light"); applyTheme(); render(); };
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); });
@@ -2277,7 +2475,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 if (["plan", "pos", "alerts", "stats", "trades"].includes(location.hash.slice(1))) view = location.hash.slice(1);
 render(); load().then(live).then(() => loadHist("1d")); if (ctok()) loadVars(true);
 setInterval(() => { if (!editing() && document.visibilityState === "visible") load().then(live); }, 60000);
-setInterval(() => { if (!editing() && document.visibilityState === "visible") live(); }, 15000);
+setInterval(() => { if (!editing() && document.visibilityState === "visible") live(); }, 5000);
+setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => { if (!editing() && document.visibilityState === "visible") load().then(live); });
 </script>
 </body>
