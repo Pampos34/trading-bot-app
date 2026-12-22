@@ -744,7 +744,7 @@ function strategies() {
 
 function bots() { return alertsCard(30) + botsList(); }
 function botsList() {
-  const names = { stocks: "Stock bot · weekdays 16:30", crypto: "Crypto bot · nightly 02:15", grid: "Grid bot · hourly" };
+  const names = { stocks: "Stock bot · weekdays 16:40", crypto: "Crypto bot · nightly 02:15", grid: "Grid bot · hourly" };
   const limit = { stocks: 80, crypto: 26, grid: 3 };
   return BOTS[cfg().mode].map(b => { const s = data.bots[b];
     if (!s) return `<div class="card"><b>${names[b]}</b><div class="dim">No run yet.</div></div>`;
@@ -885,7 +885,7 @@ function control() {
     <div class="row"><span>${st.icon} Stocks</span><b style="text-align:right;max-width:65%">${esc(st.name)}</b></div>
     <div class="row"><span>💰 Share of the account</span><b>${P(vars.STOCK_SHARE)}%</b></div>
     <div class="row"><span>🛑 Kill switch</span><b>-${P(vars.MAX_DRAWDOWN)}%</b></div>
-    <div class="dim" style="font-size:12px;margin-top:8px">New settings apply from the next run (weekdays 16:30 Athens).</div></div>
+    <div class="dim" style="font-size:12px;margin-top:8px">New settings apply from the next run (weekdays 16:40 Athens).</div></div>
 
     <div class="sh"><b>⚡ Quick presets</b></div>
     <div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button class="preset" data-preset="${k}"><span style="font-size:22px">${p.icon}</span><b>${p.name}</b><span class="dim">${p.sub}</span></button>`).join("")}</div>
@@ -1139,7 +1139,7 @@ function shadowPage(n) {
 }
 function reportCards() {
   const st = data.bots.stocks, book = st && st.book ? Object.entries(st.book) : [];
-  if (!book.length) return `<div class="card empty">Strategy report cards appear after the stock bot's first real run (Monday 16:30 Athens).</div>`;
+  if (!book.length) return `<div class="card empty">Strategy report cards appear after the stock bot's first real run (Monday 16:40 Athens).</div>`;
   const t0 = startOf("stocks"), days = t0 ? Math.max(1, (Date.now() - new Date(t0)) / 864e5) : 1;
   const ps = data.latest.positions || [];
   return book.map(([k, b]) => { const L = LEGS[k] || [k, "", null], r = b.start ? (b.value / b.start - 1) * 100 : 0;
@@ -1315,7 +1315,7 @@ function nextCard() {
   const d = nextSwitch(), ms = d - Date.now(), dd = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5);
   const st = data.bots.stocks, plan = st ? (st.lines || []).filter(l => /\b(BUY|SELL|buy|sell)\b/.test(l)).slice(-10) : [];
   const legs = st && st.book ? Object.keys(st.book) : [];
-  return `<div class="card"><div class="row"><b>⏭ Next moves</b><span class="dim">${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} 16:30</span></div>
+  return `<div class="card"><div class="row"><b>⏭ Next moves</b><span class="dim">${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} 16:40</span></div>
     <div class="big" style="font-size:24px;margin:6px 0">${dd} d ${hh} h</div>
     <div class="dim">until the monthly switch: the momentum strategies sell what dropped out of their top list and buy the new leaders.
     ${legs.includes("rev62") ? "Reversal #62 can also trade on normal days." : ""}</div>
@@ -1502,8 +1502,8 @@ function nextRunDate() {
   const now = new Date();
   for (let i = 0; i < 10; i++) { const d = new Date(now); d.setDate(d.getDate() + i);
     const ny = d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-    const at = h => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, 30));   // 9:30 New York, summer or winter time
-    const t = [at(13), at(14)].find(x => x.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) === "09:30");
+    const at = h => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, 40));   // 9:40 New York, summer or winter time
+    const t = [at(13), at(14)].find(x => x.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) === "09:40");
     const wd = t.getUTCDay();
     if (t > now && wd > 0 && wd < 6 && !HOLI.includes(ny)) return t; }
   return null;
@@ -1610,7 +1610,7 @@ function calendarCard() {
   return `<div class="card"><div class="row"><b>🗓 Next 4 weeks</b><span class="dim">${fmtD(sw)} switch</span></div>
     <div class="calh">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<span>${x}</span>`).join("")}</div>
     <div class="calg">${"<div></div>".repeat(first)}${days.map(cell).join("")}</div>
-    <div class="callg"><span><i class="lg run"></i>bot run 16:30${legsDaily.length ? " (" + esc(legsDaily.join(", ")) + " can trade)" : ""}</span><span><i class="lg sw"></i>🔄 monthly switch: momentum strategies swap stocks</span><span><i class="lg hol"></i>⛔ US market holiday, no run</span></div></div>`;
+    <div class="callg"><span><i class="lg run"></i>bot run 16:40${legsDaily.length ? " (" + esc(legsDaily.join(", ")) + " can trade)" : ""}</span><span><i class="lg sw"></i>🔄 monthly switch: momentum strategies swap stocks</span><span><i class="lg hol"></i>⛔ US market holiday, no run</span></div></div>`;
 }
 function legCard(k, L, es) {
   const st = data.bots.stocks, pl = (es.plan || {})[k] || {}, w = (es.watch || {})[k] || [], ifs = pl.if_switch_today, book = st && st.book && st.book[k];
