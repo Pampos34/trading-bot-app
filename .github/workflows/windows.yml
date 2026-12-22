@@ -1,0 +1,71 @@
+# Builds the Windows program from the phone app's page and the files in desktop/, installs it on a real Windows machine
+# and tests it there with made-up data. Only a version that passes is published for download; installed programs update themselves.
+name: windows-app
+on:
+  push:
+    paths: ["desktop/**", "index.html", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Build the installer
+        run: npm run dist
+      - name: Install it like a user does
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath "dist\TradingBot-Setup.exe" -ArgumentList "/S"
+          Start-Sleep 5; Get-Process "Trading Bot" -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Trading Bot.exe" | Select-Object -First 1
+          if (-not $exe) { throw "the program was not installed" }
+          if (-not (Test-Path (Join-Path $exe.DirectoryName "resources\app-update.yml"))) { throw "updates are not set up" }
+          "TB_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Test the installed program
+        run: node test/run.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            desktop/dist/TradingBot-Setup.exe
+            desktop/dist/TradingBot-Setup.exe.blockmap
+            desktop/dist/latest.yml
+            desktop/shots
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
+      - name: Keep the test pictures (made-up data) on the side branch windows-test
+        run: |
+          cp -r out/shots /tmp/shots; git config user.name trading-bot; git config user.email trading-bot@users.noreply.github.com
+          git checkout -q --orphan windows-test; git rm -rqf .; cp -r /tmp/shots shots; git add -f shots; git commit -qm "windows test"; git push -qf origin windows-test
+      - name: Publish the download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out/dist
+          gh release create "v1.0.${{ github.run_number }}" TradingBot-Setup.exe TradingBot-Setup.exe.blockmap latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Trading Bot for Windows 1.0.${{ github.run_number }}" --notes "Download TradingBot-Setup.exe and open it. Installed programs update themselves."

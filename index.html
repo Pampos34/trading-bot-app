@@ -823,7 +823,7 @@ function settings() {
     <div class="toggle"><span>🌓 Theme</span><button class="btn ghost" id="t_theme" style="width:auto;padding:7px 12px">${LS.getItem("tb_theme") === "light" ? "Light" : "Dark"}</button></div>
     <div class="dim">🔔 ${TBA ? (tbState().notif ? "✓ On, also when the app is closed. They arrive a few minutes after a run; price alerts within about 15 minutes." : "Off.") : pushTxt()} You get the bot's moves, problems and price alerts, the same as on Telegram.<br>
     🔒 The lock asks for your fingerprint when the app opens and after 1 minute in the background.</div></div>
-    ${tbCard()}<div class="card dim">${TBA ? "" : "Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. "}Bot reports refresh every minute; with live view, prices move every second.</div>`;
+    ${tbCard()}${pcCard()}<div class="card dim">${TBA ? "" : "Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. "}Bot reports refresh every minute; with live view, prices move every second.</div>`;
 }
 
 // ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
@@ -2006,6 +2006,36 @@ function tbImport(d) {
     TB_KEYS.forEach(k => { if (typeof o[k] === "string") LS.setItem(k, o[k]); }); tbConfig(); location.reload();
   } catch (e) { alert("The settings could not be copied (" + e.message + ")."); }
 }
+// ---- settings from one device to another (Windows app): locked with a code that only the two screens show ----
+const PC_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ2345679", PC_MORE = ["tb_sh_stars", "tb_palerts", "dk_wl", "dk_layout", "dk_journal"];
+function pcCode() { let o = ""; while (o.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && o.length < 12) o += PC_ABC[b % 31]; return o; }
+const pcNorm = c => String(c).toUpperCase().replace(/[^A-Z0-9]/g, ""), pcShow = c => pcNorm(c).replace(/(.{4})(?=.)/g, "$1-");
+async function pcLock(code, salt) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pcNorm(code)), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, k, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); }
+async function pcPack(code) {
+  if (!new RegExp(`^[${PC_ABC}]{12}$`).test(pcNorm(code))) throw new Error("the code has 12 letters and numbers, as the PC shows it");
+  const o = {}; [...TB_KEYS, ...PC_MORE].forEach(k => { const v = LS.getItem(k); if (v) o[k] = v; });
+  if (!o.tb_token) throw new Error("this device has no GitHub token to copy yet");
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await pcLock(code, salt), new TextEncoder().encode(JSON.stringify({ v: 1, at: Date.now(), o }))));
+  let b = ""; for (const x of [...salt, ...iv, ...ct]) b += String.fromCharCode(x); return "TB1." + btoa(b);
+}
+async function pcUnpack(text, code) {
+  const t = String(text).replace(/\s+/g, ""), m = t.match(/TB1\.([A-Za-z0-9+/=]{60,})/); if (!m) throw new Error("this is not a settings text: it starts with TB1.");
+  let j; try { const b = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0)); j = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(16, 28) }, await pcLock(code, b.slice(0, 16)), b.slice(28)))); }
+  catch (e) { throw new Error("the text does not fit the code on this screen. Make it again on the other device with this code"); }
+  if (Math.abs(Date.now() - j.at) > 36e5) throw new Error("the text is older than one hour. Make a new one");
+  const o = {}; [...TB_KEYS, ...PC_MORE].forEach(k => { if (typeof j.o[k] === "string") o[k] = j.o[k]; });
+  if (o.tb_akid && !o.tb_akid.startsWith("PK")) throw new Error("only paper keys are allowed"); return o;
+}
+async function pcCopy(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { const x = $("#pctext"); if (!x) return false; x.focus(); x.select(); try { return document.execCommand("copy"); } catch (e2) { return false; } } }
+function pcCard() {
+  return `<div class="card"><b>💻 Windows app</b><div class="dim" style="margin:6px 0 10px">Copies the tokens and paper keys of this device to the Trading Bot program on your PC, so you don't type them again. Type the code that the PC shows (Settings → Copy from another device).</div>
+    <input id="pccode" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn ghost" id="pcmake">Make the text for my PC</button>
+    <div id="pcout" style="display:none"><textarea id="pctext" readonly style="width:100%;height:80px;margin:10px 0;border-radius:10px;border:1px solid var(--line);background:#0f1426;color:var(--dim);font-size:11px;padding:8px"></textarea>
+      <div class="grid2"><button class="btn" id="pccopy">Copy</button>${navigator.share ? `<button class="btn ghost" id="pcshare">Send…</button>` : ""}</div>
+      <div class="dim" style="font-size:12px;margin-top:8px">Send this text to yourself (for example Telegram → Saved Messages) and paste it on the PC. It is locked: without the code nobody can read it, so never send the code together with it. It works for one hour.</div></div></div>`;
+}
 function tbCard() {
   if (TBA) { const t = tbState(); return `<div class="card"><b>📱 Android app</b> <span class="dim">version ${esc(t.version || "–")}</span>
     <div class="toggle"><span>Balance on the home screen</span><button class="btn ghost" id="tbw" style="width:auto;padding:7px 12px">${t.widget ? "Add one more" : "Add widget"}</button></div>
@@ -2015,6 +2045,9 @@ function tbCard() {
 }
 function wireTb() {
   const on = (id, f) => { const e = $(id); if (e) e.onclick = () => { vib(); f(); }; };
+  on("#pcmake", async () => { const b = $("#pcmake"); b.textContent = "Locking…"; try { $("#pctext").value = await pcPack($("#pccode").value); $("#pcout").style.display = ""; } catch (e) { alert("Please check: " + e.message + "."); } b.textContent = "Make the text for my PC"; });
+  on("#pccopy", async () => { $("#pccopy").textContent = await pcCopy($("#pctext").value) ? "✓ Copied" : "Press and hold the text"; });
+  on("#pcshare", () => navigator.share({ text: $("#pctext").value }).catch(() => {}));
   on("#tbw", () => TBA.addWidget()); on("#tbt", () => TBA.test()); on("#tbm", tbMove);
   if (TBA && view === "set") { on("#t_notif", () => { TBA.notifications(!tbState().notif); setTimeout(render, 300); }); on("#t_lock", () => TBA.lock(!tbState().lock)); }
 }
@@ -2057,7 +2090,7 @@ function watchView() {
   const back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b style="text-align:right">🎬 Watch the bot</b></div></div>`;
   const next = nextRunDate(), soon = next - Date.now(), on = runNow() && !WR.waiting, wait = !on && (soon < 6 * 36e5 && !(runToday() && WR.done && !WR.dry_run) || !WR);
   const cd = `<div class="hero2 planhero"><div class="dim">The bot trades in</div><div class="cd" id="cd">${cdTxt(soon)}</div><div class="dim">${next.toLocaleString("en-GB", { timeZone: "Europe/Athens", weekday: "long", hour: "2-digit", minute: "2-digit" })} · Athens time</div>
-    <div class="plansay">${runNow() && WR.waiting ? "✓ The computer is ready and waiting." : WR ? "Keep this page open and every step appears here by itself." : "The live steps start after the bot's next update (PR 12). Until then this page shows only the clock."}</div></div>`;
+    <div class="plansay">${runNow() && WR.waiting ? "✓ The computer is ready and waiting." : WR ? "Keep this page open and every step appears here by itself." : "The live steps appear here when the bot starts its run."}</div></div>`;
   if (wait) return back + cd + `<div class="card"><b>What you will see</b>${RUN_STEPS.map(([, t]) => `<div class="stp todo"><i></i><span>${t}</span></div>`).join("")}</div>
     ${wrErr ? `<div class="card warn">GitHub could not be reached. Trying again.</div>` : ""}`
     + (WR && WR.done ? `<div class="sh"><b>The last run</b><span class="dim">${ago(WR.updated)}</span></div>` + runBody() : "");

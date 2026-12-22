@@ -1,0 +1,77 @@
+{
+  "name": "trading-bot-desktop",
+  "productName": "Trading Bot",
+  "version": "1.0.0",
+  "description": "Trading Bot for Windows",
+  "author": "Trading Bot",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "page": "node build-page.js",
+    "start": "node build-page.js && electron .",
+    "test": "node build-page.js && node test/run.js",
+    "dist": "node build-page.js && electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.63.0",
+    "lightweight-charts": "^5.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Pampos34/trading-bot-app.git"
+  },
+  "build": {
+    "appId": "gr.tradebot.desktop",
+    "productName": "Trading Bot",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.ico",
+      "icon.png",
+      "page/**",
+      "!node_modules/lightweight-charts/**"
+    ],
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "TradingBot-Setup.exe",
+      "shortcutName": "Trading Bot",
+      "createDesktopShortcut": "always",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Pampos34",
+        "repo": "trading-bot-app"
+      }
+    ]
+  }
+}
