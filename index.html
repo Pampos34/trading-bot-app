@@ -150,6 +150,13 @@
   .lg.run { background:rgba(96,165,250,.35); } .lg.sw { background:rgba(52,211,153,.5); } .lg.hol { background:rgba(248,113,113,.4); }
   .swbox { margin-top:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--line); } .swcols { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:6px; font-size:12px; }
   .pcv { font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; } .pclg { display:flex; flex-wrap:wrap; gap:10px; font-size:11px; color:var(--dim); margin-top:4px; }
+  .starb { background:none; border:none; color:var(--dim); font-size:22px; line-height:1; padding:2px 2px 6px 10px; } .starb.on { color:#fbbf24; }
+  .shn { display:flex; gap:14px; align-items:center; margin-top:9px; font-size:14px; font-variant-numeric:tabular-nums; } .shn > div > .dim { font-size:11px; }
+  .shmap { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:12px; } .shmap > div { border-radius:12px; padding:9px 8px; min-height:58px; border:1px solid var(--line); display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; }
+  .shmap span { font-size:11px; line-height:1.25; } .shmap b { font-size:15px; font-variant-numeric:tabular-nums; }
+  .fd { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--line); cursor:pointer; font-size:14px; } .fd:first-of-type { margin-top:8px; } .fdt { width:46px; flex:0 0 auto; color:var(--dim); font-size:12px; padding-top:2px; }
+  .exl { position:relative; height:7px; border-radius:99px; background:#0f1426; margin-bottom:5px; } .exl i { display:block; height:100%; border-radius:99px; } .exl u { position:absolute; top:-3px; width:13px; height:13px; margin-left:-7px; border-radius:50%; background:var(--text); border:2px solid var(--bg); }
+  body.light .exl { background:#eef1f8; }
   .pclg i { display:inline-block; width:12px; height:3px; border-radius:2px; margin-right:4px; vertical-align:3px; }
   .alrow { display:flex; gap:10px; align-items:center; padding:11px 0; border-top:1px solid var(--line); } .alrow:first-of-type { border-top:none; }
   .todayc { border-color:rgba(96,165,250,.35); background:linear-gradient(180deg, rgba(96,165,250,.08), var(--card)); } .story div { margin-top:6px; line-height:1.45; font-size:14px; }
@@ -1067,73 +1074,279 @@ const LEGS = {
   tom: ["Turn of the month", "Holds QQQ around month ends.", null],
 };
 function startOf() { const f = trades().find(x => x.bot === "stocks"); return f ? f.time : null; }      // the strategies started with the first stock order
-// ---- Shadow portfolios: virtual $1,000 accounts, every move with its reason and the next step ----
-const SHADOW_NEW = {      // shown as "starts at the next run" until the bot has opened them
-  "Below Keltner (buys sharp dips)": "Buys stocks right after a sharp dip and sells the bounce.",
-  "Bullish engulfing": "A candle pattern: an up day that wipes out the whole previous down day.",
-  "Top 5 by 1-month return, up-trend": "Every week, the 5 stocks that rose most in a month, if they are in an up-trend.",
-  "Top 5 by 20-day return": "Every week, the 5 stocks that rose most in 20 days.",
-  "Final mix without Momentum Classic (4 x 25%)": "Your mix without Momentum Classic.",
-  "RSI above 70 (rides strength)": "Buys stocks at the moment they become very strong and holds 5 days.",
-  "CCI dip": "Buys sharp dips measured with the CCI gauge.",
-  "Top 5 by return x volume": "Every week, the 5 fastest risers that also trade much more than usual.",
-  "Williams %R dip": "Buys stocks that closed at the bottom of their 5-day range.",
-  "Money flow dip (MFI)": "Buys when money has been leaving a stock for 10 days.",
-  "Below Keltner, 15 days": "Like Below Keltner, but it looks at 15 days.",
-  "Top 5 by 20-day trend line": "Every week, the 5 stocks with the steepest climb.",
-  "Bullish engulfing, long up-trend": "The engulfing candle, only in stocks above their 200-day average.",
-  "Dip in a strong stock": "Buys a sudden fall in a stock that had been rising fast.",
-  "Below Keltner, closer band": "Like Below Keltner, but it buys smaller dips." };
-let shPx = {}, shAt = 0, shBusy = false;
-const shadows = () => (data && data.bots.stocks && data.bots.stocks.shadow) || {};
-async function loadShadowPx() {      // live prices of everything the shadows hold (one request, at most every 14 s)
-  if (!liveOn() || shBusy || !view.startsWith("shadow") || Date.now() - shAt < 4500) return;
-  const syms = [...new Set(Object.values(shadows()).flatMap(v => ((v.view || {}).legs || []).flatMap(l => l.holdings.map(h => h.sym))))];
-  if (!syms.length) return;
-  shBusy = true;
-  try { const j = await alpData(`/v2/stocks/trades/latest?symbols=${syms.join(",")}&feed=iex`), out = {};
-    Object.entries(j.trades || {}).forEach(([k, t]) => { out[k] = { p: t.p, t: t.t }; });
-    shPx = out; shAt = Date.now(); if (view.startsWith("shadow")) soft(); }
-  catch (e) { shAt = Date.now(); } finally { shBusy = false; }
+// ---- Shadow portfolios: virtual $1,000 accounts, live: what each one does now, every move with its reason, the next step ----
+// name -> [group, short name, one line, past test: 2023-24 %, worst drop %, 2025-26 %, worst drop %]
+const SHG = { mix: ["🧩", "Your mix"], calm: ["🌍", "Calm funds"], strong: ["🚀", "Strong stocks"], dip: ["🎣", "Dip buyers"], sign: ["📐", "Signals"], day: ["⚡", "Intraday"] };
+const SHC = {
+  "Final mix (no slippage)": ["mix", "Final mix", "Your bot's own mix without real-world trading losses.", 338.9, -23.2, 150.5, -44.1],
+  "Final mix, monthly rebalance": ["mix", "Mix, monthly", "Your mix, brought back to equal parts once a month instead of every week.", 338.9, -23.2, 150.5, -44.1],
+  "Final mix without Momentum Classic (4 x 25%)": ["mix", "Mix of 4", "Your mix without Momentum Classic.", 296.4, -21.0, 146.3, -36.6],
+  "2 pillars: Smooth Trend + Dip Buyer": ["mix", "2 pillars", "Only two of your strategies, half and half.", 259.4, -17.7, 174.2, -29.6],
+  "Smooth Trend only": ["mix", "Smooth Trend", "One of your strategies alone.", 396.1, -29.6, 67.9, -49.9],
+  "S&P 500 + market filter": ["calm", "S&P filter", "The S&P 500 while it is above its 200-day average, else bonds.", 41.2, -9.7, 9.7, -12.4],
+  "Below Keltner (buys sharp dips)": ["dip", "Keltner", "Buys stocks right after a sharp dip and sells the bounce.", 180.3, -25.0, 231.2, -27.2],
+  "Bullish engulfing": ["sign", "Engulfing", "A candle pattern: an up day that wipes out the whole previous down day.", 245.8, -19.6, 102.4, -29.0],
+  "Top 5 by 1-month return, up-trend": ["strong", "Top 5 1-month", "Every week, the 5 stocks that rose most in a month, if they are in an up-trend.", 184.7, -45.4, 122.2, -68.5],
+  "Top 5 by 20-day return": ["strong", "Top 5 20-day", "Every week, the 5 stocks that rose most in 20 days.", 96.5, -52.6, 109.4, -70.6],
+  "RSI above 70 (rides strength)": ["sign", "RSI 70", "Buys stocks at the moment they become very strong and holds 5 days.", 68.4, -34.6, 602.9, -44.3],
+  "CCI dip": ["dip", "CCI dip", "Buys sharp dips measured with the CCI gauge.", 142.6, -28.2, 475.0, -29.7],
+  "Top 5 by return x volume": ["strong", "Top 5 volume", "Every week, the 5 fastest risers that also trade much more than usual.", 378.7, -38.1, 306.8, -68.1],
+  "Williams %R dip": ["dip", "Williams", "Buys stocks that closed at the bottom of their 5-day range.", 84.8, -38.3, 483.1, -33.0],
+  "Money flow dip (MFI)": ["dip", "Money flow", "Buys when money has been leaving a stock for 10 days.", 145.4, -28.7, 473.0, -27.8],
+  "Below Keltner, 15 days": ["dip", "Keltner 15", "Like Below Keltner, but it looks at 15 days.", 135.7, -23.7, 445.7, -28.9],
+  "Top 5 by 20-day trend line": ["strong", "Top 5 trend", "Every week, the 5 stocks with the steepest climb.", 512.1, -35.2, 13.0, -67.7],
+  "Bullish engulfing, long up-trend": ["sign", "Engulfing 200", "The engulfing candle, only in stocks above their 200-day average.", 302.7, -18.1, 157.7, -28.7],
+  "Dip in a strong stock": ["dip", "Strong dip", "Buys a sudden fall in a stock that had been rising fast.", 467.4, -30.0, -51.3, -62.1],
+  "Below Keltner, closer band": ["dip", "Keltner close", "Like Below Keltner, but it buys smaller dips.", 120.4, -25.6, 393.8, -25.3],
+  "Multi-Asset Momentum": ["calm", "Multi-Asset", "Holds the 4 strongest of 10 markets: stocks, bonds, gold, commodities and real estate.", 26.1, -10.3, 29.0, -14.6],
+  "Global Asset Allocation": ["calm", "Global funds", "Holds the 3 strongest of 10 world markets, but only those in an up-trend. Bonds take the empty places.", 25.7, -10.0, 24.2, -16.0],
+  "Momentum Portfolio Rotation": ["calm", "Rotation", "Holds the 5 of 10 markets that rose most in 6 months.", 27.9, -10.2, 31.9, -12.2],
+  "Maximum Sharpe": ["calm", "Max Sharpe", "Lets last year's numbers choose the mix of 10 markets that gave the most profit for its ups and downs.", 31.3, -11.3, 34.9, -9.9],
+  "Equal-weight funds": ["calm", "Equal funds", "10 markets, 10% each, no cleverness at all. A smart strategy should beat it.", 25.0, -9.7, 28.0, -11.5],
+  "Risk Parity": ["calm", "Risk Parity", "Stocks, bonds, gold and commodities. The calmer a market is, the more money it gets.", 21.0, -8.1, 23.3, -8.1],
+  "Defensive Switch": ["calm", "Defensive", "Holds 6 strong markets while its two warning lights are green, and moves to safe bonds when they turn red.", 9.4, -6.1, 23.7, -9.0],
+  "Nasdaq trend, else bonds": ["calm", "Nasdaq trend", "All in the Nasdaq while it is above its 200-day average at the end of the month, otherwise all in US bonds.", 79.7, -15.6, -0.4, -18.9],
+  "70% Final mix + 30% S&P 500": ["mix", "70/30 S&P", "Your 5 strategies with 70% of the money and the plain S&P 500 with 30%.", 229.3, -18.7, 112.6, -36.5],
+  "70% Final mix + 30% bonds and gold": ["mix", "70/30 bonds", "Your 5 strategies with 70% of the money, 15% US bonds and 15% gold.", 205.9, -17.5, 112.6, -30.4],
+  "12-Month Winners": ["strong", "12-month", "The 5 stocks that rose most in 12 months, without counting the last month.", 102.9, -38.6, 62.4, -56.1],
+  "Pure Momentum": ["strong", "Pure mom.", "Like 12-Month Winners, but it first removes the gains that came only from the whole market rising.", 191.3, -22.9, 51.0, -41.1],
+  "Calm Winners": ["strong", "Calm winners", "Strong stocks, chosen only from the calmer half of the market. Bonds when the S&P 500 is in a down-trend.", 33.7, -19.6, 1.3, -24.6],
+  "Crash-Shield Momentum": ["strong", "Crash shield", "12-Month Winners that invests less and keeps cash when its stocks swing too much.", 4.1, -10.2, 30.2, -18.1],
+  "Near 52-Week High": ["strong", "52-week high", "The 5 stocks closest to their highest price of the last year.", 29.9, -17.6, 67.0, -11.0],
+  "Hot Industries": ["strong", "Industries", "The 3 strongest of 9 US industries, only if they are in an up-trend. Short bonds take the empty places.", 22.0, -12.7, -2.6, -19.7],
+  "Earnings Drift": ["sign", "Earnings", "Buys after a jump of 3% or more at the open on 3 times the usual volume, which usually means strong results, and holds about 3 months.", 63.1, -36.9, -40.5, -63.0],
+  "Quiet Before the Move": ["sign", "Quiet", "Buys rising stocks that have suddenly become very calm, because a bigger move often follows.", 16.2, -44.3, 36.6, -37.7],
+  "Chaikin Money Flow": ["sign", "Chaikin", "Follows buying pressure: holds strong stocks while more money flows in than out.", 276.3, -44.2, 2.3, -66.3],
+  "20-Day Breakout": ["sign", "Breakout", "Buys 2 stocks that reach a new 20-day high, with a safety stop below the price.", 39.3, -31.9, -19.5, -41.3],
+  "Intraday: Gap and Go": ["day", "Gap & Go", "Joins a stock that jumped at the open and keeps rising.", 1.9, -13.0, -1.4, -17.3],
+  "Intraday: Gap-Down Bounce": ["day", "Gap bounce", "Bets that a stock that opens lower climbs back to yesterday's price.", 1.1, -14.8, -2.5, -19.5],
+  "Intraday: Last-Hour Rebound": ["day", "Last hour", "Buys the day's losers for the last hour only.", -6.4, -8.0, -6.3, -9.4],
+  "Intraday: First 30 Minutes": ["day", "First 30 min", "Bets that a good first half hour means a good day.", -5.0, -21.7, -12.9, -29.2],
+  "Intraday: Opening Range Breakout": ["day", "ORB 30", "Buys when a stock rises above everything it did in the first 30 minutes.", -10.1, -27.1, -21.9, -31.9] };
+const SHSPY = [58.2, -10.0, 28.0, -18.8];      // S&P 500 in the same years
+let shPx = {}, shAt = 0, shBusy = false, shDayPx = {}, shDayAt = 0, shDayBusy = false, shBars = {}, shBarsAt = {}, ID = null, idAt = 0, idBusy = false, idBars = null, idBarsAt = 0, idKey = "", idLive = null;
+const shSet = (k, d) => LS.getItem("tb_sh_" + k) || d;
+const shStars = () => shSet("stars", "").split("|").filter(Boolean);
+const botShadows = () => (data && data.bots.stocks && data.bots.stocks.shadow) || {};
+const shadows = () => botShadows();
+function allShadows() {      // the daily shadows and the intraday ones, in one form
+  const out = { ...botShadows() };
+  if (ID && ID.shadows) for (const [n, v] of Object.entries(ID.shadows)) out[n] = { ...v, cash: v.value, moves: [], intra: true };
+  return out;
+}
+const shGroup = n => (SHC[n] || ["sign"])[0], shShort = n => (SHC[n] || [])[1] || n;
+const shLegs = v => (v.view || {}).legs || [];
+const shSyms = () => { const D = shRef(); return [...new Set(["SPY", ...Object.values(botShadows()).flatMap(v => [...shLegs(v).flatMap(l => l.holdings.map(h => h.sym)), ...(v.moves || []).filter(m => m.date === D).map(m => m.sym)])])]; };
+const onShadow = () => /^(shadow|shcmp|league)/.test(view);
+async function loadShadowPx() {      // the newest trade of everything the shadows hold, every 5 s; yesterday's close once in 5 min
+  loadIntraFile(); loadDayBars(); if (view.startsWith("shadow:")) loadShadowBars(view.slice(7));
+  if (!liveOn() || !onShadow() || document.visibilityState !== "visible") return;
+  const S = shSyms(), parts = []; for (let i = 0; i < S.length; i += 200) parts.push(S.slice(i, i + 200));
+  if (!shBusy && Date.now() - shAt > 4500 && S.length > 1) { shBusy = true;
+    try { const out = {}; (await Promise.all(parts.map(x => alpData(`/v2/stocks/trades/latest?symbols=${x.join(",")}&feed=iex`)))).forEach(j => Object.entries(j.trades || {}).forEach(([k, t]) => { out[k] = { p: t.p, t: t.t }; }));
+      shPx = out; shAt = Date.now(); if (onShadow()) soft(); }
+    catch (e) { shAt = Date.now(); } finally { shBusy = false; } }
+  if (!shDayBusy && Date.now() - shDayAt > 3e5 && S.length > 1) { shDayBusy = true;
+    try { const out = {}; (await Promise.all(parts.map(x => alpData(`/v2/stocks/snapshots?symbols=${x.join(",")}&feed=iex`)))).forEach(j => Object.entries(j.snapshots || j).forEach(([k, s]) => { if (s && s.dailyBar && s.prevDailyBar) out[k] = { d: nyDate(s.dailyBar.t), c: s.dailyBar.c, pc: s.prevDailyBar.c }; }));
+      shDayPx = out; shDayAt = Date.now(); if (onShadow()) soft(); }
+    catch (e) { shDayAt = Date.now() - 24e4; } finally { shDayBusy = false; } }
 }
 const shLive = () => shAt && Date.now() - shAt < 60000 && Object.keys(shPx).length > 0;
+function shRef() {      // the session that "today" means: today from 9:30 New York on, before that the last one
+  let d = nyDate(Date.now()); if (tradingDay(d) && Date.now() >= nyAt(d, "09:30")) return d;
+  for (let i = 0; i < 12; i++) { d = new Date(Date.parse(d + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (tradingDay(d)) break; } return d;
+}
+const shToday = () => shRef() === nyDate(Date.now()) ? "today" : "on " + shDay(shRef());
+const shPrev = s => { const x = shDayPx[s]; return !x ? null : x.d === shRef() ? x.pc : x.d < shRef() ? x.c : null; };      // the close before that session
 function shPrice(h, v) {      // newest known price: the live trade, unless it is from before the bot's last check
   const l = shPx[h.sym];
   return l && nyDate(l.t) >= v.view.checked ? l.p : h.px;
 }
 function shNow(v) {
+  if (v.intra) { const t = idToday(v); return v.value + (t ? t.pl : 0); }
   const legs = (v.view || {}).legs; if (!legs) return v.value;
   return v.cash + legs.reduce((s, l) => s + l.holdings.reduce((a, h) => a + h.qty * (shPrice(h, v) || 0), 0), 0);
 }
 const shPct = v => v.start ? (shNow(v) / v.start - 1) * 100 : 0;
+function shHoldDay(h, v) {      // today's profit of one holding, in $ (null: not known yet)
+  const D = shRef(), px = shPrice(h, v), pc = shPrev(h.sym); if (!px) return null;
+  const B = (v.moves || []).filter(m => m.date === D && m.sym === h.sym && m.side === "buy"), nb = Math.min(h.qty, B.reduce((s, m) => s + m.qty, 0)), cost = B.reduce((s, m) => s + m.qty * m.px, 0), bq = B.reduce((s, m) => s + m.qty, 0);
+  if (h.qty - nb > 1e-6 && !pc) return null;
+  return (h.qty - nb) * (px - (pc || 0)) + (nb ? nb * px - cost * nb / bq : 0);
+}
+function shDayPl(v) {      // the whole account today: what it still holds, plus what it sold today, minus the costs
+  if (v.intra) { const t = idToday(v); if (t) return t.pl; const T = (v.trades || []).filter(t => t.d === shRef()); return ID.through >= shRef() ? T.reduce((s, t) => s + t.pl, 0) : null; }
+  if (!v.view || !Object.keys(shDayPx).length) return null; const D = shRef(); let s = 0;
+  for (const l of shLegs(v)) for (const h of l.holdings) { const x = shHoldDay(h, { ...v, moves: (v.moves || []).filter(m => m.leg === l.leg) }); if (x === null) return null; s += x; }
+  for (const m of (v.moves || []).filter(m => m.date === D)) { const pc = shPrev(m.sym); if (m.side === "sell" && pc) s += m.qty * (m.px - pc); s -= m.usd * .0015; }
+  return s;
+}
+const shDayPct = v => { const d = shDayPl(v), b = shNow(v) - (d || 0); return d === null || !b ? null : d / b * 100; };
+const spyMove = () => { const p = shPx.SPY, c = shPrev("SPY"); return p && c ? (p.p / c - 1) * 100 : null; };
 function realPct() {
   const st = data.bots.stocks, start = st && st.book ? Object.values(st.book).reduce((a, b) => a + (b.start || 0), 0) : 0;
   const t0 = startOf(), f = t0 ? flowSum(nyDate(t0)) : 0;
   return start && data.latest && data.latest.account ? (data.latest.account.equity - f) / start * 100 - 100 : null;
 }
+const realDay = () => { const P = (data.latest.positions || []).filter(p => p.kind === "stock"), t = P.reduce((s, p) => s + (p.today_usd || 0), 0), e = data.latest.account.equity; return liveAt && P.length ? t / (e - t) * 100 : null; };
 const shDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+// ---- the 5 intraday shadows, live: the same rules as bot/live/intraday.py, on the candles of today ----
+async function loadIntraFile() {
+  if (idBusy || !onShadow() || !cfg().token || Date.now() - idAt < (ID ? 6e5 : 6e4)) return; idBusy = true;
+  try { const j = await getFile("state/intraday.json"); if (j) ID = j; } catch (e) {} idAt = Date.now(); idBusy = false; if (ID && onShadow()) soft();
+}
+async function loadDayBars() {      // 5-minute candles of the 50 stocks: the full market up to 16 minutes ago, then the free live feed
+  const d = nyDate(Date.now()), now = Date.now(), open = +nyAt(d, "09:30"); idPlay();
+  if (!ID || !liveOn() || !onShadow() || !tradingDay(d) || now < open || ID.through >= d || now - idBarsAt < (now < +nyAt(d, "16:40") ? 30000 : 6e5) || document.visibilityState !== "visible") return;
+  idBarsAt = now; const q = `/v2/stocks/bars?symbols=${ID.symbols.join(",")}&timeframe=5Min&limit=10000&adjustment=split&start=${new Date(open).toISOString()}`;
+  try { const cut = now - 16 * 6e4, a = cut > open ? await alpData(q + `&end=${new Date(cut).toISOString()}&feed=sip`).catch(() => null) : null, b = await alpData(q + "&feed=iex"), out = {}, end = +closeAt(d);
+    for (const s of ID.symbols) { const A = (a && a.bars && a.bars[s] || []).filter(x => Date.parse(x.t) + 3e5 <= cut), last = A.length ? A[A.length - 1].t : "", B = (b.bars && b.bars[s] || []).filter(x => Date.parse(x.t) > (last ? Date.parse(last) : 0));
+      out[s] = [...A, ...B].filter(x => Date.parse(x.t) >= open && Date.parse(x.t) < end); }
+    idBars = { d, bars: out }; idKey = ""; idPlay(); soft(); } catch (e) { idBarsAt = now - 15000; }
+}
+const ID_RULES = {      // (candles with o h l c, yesterday's close) -> wanted position after every candle
+  gapgo: (B, pc) => B.map(() => pc && B[0].o / pc - 1 > .01 && B[0].c > B[0].o ? 1 : 0),
+  gapfill: (B, pc) => { let on = 0; const g = pc && B[0].o / pc - 1 < -.01; return B.map((b, i) => { if (i === 0 && g) on = 1; else if (pc && b.h >= pc) on = 0; return on; }); },
+  lasthour: B => { const y = B.length > 65 && B[65].c / B[0].o - 1 < -.02; return B.map((b, i) => i >= 65 && y ? 1 : 0); },
+  first30: B => { const y = B.length > 5 && B[5].c / B[0].o - 1 > .005; return B.map((b, i) => i >= 5 && y ? 1 : 0); },
+  orb30: B => { const F = B.slice(0, 6), hi = Math.max(...F.map(b => b.h)), lo = Math.min(...F.map(b => b.l)); let on = 0; return B.map((b, i) => { if (i >= 6 && b.c > hi) on = 1; else if (b.c < lo) on = 0; return on; }); } };
+const idCost = px => .0005 + .0000103 + .000166 / px;
+function idTrades(key, B, pc, stake, over, now) {      // one stock today; a trade without `out` is still open
+  const done = over ? B : B.filter(b => Date.parse(b.t) + 3e5 <= now); if (!done.length) return [];
+  const T = ID_RULES[key](done, pc), out = []; let money = stake, buy = null, hm = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
+  const close = (px, t, end, open) => { const b = B[buy], q = money / b.o, pl = q * (px - b.o) - money * idCost(b.o) - q * px * idCost(px); out.push({ in: hm(b.t), out: open ? null : hm(t), bp: b.o, sp: px, qty: q, usd: money, pl, pct: pl / money * 100, end }); money += pl; buy = null; };
+  for (let j = 0; j < B.length; j++) { const on = j > 0 && j - 1 < T.length && T[j - 1] > 0; if (on && buy === null) buy = j; else if (!on && buy !== null) close(B[j].o, B[j].t, false); }
+  if (buy !== null) { const l = B[B.length - 1]; close(l.c, Date.parse(l.t) + 3e5, over, !over); }
+  return out;
+}
+function idPlay() {      // replays today for all 5; the official result is worked out by the bot after the close
+  const d = nyDate(Date.now()); if (!ID || !idBars || idBars.d !== d || ID.through >= d) { idLive = null; return; }
+  const k = [idBarsAt, ID.updated, Math.floor(Date.now() / 3e4)].join(); if (k === idKey) return; idKey = k;
+  let prevDay = d; for (let i = 0; i < 12; i++) { prevDay = new Date(Date.parse(prevDay + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (tradingDay(prevDay)) break; }
+  const over = Date.now() >= +closeAt(d) + 6e4, out = {};
+  for (const [n, v] of Object.entries(ID.shadows)) { const L = [];
+    for (const s of ID.symbols) { const B = idBars.bars[s] || []; if (B.length < 1) continue; const pc = ID.through === prevDay ? ID.prev[s] : null;
+      for (const t of idTrades(v.key, B, pc, v.value / ID.symbols.length, over, Date.now())) L.push({ sym: s, d, ...t, why: idWhy(v.key, B, pc), sold: t.end ? "The day ended." : { gapfill: "It climbed back to yesterday's close: the gap is filled.", orb30: "It fell under the lowest price of its first 30 minutes." }[v.key] }); }
+    out[n] = { trades: L.sort((a, b) => a.in < b.in ? 1 : a.in > b.in ? -1 : a.sym < b.sym ? -1 : 1), pl: L.reduce((s, t) => s + t.pl, 0), open: L.filter(t => !t.out).length, noGap: ID.through !== prevDay }; }
+  idLive = { d, out, n: Object.values(idBars.bars).filter(b => b.length).length };
+}
+const idWhy = (k, B, pc) => { const g = x => (x >= 0 ? "+" : "") + (x * 100).toFixed(1) + "%", at = i => B[i] ? g(B[i].c / B[0].o - 1) : "";
+  return { gapgo: `It opened ${pc ? g(B[0].o / pc - 1) : ""} against yesterday and rose in the first 5 minutes.`, gapfill: `It opened ${pc ? g(B[0].o / pc - 1) : ""} against yesterday.`, lasthour: `One hour before the close it was ${at(65)} from its opening price.`,
+    first30: `It rose ${at(5)} in the first 30 minutes.`, orb30: "It closed above the highest price of its first 30 minutes." }[k]; };
+const idToday = v => idLive && idLive.d === shRef() ? Object.entries(idLive.out).filter(([n]) => ID.shadows[n].key === v.key).map(x => x[1])[0] || null : null;
+const ID_AT = { gapgo: "09:35", gapfill: "09:35", first30: "10:00", orb30: "10:05", lasthour: "15:00" };
+function idNext(v) {      // what an intraday shadow waits for at this moment, in the phone's own time
+  const d = nyDate(Date.now()), hm = t => nyAt(d, t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), at = ID_AT[v.key], t = idToday(v), late = HALF.includes(d) && v.key === "lasthour";
+  if (!tradingDay(d) || Date.now() >= +closeAt(d)) { let n = nextDay(d); while (!tradingDay(n)) n = nextDay(n); return `Next: ${shDay(n)} at ${nyAt(n, at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. It owns nothing overnight.`; }
+  if (late) return "It does nothing today: the market closes early.";
+  if (Date.now() < +nyAt(d, at)) return `Waits until ${hm(at)}, when it ${v.key === "orb30" ? "can start buying" : "decides"}.`;
+  return (v.key === "orb30" ? "Checks every 5 minutes for a new breakout. " : "It has decided for today. ") + (t && t.open ? `Sells ${t.open} open position${t.open > 1 ? "s" : ""} at the latest at the close, ${closeAt(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "It holds nothing now.");
+}
+
+// ---- one shadow: 5-minute candles of what it holds, for today's line ----
+async function loadShadowBars(n) {
+  const v = botShadows()[n]; if (!v || !v.view || !liveOn() || Date.now() - (shBarsAt[n] || 0) < 60000 || document.visibilityState !== "visible") return;
+  const S = [...new Set(shLegs(v).flatMap(l => l.holdings.map(h => h.sym)))]; if (!S.length) return; shBarsAt[n] = Date.now();
+  try { const j = await alpData(`/v2/stocks/bars?symbols=${S.join(",")}&timeframe=5Min&start=${nyAt(shRef(), "09:30").toISOString()}&limit=10000&feed=iex`);
+    Object.entries(j.bars || {}).forEach(([k, L]) => { shBars[k] = { d: shRef(), L: L.filter(b => nyDate(b.t) === shRef()) }; }); if (view === "shadow:" + n) soft(); } catch (e) {}
+}
+function shDayLine(v) {      // value of today's holdings through the day (what it sold today is left out)
+  const H = shLegs(v).flatMap(l => l.holdings).filter(h => shBars[h.sym] && shBars[h.sym].d === shRef() && shBars[h.sym].L.length); if (!H.length) return null;
+  const T = [...new Set(H.flatMap(h => shBars[h.sym].L.map(b => b.t)))].sort(), rest = shNow(v) - H.reduce((s, h) => s + h.qty * (shPrice(h, v) || 0), 0), at = H.map(h => { const L = shBars[h.sym].L; let i = -1; return t => { while (i + 1 < L.length && L[i + 1].t <= t) i++; return h.qty * (i < 0 ? L[0].o || L[0].c : L[i].c); }; });
+  const P = T.map(t => [Date.parse(t), rest + at.reduce((s, f) => s + f(t), 0)]); P.push([Date.now(), shNow(v)]); return P.length > 2 ? P : null;
+}
+
+// ---- pictures ----
+const shColors = ["#60a5fa", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#fb923c"];
+function lineChart(L, { h = 150, fmt = v => pct(v), zero = null, xt = null } = {}) {      // L: [{n, c, P: [[x, y]]}]
+  const all = L.flatMap(l => l.P); if (all.length < 2) return ""; const W = 340, X0 = Math.min(...all.map(p => p[0])), X1 = Math.max(...all.map(p => p[0])), ys = all.map(p => p[1]).concat(zero === null ? [] : [zero]); let a = Math.min(...ys), b = Math.max(...ys); const pad = (b - a) * .1 || Math.abs(b) * .01 || 1; a -= pad; b += pad;
+  const X = x => 4 + (W - 54) * (x - X0) / ((X1 - X0) || 1), Y = y => 8 + (h - 28) * (1 - (y - a) / (b - a));
+  return `<svg viewBox="0 0 ${W} ${h}" width="100%">${[0, 1, 2].map(i => { const v = a + pad + (b - a - 2 * pad) * i / 2; return `<line class="gl" x1="4" x2="${W - 50}" y1="${Y(v)}" y2="${Y(v)}" opacity=".5"/><text class="ax" x="${W - 2}" y="${Y(v) + 3.5}" text-anchor="end">${fmt(v)}</text>`; }).join("")}
+    ${zero === null ? "" : `<line x1="4" x2="${W - 50}" y1="${Y(zero)}" y2="${Y(zero)}" stroke="var(--dim)" stroke-dasharray="3 4"/>`}
+    ${L.filter(l => l.P.length > 1).map(l => `<path d="M${l.P.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" L")}" fill="none" stroke="${l.c}" stroke-width="2.2" stroke-linejoin="round"/>`).join("")}
+    ${L.filter(l => l.P.length).map(l => { const p = l.P[l.P.length - 1]; return `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.4" fill="${l.c}"/>`; }).join("")}
+    ${xt ? `<text class="ax" x="4" y="${h - 4}">${xt(X0)}</text><text class="ax" x="${W - 50}" y="${h - 4}" text-anchor="end">${xt(X1)}</text>` : ""}</svg>`;
+}
+const shX = d => Date.parse(d + "T14:40:00Z"), dm = x => new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), hmL = x => new Date(x).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function shHist(v) { const P = [[shX(v.start_date) - 6e4, 0], ...(v.history || []).map(h => [shX(h[0]), (h[1] / v.start - 1) * 100])]; if (shLive() || v.intra && idToday(v)) P.push([Date.now(), shPct(v)]); return P; }
+const shSpy = from => { const s = pxOf("SPY"); return s ? s.filter(x => x[0] >= from) : null; };
+const segs = (k, cur, L) => `<div class="seg">${L.map(([v, t]) => `<button data-shs="${k}:${v}" class="${v === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+const shStar = n => `<button class="starb${shStars().includes(n) ? " on" : ""}" data-star="${esc(n)}" aria-label="Favourite">${shStars().includes(n) ? "★" : "☆"}</button>`;
 function shBanner() {
   return shLive() ? `<div class="dim" style="font-size:12px;margin:0 6px 8px"><span class="up">● live prices</span> · every 5 s · virtual money, no orders</div>`
-    : `<div class="dim" style="font-size:12px;margin:0 6px 8px">⏸ Prices from the last bot run${data.bots.stocks ? " (" + ago(data.bots.stocks.updated) + ")" : ""} · virtual money, no orders</div>`;
+    : `<div class="dim" style="font-size:12px;margin:0 6px 8px">⏸ Prices from the last bot run${data.bots.stocks ? " (" + ago(data.bots.stocks.updated) + ")" : ""}${liveOn() ? "" : " · add your paper keys in Settings for live prices"} · virtual money, no orders</div>`;
 }
+const shDone = v => v.intra ? (v.trades || []) : (v.moves || []);
+function shStatus(n, v) {      // one line: what it is doing now
+  if (v.intra) { const t = idToday(v); return t && t.trades.length ? `${t.open} open now · ${t.trades.length - t.open} closed ${shToday()}` : idNext(v); }
+  if (!v.view) return "Details appear after the next bot run.";
+  const H = shLegs(v).flatMap(l => l.holdings), slots = shLegs(v).reduce((s, l) => s + l.slots, 0), D = shRef(), M = (v.moves || []).filter(m => m.date === D), near = shNear(v)[0];
+  const b = new Set(M.filter(m => m.side === "buy").map(m => m.sym)), s = new Set(M.filter(m => m.side === "sell").map(m => m.sym));
+  return [b.size || s.size ? `${shToday()} ${[b.size ? "bought " + [...b].slice(0, 3).join(", ") + (b.size > 3 ? ` +${b.size - 3}` : "") : "", s.size ? "sold " + [...s].slice(0, 3).join(", ") + (s.size > 3 ? ` +${s.size - 3}` : "") : ""].filter(Boolean).join("; ")}` : H.length ? H.length > slots ? `holds ${H.length} funds` : `holds ${H.length} of ${slots}` : "holds nothing, waits for a signal",
+    near && Math.abs(near.gap) < 3 ? `${near.h.sym} is ${near.hit ? "past" : Math.abs(near.gap).toFixed(1) + "% from"} its selling price` : ""].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase());
+}
+function shNear(v) {      // holdings with a known selling price, nearest first
+  if (v.intra || !v.view) return [];
+  return shLegs(v).flatMap(l => l.holdings.filter(h => h.out && shPrice(h, v)).map(h => { const px = shPrice(h, v), gap = (h.out / px - 1) * 100, st = h.stop ? (h.stop / px - 1) * 100 : null; return { h, l, px, gap, st, hit: h.dir === "above" ? px >= h.out : px <= h.out }; })).sort((a, b) => (b.hit - a.hit) || Math.abs(a.gap) - Math.abs(b.gap));
+}
+const pBadge = (v, d = 2) => v === null || v === undefined ? `<span class="dim">–</span>` : `<b class="${cls(v)}">${(v >= 0 ? "+" : "") + v.toFixed(d)}%</b>`;
+
+// ---- the list ----
 function shadowsView() {
-  const sh = shadows(), real = realPct(), names = Object.keys(sh);
-  const rows = names.map(n => [n, shPct(sh[n]), sh[n]]).sort((a, b) => b[1] - a[1]);
-  const newest = names.flatMap(n => (sh[n].moves || []).map(m => ({ ...m, n }))).sort((a, b) => a.date < b.date ? 1 : -1);
-  const lastDay = newest.length ? newest[0].date : null, today = newest.filter(m => m.date === lastDay);
-  const wait = Object.keys(SHADOW_NEW).filter(n => !sh[n]);
-  return shBanner()
-    + leagueCard() + `<div class="card" data-go="radar"><div class="row"><b>📡 Market radar ›</b></div><div class="dim" style="font-size:12px;margin-top:4px">What every shadow likes now and what it is close to buying.</div></div>` + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
-      ${real === null ? "" : `<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>🤖 Your real bot (paper)</b><b class="${cls(real)}">${pct(real)}</b></div>`}</div>`
-    + rows.map(([n, r, v]) => { const legs = (v.view || {}).legs || [], held = legs.reduce((s, l) => s + l.holdings.length, 0), last = (v.moves || []).slice(-1)[0];
-      const lm = last ? (v.moves || []).filter(m => m.date === last.date) : [], b = lm.filter(m => m.side === "buy").length, s = lm.length - b;
-      return `<div class="card" data-go="shadow:${esc(n)}"><div class="row"><b style="flex:1">${esc(n)} <span class="dim">›</span></b><span style="text-align:right"><b class="${cls(r)}">${pct(r)}</b><div class="dim" style="font-size:12px">${usd(shNow(v))}</div></span></div>
-        <div class="dim" style="font-size:12px;margin-top:4px">since ${shDay(v.start_date)}${v.view ? ` · ${held} holding${held === 1 ? "" : "s"}` : ""}${last ? ` · last moves ${shDay(last.date)}: ${[b ? b + " bought" : "", s ? s + " sold" : ""].filter(Boolean).join(", ")}` : ""}</div>
-        ${legs.length === 1 ? `<div class="why" style="font-size:12px;margin-top:6px">⏭ ${esc(legs[0].next)}</div>` : ""}
-        ${v.view ? "" : `<div class="dim" style="font-size:12px;margin-top:6px">Moves and next steps appear after the next bot run.</div>`}</div>`; }).join("")
-    + wait.map(n => `<div class="card" style="opacity:.75"><div class="row"><b>${esc(n)}</b><span class="tag">starts at the next run</span></div><div class="dim" style="font-size:12px;margin-top:4px">${esc(SHADOW_NEW[n])}</div></div>`).join("")
-    + (today.length ? `<div class="sh"><b>All shadow moves on ${shDay(lastDay)}</b><span class="dim">${today.length}</span></div><div class="card">${today.slice(0, 80).map(m => shMove(m, true)).join("")}</div>` : "")
-    + `<div class="card dim" style="font-size:12px">Not every shadow started on the same day, and a few weeks say little: compare them after 1–3 months. Every virtual trade pays 0.15% for costs. Trades are first noted at the live price, then set to the real opening price at the next run, the same price the tests used.</div>`;
+  const sh = allShadows(), names = Object.keys(sh), g = shSet("g", "all"), sort = shSet("s", "day"), look = shSet("l", "list"), stars = shStars();
+  if (!names.length) return shBanner() + `<div class="card empty">The shadows start at the next bot run.</div>`;
+  const R = names.map(n => ({ n, v: sh[n], day: shDayPct(sh[n]), tot: shPct(sh[n]) })), known = R.filter(r => r.day !== null), upN = known.filter(r => r.day > 0).length, up2 = R.filter(r => r.tot > 0).length;
+  const pick = R.filter(r => g === "all" || (g === "star" ? stars.includes(r.n) : shGroup(r.n) === g)), past = r => (SHC[r.n] || [])[5];
+  const key = { day: r => r.day === null ? -999 : r.day, tot: r => r.tot, past: r => past(r) === undefined ? -999 : past(r) }[sort]; pick.sort((a, b) => key(b) - key(a) || (a.n < b.n ? -1 : 1));
+  const wait = Object.keys(SHC).filter(n => !sh[n] && (g === "all" || shGroup(n) === g)), sp = spyMove(), rd = realDay(), rt = realPct();
+  const chip = (k, t, c) => `<button class="chip coin${g === k ? " on" : ""}" data-shs="g:${k}">${t} <span class="dim">${c}</span></button>`;
+  return shBanner() + `<div class="hero2"><div class="row"><b style="font-size:18px">👥 ${names.length} virtual accounts</b><span class="dim">${shToday()}</span></div>
+      ${known.length ? `<div class="alloc" style="height:12px"><i style="width:${upN / known.length * 100}%;background:var(--up)"></i><i style="width:${100 - upN / known.length * 100}%;background:var(--down)"></i></div><div class="row dim" style="font-size:12px"><span>${upN} up ${shToday()}</span><span>${known.length - upN} not up</span></div>` : ""}
+      <div class="kpis" style="margin-top:10px"><div class="kpi"><div class="dim">Your bot</div><div class="kv">${pBadge(rd)}</div><div class="dim" style="font-size:11px">since start ${rt === null ? "–" : pct(rt)}</div></div>
+        <div class="kpi"><div class="dim">S&P 500</div><div class="kv">${pBadge(sp)}</div><div class="dim" style="font-size:11px">${shToday()}</div></div>
+        <div class="kpi"><div class="dim">In profit</div><div class="kv">${up2} of ${names.length}</div><div class="dim" style="font-size:11px">since they started</div></div></div></div>
+    ${shFeed(sh)}
+    <div class="chips" style="margin:12px 0 8px">${chip("all", "All", names.length)}${chip("star", "★ Mine", stars.filter(n => sh[n]).length)}${Object.entries(SHG).map(([k, [i, t]]) => chip(k, i + " " + t, names.filter(n => shGroup(n) === k).length)).join("")}</div>
+    <div class="grid2" style="gap:8px">${segs("s", sort, [["day", "Today"], ["tot", "Total"], ["past", "Tests"]])}${segs("l", look, [["list", "☰ List"], ["map", "▦ Map"]])}</div>
+    ${sort === "past" ? `<div class="dim" style="font-size:12px;margin:0 6px 8px">Sorted by the past test on 2025-26, with 0.15% cost per trade (intraday: 0.05%).</div>` : ""}
+    ${g === "star" && !pick.length ? `<div class="card empty">Tap ☆ on a shadow to follow it here. With 2 or more you can compare them.</div>` : ""}
+    ${g === "star" && pick.length > 1 ? `<button class="btn ghost" data-go="shcmp" style="margin-bottom:8px">📈 Compare my ${pick.length} on one chart</button>` : ""}
+    ${look === "map" ? shMap(pick, sort) : pick.map(r => shCard(r, past(r))).join("")}
+    ${wait.length ? `<div class="sh"><b>Not started yet</b><span class="dim">${wait.length}</span></div><div class="card">${wait.map(n => `<div class="pos"><div class="row"><b>${esc(n)}</b><span class="tag">${shGroup(n) === "day" ? "starts after a market close" : "starts at a 16:40 run"}</span></div><div class="dim" style="font-size:12px;margin-top:3px">${esc(SHC[n][2])}</div>${shPast(n)}</div>`).join("")}</div>` : ""}
+    ${leagueCard()}<div class="card" data-go="radar"><div class="row"><b>📡 Market radar ›</b></div><div class="dim" style="font-size:12px;margin-top:4px">What every shadow likes now and what it is close to buying.</div></div>
+    <div class="card dim" style="font-size:12px">Not every shadow started on the same day, and a few weeks say little: compare them after 1–3 months. Every virtual trade pays 0.15% for costs (intraday 0.05%, as in their test). Trades are first noted at the live price, then set to the real opening price at the next run, the same price the tests used.</div>`;
+}
+const shPast = n => { const p = SHC[n]; return p && p[5] !== undefined ? `<div class="dim" style="font-size:12px;margin-top:3px">Past tests: 2023-24 ${pct1(p[3])}, 2025-26 ${pct1(p[5])} <span style="white-space:nowrap">(worst drop ${Math.min(p[4], p[6]).toFixed(0)}%)</span></div>` : ""; };
+const pct1 = v => (v >= 0 ? "+" : "") + v.toFixed(Math.abs(v) < 10 ? 1 : 0) + "%";
+function shCard({ n, v, day, tot }, past) {
+  const [ic] = SHG[shGroup(n)], line = shHist(v).map(p => p[1]);
+  return `<div class="card shc" data-go="shadow:${esc(n)}"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${ic} ${esc(n)}</b><div class="dim" style="font-size:12px;margin-top:3px">${esc(shStatus(n, v))}</div></div>${shStar(n)}</div>
+    <div class="shn"><div><div class="dim">Today</div>${pBadge(day)}</div><div><div class="dim">Since ${dm(shX(v.start_date))}</div>${pBadge(tot)}</div><div><div class="dim">Value</div><b>${usd(shNow(v))}</b></div><div style="flex:1;min-width:50px">${line.length > 2 ? spark(line, tot >= 0) : ""}</div></div>
+    ${shBar(v)}${shSet("s", "day") === "past" ? shPast(n) : ""}</div>`;
+}
+function shBar(v) {      // how the money is divided right now
+  if (v.intra || !v.view) return ""; const T = shNow(v), H = {}; shLegs(v).forEach(l => l.holdings.forEach(h => H[h.sym] = (H[h.sym] || 0) + h.qty * (shPrice(h, v) || 0)));
+  const L = Object.entries(H).sort((a, b) => b[1] - a[1]); if (!L.length) return "";
+  return `<div class="alloc" style="height:6px;margin:8px 0 5px">${L.map(([s, x], i) => `<i style="width:${Math.max(0, x / T * 100)}%;background:${shColors[i % 6]};opacity:${i < 6 ? 1 : .55}"></i>`).join("")}</div><div class="dim" style="font-size:11px">${L.slice(0, 4).map(([s, x]) => `${esc(s)} ${(x / T * 100).toFixed(0)}%`).join(" · ")}${L.length > 4 ? ` · ${L.length - 4} more` : ""}${T - L.reduce((s, x) => s + x[1], 0) > T * .03 ? ` · cash ${((1 - L.reduce((s, x) => s + x[1], 0) / T) * 100).toFixed(0)}%` : ""}</div>`;
+}
+function shMap(rows, sort) {
+  const f = { day: 2, tot: 10, past: 100 }[sort], val = r => sort === "day" ? r.day : sort === "tot" ? r.tot : (SHC[r.n] || [])[5];
+  return `<div class="shmap">${rows.map(r => { const x = val(r), a = x === null || x === undefined ? 0 : Math.min(1, Math.abs(x) / f); return `<div data-go="shadow:${esc(r.n)}" style="background:${a < .02 ? "var(--card)" : `rgba(${x > 0 ? "16,160,110" : "220,60,60"},${(.18 + a * .6).toFixed(2)})`}"><span>${SHG[shGroup(r.n)][0]} ${esc(shShort(r.n))}</span><b>${x === null || x === undefined ? "–" : pct1(x)}</b></div>`; }).join("")}</div>`;
+}
+function shFeed(sh) {      // what is happening now, newest first
+  const D = shRef(), E = [], soon = [];
+  for (const [n, v] of Object.entries(sh)) {
+    if (v.intra) { const t = idToday(v) || { trades: (v.trades || []).filter(t => t.d === D) }; t.trades.forEach(x => { E.push({ n, s: x.sym, k: "buy", at: x.in }); if (x.out) E.push({ n, s: x.sym, k: "sell", at: x.out, pl: x.pct }); }); }
+    else { (v.moves || []).filter(m => m.date === D && m.code !== "resize").forEach(m => E.push({ n, s: m.sym, k: m.side, at: m.code === "stop" ? "day" : "09:40", pl: m.pl_pct }));
+      shNear(v).filter(x => shLive() && (x.hit || Math.abs(x.gap) < 1 || x.st !== null && x.st > -1)).forEach(x => soon.push({ n, x })); } }
+  const T = {}; E.forEach(e => { const k = e.at + e.k + e.s; (T[k] = T[k] || { ...e, who: [] }).who.push(e.n); if (e.pl !== undefined && e.pl !== null) T[k].pl = e.pl; });
+  const L = Object.values(T).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.who.length - a.who.length || (a.s < b.s ? -1 : 1)), full = shSet("f", "0") === "1", d = nyDate(Date.now()), tm = t => t === "day" ? "in the day" : nyAt(D, t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  soon.sort((a, b) => (b.x.hit - a.x.hit) || Math.abs(a.x.gap) - Math.abs(b.x.gap)); if (!L.length && !soon.length) return "";
+  return `<div class="card"><div class="row"><b>⚡ What is happening</b><span class="dim">${L.length} move${L.length === 1 ? "" : "s"} ${shToday()}</span></div>
+    ${soon.slice(0, full ? 12 : 2).map(({ n, x }) => `<div class="fd" data-go="shadow:${esc(n)}"><span class="fdt">⏳</span><span style="flex:1"><b>${esc(x.h.sym)}</b> ${x.hit ? "is past its selling price" : x.st !== null && x.st > -1 ? `is ${Math.abs(x.st).toFixed(1)}% above its safety stop` : `is ${Math.abs(x.gap).toFixed(1)}% from its selling price`}<div class="dim" style="font-size:12px">${esc(shShort(n))}${x.hit ? " · sells at the next run if it closes there" : ""}</div></span></div>`).join("")}
+    ${L.slice(0, full ? 60 : 4).map(e => `<div class="fd" data-go="shadow:${esc(e.who[0])}"><span class="fdt">${tm(e.at)}</span><span style="flex:1"><b class="${e.k === "buy" ? "up" : "down"}">${e.k === "buy" ? "Bought" : "Sold"}</b> <b>${esc(e.s)}</b>${e.pl !== undefined && e.pl !== null ? ` <span class="${cls(e.pl)}">${pct(e.pl)}</span>` : ""}<div class="dim" style="font-size:12px">${esc(e.who.slice(0, 2).map(shShort).join(", "))}${e.who.length > 2 ? ` and ${e.who.length - 2} more` : ""}</div></span></div>`).join("")}
+    ${L.length > 4 || soon.length > 2 ? `<button class="btn ghost" data-shs="f:${full ? 0 : 1}" style="padding:8px;margin-top:8px;font-size:13px">${full ? "Show less" : "Show everything"}</button>` : ""}</div>`;
 }
 function shMove(m, withName) {
   const buy = m.side === "buy";
@@ -1142,33 +1355,101 @@ function shMove(m, withName) {
     <div class="dim" style="font-size:12px">${withName ? esc(m.n) + " · " : ""}${m.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} @ ${usd(m.px)}${m.pl_pct !== undefined && m.pl_pct !== null ? ` · result ${pct(m.pl_pct)} after costs` : ""}${m.live_px ? " · set to the real opening price at the next run" : ""}</div>
     ${m.why ? `<div class="why" style="font-size:13px;margin-top:3px">${esc(m.why)}</div>` : ""}</div>`;
 }
+
+// ---- one shadow ----
 function shadowPage(n) {
-  const v = shadows()[n]; if (!v) return `<div class="card empty">This shadow starts at the next bot run.</div>`;
-  const now = shNow(v), r = shPct(v), w = v.view, sec = (t, b) => `<div class="card"><b>${t}</b>${b}</div>`;
-  const pts = (v.history || []).map(h => h[1]); if (shLive()) pts.push(now);
-  const line = pts.length > 1 ? spark([v.start, ...pts], r >= 0) : "";
-  const M = (v.moves || []).slice().reverse(), S = M.filter(m => m.side === "sell" && m.pl !== undefined), won = S.filter(m => m.pl > 0).length;
-  const days = [...new Set(M.map(m => m.date))];
-  let out = `<div class="card"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button></div>${shBanner()}
-    <div class="hero2"><div class="gt" style="font-size:21px">${esc(n)}</div><div style="font-size:30px;font-weight:700;margin-top:6px">${usd(now)}</div>
-      <div class="${cls(r)}">${pct(r)} since ${shDay(v.start_date)}</div>${line ? `<div style="margin-top:8px">${line}</div>` : ""}
-      ${w && w.about ? `<div class="why" style="margin-top:10px">${esc(w.about)}</div>` : ""}</div>`;
+  const v = allShadows()[n], back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><span class="dim">${SHG[shGroup(n)].join(" ")}</span>${shStar(n)}</div></div>`;
+  if (!v) return back + `<div class="card empty">This shadow starts at the next bot run.</div>`;
+  const now = shNow(v), r = shPct(v), day = shDayPl(v), dp = shDayPct(v), w = v.view, tab = shSet("t", "now"), sec = (t, b) => `<div class="card"><b>${t}</b>${b}</div>`, about = v.about || w && w.about;
+  const dl = v.intra ? idLine(v) : shDayLine(v), HP = shHist(v), per = shSet("c", dl ? "day" : "all"), sp = shSpy(v.start_date), c1 = per === "day" && dl;
+  const chart = c1 ? lineChart([{ c: (dp || 0) >= 0 ? "var(--up)" : "var(--down)", P: dl }], { fmt: x => "$" + x.toFixed(Math.abs(dl[0][1]) > 100 ? 0 : 2), xt: hmL })
+    : HP.length > 2 ? lineChart([...(sp && sp.length > 1 ? [{ c: "#7c86a6", P: sp.map(x => [shX(x[0]), (x[1] / sp[0][1] - 1) * 100]) }] : []), { c: r >= 0 ? "var(--up)" : "var(--down)", P: HP }], { fmt: pct1, zero: 0, xt: dm }) + (sp && sp.length > 1 ? `<div class="pclg"><span><i style="background:${r >= 0 ? "var(--up)" : "var(--down)"}"></i>this shadow</span><span><i style="background:#7c86a6"></i>S&P 500</span></div>` : "") : `<div class="dim" style="padding:14px 0;text-align:center">The chart starts with the second day.</div>`;
+  let out = back + (v.intra ? `<div class="dim" style="font-size:12px;margin:0 6px 8px">${idToday(v) ? `<span class="up">● live</span> · candles of ${idLive.n} stocks, every 30 s` : `⏸ Result of ${shDay(ID.through)}`} · virtual money, no orders</div>` : shBanner())
+    + `<div class="hero2 ${(day || 0) < 0 ? "neg" : ""}"><div class="gt" style="font-size:21px">${esc(n)}</div><div class="hv" style="font-size:34px">${usd(now)}</div>
+      <div class="row"><span><span class="dim" style="font-size:12px">${shToday()}</span><br>${day === null ? "–" : `<b class="${cls(day)}">${day >= 0 ? "+" : ""}${usd(day)} (${pct(dp || 0)})</b>`}</span><span style="text-align:right"><span class="dim" style="font-size:12px">since ${dm(shX(v.start_date))}</span><br>${pBadge(r)}</span></div>
+      ${dl ? `<div style="margin-top:10px">${segs("c", c1 ? "day" : "all", [["day", "Today"], ["all", "Since it started"]])}</div>` : ""}${chart}
+      ${about ? `<div class="why" style="margin-top:8px">${esc(about)}</div>` : ""}</div>
+    ${segs("t", tab, [["now", "Now"], ["moves", v.intra ? "Trades" : "Moves"], ["rules", "Rules & tests"]])}`;
+  if (tab === "rules") return out + shRules(n, v, w, sec);
+  if (v.intra) return out + (tab === "now" ? idNow(v, sec) : idHistory(v));
   if (!w) return out + `<div class="card empty">The full details (holdings, moves, reasons, next steps) appear after the next bot run.</div>`;
-  out += `<div class="grid2"><div class="card stat"><div class="dim">Closed trades</div><div class="v">${S.length}</div><div class="dim">${S.length ? won + " with profit" : "none yet"}</div></div>
-    <div class="card stat"><div class="dim">Profit taken</div><div class="v ${cls(S.reduce((a, m) => a + m.pl, 0))}">${usd(S.reduce((a, m) => a + m.pl, 0))}</div><div class="dim">free cash ${usd(Math.max(0, v.cash))}</div></div></div>`;
-  out += sec("⏭ What it does next", w.legs.map(l => `<div class="why" style="margin-top:8px">${w.legs.length > 1 ? `<b>${esc(l.name)}:</b> ` : ""}${esc(l.next)}
-      ${l.switch && (l.switch.buy.length || l.switch.sell.length) ? `<div class="dim" style="font-size:12px;margin-top:3px">If it changed today: ${l.switch.sell.length ? "sell " + esc(l.switch.sell.join(", ")) : ""}${l.switch.sell.length && l.switch.buy.length ? "; " : ""}${l.switch.buy.length ? "buy " + esc(l.switch.buy.join(", ")) : ""}</div>` : ""}</div>`).join("")
-    + (w.resize ? `<div class="dim" style="font-size:12px;margin-top:8px">Its strategies are brought back to equal parts ${w.resize === "weekly" ? "once a week" : "once a month"}.</div>` : ""));
-  out += w.legs.map(l => `<div class="sh"><b>${w.legs.length > 1 ? esc(l.name) + " holds" : "Holdings"}</b><span class="dim">${l.holdings.length} of ${l.slots}</span></div>
-    <div class="card">${l.holdings.length ? l.holdings.map(h => { const px = shPrice(h, v), val = px ? h.qty * px : null, pl = val !== null && h.paid ? val - h.paid : null;
-      return `<div class="pos"><div class="row"><span class="sym" data-sym="${esc(h.sym)}">${esc(h.sym)} <span class="dim">›</span></span><span>${val === null ? "–" : usd(val)}${pl === null ? "" : ` · <b class="${cls(pl)}">${pl >= 0 ? "+" : ""}${usd(pl)} (${pct(pl / h.paid * 100)})</b>`}</span></div>
-        <div class="dim" style="font-size:12px">bought ${h.entry ? shDay(h.entry) : "–"}${h.paid ? " @ " + usd(h.paid / h.qty) : ""} · now ${px ? usd(px) : "–"}</div>
-        <div class="why" style="font-size:13px;margin-top:4px"><b>Why:</b> ${esc((h.why || [])[0] || "–")}</div>${(h.why || []).slice(1).map(x => `<div class="dim" style="font-size:12px">• ${esc(x)}</div>`).join("")}
-        <div class="why" style="font-size:13px;margin-top:4px"><b>Next:</b> ${esc(h.next || "–")}</div></div>`; }).join("") : `<div class="dim">Nothing right now. It waits for a signal.</div>`}</div>`).join("");
+  if (tab === "moves") return out + shMoves(v);
+  const sum = {}; w.legs.forEach(l => l.holdings.forEach(h => { const d = shHoldDay(h, { ...v, moves: (v.moves || []).filter(m => m.leg === l.leg) }); if (d !== null) sum[h.sym] = (sum[h.sym] || 0) + d; }));
+  const every = Object.entries(sum).map(([sym, d]) => ({ h: { sym }, d })).sort((a, b) => b.d - a.d), all = every.length > 10 ? [...every.slice(0, 5), ...every.slice(-5)] : every, mx = Math.max(...all.map(x => Math.abs(x.d)), .01);
+  if (all.length > 1) out += sec(`🧮 What moves it ${shToday()}`, all.map(({ h, d }) => `<div class="mv" data-sym="${esc(h.sym)}"><b style="width:54px">${esc(h.sym)}</b><div class="bar"><div style="${d >= 0 ? "left:50%" : "right:50%"};width:${Math.abs(d) / mx * 50}%;background:var(--${d >= 0 ? "up" : "down"})"></div></div><span class="${cls(d)}" style="width:66px;text-align:right">${Math.abs(d) < .005 ? "$0.00" : (d >= 0 ? "+" : "") + usd(d)}</span></div>`).join("") + (every.length > all.length ? `<div class="dim" style="font-size:12px;margin-top:6px">The 5 best and the 5 worst of ${every.length} stocks.</div>` : ""));
+  out += sec("⏭ What it does next", w.legs.map(l => `<div class="why" style="margin-top:8px">${w.legs.length > 1 ? `<b>${esc(l.name)}:</b> ` : ""}${esc(l.next)}${shSwitch(l)}</div>`).join("")
+    + (w.resize ? `<div class="dim" style="font-size:12px;margin-top:8px">Its strategies are brought back to equal parts ${w.resize === "weekly" ? "once a week" : "once a month"}.</div>`.replace("equal parts", new Set(w.legs.map(l => l.share)).size > 1 ? "their planned parts" : "equal parts") : ""));
+  out += w.legs.map(l => `<div class="sh"><b>${w.legs.length > 1 ? esc(l.name) + " holds" : "Holdings"}</b><span class="dim">${l.holdings.length}${l.holdings.length > l.slots ? "" : " of " + l.slots}</span></div>
+    <div class="card">${l.holdings.length ? l.holdings.map(h => shHolding(h, { ...v, moves: (v.moves || []).filter(m => m.leg === l.leg) })).join("") : `<div class="dim">Nothing right now. It waits for a signal.</div>`}</div>`).join("");
   const watch = w.legs.filter(l => l.watch.length);
   if (watch.length) out += sec("👀 What it is watching", watch.map(l => `${watch.length > 1 ? `<div class="dim" style="margin-top:8px">${esc(l.name)}</div>` : ""}${l.watch.map(x => `<div class="row" style="font-size:13px;margin-top:5px"><b data-sym="${esc(x.sym)}">${esc(x.sym)}</b><span class="dim" style="text-align:right">${esc(x.note)}</span></div>`).join("")}`).join(""));
-  out += `<div class="sh"><b>🔁 Every move</b><span class="dim">${M.length}</span></div>` + (days.length ? days.map(d => `<div class="card"><b>${shDay(d)}</b>${M.filter(m => m.date === d).map(m => shMove(m)).join("")}</div>`).join("") : `<div class="card empty">No moves yet.</div>`);
-  return out + sec("⚙️ Its rules", w.legs.map(l => `<div class="why" style="margin-top:8px"><b>${esc(l.name)}</b> (${Math.round(l.share * 100)}%): ${esc(l.how)}</div>`).join("")) + `<div class="dim" style="font-size:12px;margin:0 6px">Last checked ${shDay(w.checked)}, using prices up to the close of ${shDay(w.asof)}.</div>`;
+  return out + `<div class="dim" style="font-size:12px;margin:0 6px">Last checked ${shDay(w.checked)}, using prices up to the close of ${shDay(w.asof)}.</div>`;
+}
+function shSwitch(l) {
+  const S = l.switch, T = l.target && Object.entries(l.target); let o = "";
+  if (S && (S.buy.length || S.sell.length)) o += `<div class="dim" style="font-size:12px;margin-top:3px">If it changed today: ${S.sell.length ? "sell " + esc(S.sell.join(", ")) : ""}${S.sell.length && S.buy.length ? "; " : ""}${S.buy.length ? "buy " + esc(S.buy.join(", ")) : ""}</div>`;
+  if (T && T.length) o += `<div class="alloc" style="height:14px;margin:8px 0 4px">${T.map(([s, x], i) => `<i style="width:${x * 100}%;background:${shColors[i % 6]}"></i>`).join("")}</div><div class="dim" style="font-size:12px">Its choice with today's prices: ${T.map(([s, x], i) => `<span style="white-space:nowrap"><i class="dot" style="background:${shColors[i % 6]}"></i>${esc(s)} ${(x * 100).toFixed(0)}%</span>`).join(" ")}${T.reduce((s, x) => s + x[1], 0) < .97 ? " and the rest in cash" : ""}</div>`;
+  return o;
+}
+function shHolding(h, v) {
+  const px = shPrice(h, v), val = px ? h.qty * px : null, pl = val !== null && h.paid ? val - h.paid : null, d = shHoldDay(h, v), B = shBars[h.sym], x = shNear(v).find(y => y.h.sym === h.sym && y.h.out === h.out);
+  return `<div class="pos"><div class="row" data-sym="${esc(h.sym)}"><span class="sym" style="width:64px">${esc(h.sym)} <span class="dim">›</span></span><span style="flex:1">${B && B.d === shRef() && B.L.length > 1 ? spark(B.L.map(b => b.c), (d || 0) >= 0) : ""}</span><span style="text-align:right">${val === null ? "–" : usd(val)}${d === null ? "" : `<div class="${cls(d)}" style="font-size:12px">${shToday()} ${d >= 0 ? "+" : ""}${usd(d)}</div>`}</span></div>
+    <div class="row dim" style="font-size:12px;margin-top:2px"><span>bought ${h.entry ? shDay(h.entry) : "–"}${h.paid ? " @ " + usd(h.paid / h.qty) : ""} · now ${px ? usd(px) : "–"}</span>${pl === null ? "" : `<b class="${cls(pl)}">${pl >= 0 ? "+" : ""}${usd(pl)} (${pct(pl / h.paid * 100)})</b>`}</div>
+    ${x ? shExit(x) : ""}
+    <div class="why" style="font-size:13px;margin-top:4px"><b>Why:</b> ${esc((h.why || [])[0] || "–")}</div>${(h.why || []).slice(1).map(y => `<div class="dim" style="font-size:12px">• ${esc(y)}</div>`).join("")}
+    <div class="why" style="font-size:13px;margin-top:4px"><b>Next:</b> ${esc(h.next || "–")}</div></div>`;
+}
+function shExit(x) {      // how close the price is to the selling line, live
+  const buy = x.h.paid / x.h.qty, a = x.h.dir === "above", lo = a ? Math.min(buy, x.px) : x.h.stop && x.h.stop > x.h.out ? x.h.stop : x.h.out, hi = a ? x.h.out : Math.max(buy, x.px), f = Math.max(0, Math.min(1, (x.px - lo) / ((hi - lo) || 1)));
+  const line = a ? x.h.out : lo, g = (line / x.px - 1) * 100;
+  return `<div style="margin:8px 0 6px"><div class="exl"><i style="width:${(f * 100).toFixed(1)}%;background:${a ? "linear-gradient(90deg,var(--acc),var(--up))" : "linear-gradient(90deg,var(--down),var(--acc))"}"></i><u style="left:${(f * 100).toFixed(1)}%"></u></div>
+    <div class="row dim" style="font-size:11px"><span>${a ? "bought " + usd(buy) : (line === x.h.stop ? "safety stop " : "sells under ") + usd(line)}</span><span>${x.hit ? `<b class="warn">past its selling price</b>` : `${Math.abs(g).toFixed(1)}% to go`}</span><span>${a ? "sells above " + usd(x.h.out) : "now " + usd(x.px)}</span></div></div>`;
+}
+function shStat(L) { const W = L.filter(x => x > 0), S = L.filter(x => x <= 0), sum = a => a.reduce((s, x) => s + x, 0); return { n: L.length, won: W.length, sum: sum(L), aw: W.length ? sum(W) / W.length : 0, al: S.length ? sum(S) / S.length : 0 }; }
+const shStatCard = (s, u) => `<div class="kpis"><div class="kpi"><div class="dim">Closed</div><div class="kv">${s.n}</div><div class="dim" style="font-size:11px">${s.n ? Math.round(s.won / s.n * 100) + "% won" : "none yet"}</div></div><div class="kpi"><div class="dim">Profit taken</div><div class="kv ${cls(s.sum)}">${usd(s.sum)}</div><div class="dim" style="font-size:11px">after costs</div></div><div class="kpi"><div class="dim">Average</div><div class="kv" style="font-size:12px"><span class="up">+${u(s.aw)}</span> <span class="down">${u(s.al)}</span></div><div class="dim" style="font-size:11px">win and loss</div></div></div>`;
+function shMoves(v) {
+  const M = (v.moves || []).slice().reverse(), f = shSet("m", "all"), F = M.filter(m => f === "all" || m.side === f), days = [...new Set(F.map(m => m.date))];
+  return shStatCard(shStat(M.filter(m => m.side === "sell" && m.pl !== undefined).map(m => m.pl)), x => "$" + Math.abs(x).toFixed(2)).replace('<span class="down">$', '<span class="down">-$') + `<div style="margin-top:10px">${segs("m", f, [["all", "All"], ["buy", "Buys"], ["sell", "Sells"]])}</div>`
+    + (days.length ? days.map(d => `<div class="card"><b>${shDay(d)}</b>${F.filter(m => m.date === d).map(m => shMove(m)).join("")}</div>`).join("") : `<div class="card empty">No moves yet.</div>`);
+}
+function shRules(n, v, w, sec) {
+  const p = SHC[n], rows = p && p[5] !== undefined ? [["2023-24", p[3], p[4]], ["2025-26", p[5], p[6]]] : [], spy = SHSPY;
+  return sec("⚙️ Its rules", v.intra ? `<div class="why" style="margin-top:8px">${esc(v.how)}</div><div class="dim" style="font-size:12px;margin-top:8px">Looks only at these 50 stocks, the most traded in the US, chosen again every month: ${ID.symbols.map(esc).join(", ")}.</div>` : ((w || {}).legs || []).map(l => `<div class="why" style="margin-top:8px"><b>${esc(l.name)}</b> (${Math.round(l.share * 100)}%): ${esc(l.how)}</div>`).join(""))
+    + (rows.length ? sec("🧪 How it did in our tests", `<table class="tbl"><tr class="dim"><td>Years</td><td style="text-align:right">Profit</td><td>Worst drop</td></tr>${rows.map(([y, a, d], i) => `<tr><td>${y}${spy ? `<div class="dim" style="font-size:11px">S&P 500 ${pct1(spy[i * 2])}, drop ${spy[i * 2 + 1].toFixed(0)}%</div>` : ""}</td><td style="text-align:right"><b class="${cls(a)}">${pct1(a)}</b></td><td class="down">${d.toFixed(0)}%</td></tr>`).join("")}</table>
+      <div class="dim" style="font-size:12px;margin-top:8px">${v.intra ? "All 20 intraday strategies we tested lost money in 2025-26. These 5 lost the least. They are here to watch, not because they work." : `With 0.15% cost per trade. These numbers look better than reality: companies that disappeared are missing from the data, and some strategies were chosen because of these same years.`}</div>`) : "");
+}
+
+// ---- pages of the intraday shadows ----
+function idLine(v) {      // profit of the day, minute by minute, from its trades and the candles
+  const t = idToday(v); if (!t || !t.trades.length) return null; const X = Math.max(...Object.values(idBars.bars).map(b => b.length)), ref = Object.values(idBars.bars).find(b => b.length === X), tm = b => new Date(b.t).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
+  const M = {}; ID.symbols.forEach(s => { M[s] = {}; (idBars.bars[s] || []).forEach(b => M[s][tm(b)] = b.c); }); const last = {};
+  const P = ref.map(b => { const h = tm(b); let s = 0; t.trades.forEach((x, i) => { if (h < x.in) return; if (x.out && h >= x.out) { s += x.pl; return; } const px = M[x.sym][h] || last[i] || x.bp; last[i] = px; s += x.qty * (px - x.bp) - x.usd * idCost(x.bp); }); return [Date.parse(b.t), v.value + s]; });
+  P.push([Math.min(Date.now(), +closeAt(idLive.d)), v.value + t.pl]); return P.length > 2 ? P : null;
+}
+const nyLoc = (d, t) => nyAt(d, t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const idRow = t => `<div class="pos"><div class="row"><span><span class="sym" data-sym="${esc(t.sym)}">${esc(t.sym)}</span> <span class="dim" style="font-size:12px">${nyLoc(t.d, t.in)} ${t.out ? "to " + nyLoc(t.d, t.out) : "· open now"}</span></span><b class="${cls(t.pl)}">${t.pl >= 0 ? "+" : ""}${usd(t.pl)} (${pct(t.pct)})</b></div>
+  <div class="dim" style="font-size:12px">${usd(t.usd)} in · ${usd(t.bp)} → ${usd(t.sp)}</div><div class="why" style="font-size:13px;margin-top:2px">${esc(t.why || "")}${t.out && t.sold ? " " + esc(t.sold) : ""}</div></div>`;
+function idNow(v, sec) {
+  const t = idToday(v), done = t ? null : (v.trades || []).filter(x => x.d === ID.through); let o = sec("⏭ What it does next", `<div class="why" style="margin-top:8px">${esc(idNext(v))}</div>${t && t.noGap && /^gap/.test(v.key) ? `<div class="warn" style="font-size:12px;margin-top:6px">Yesterday's closing prices are not in yet, so today's trades appear only after the close.</div>` : ""}${liveOn() ? "" : `<div class="dim" style="font-size:12px;margin-top:6px">Add your paper keys in Settings to follow it live during the day.</div>`}`);
+  if (t) { const A = t.trades.filter(x => !x.out), B = t.trades.filter(x => x.out);
+    o += `<div class="sh"><b>Open now</b><span class="dim">${A.length}</span></div><div class="card">${A.length ? A.map(idRow).join("") : `<div class="dim">Nothing open.</div>`}</div>` + (B.length ? `<div class="sh"><b>Closed ${shToday()}</b><span class="dim">${B.length}</span></div><div class="card">${B.map(idRow).join("")}</div>` : "") + `<div class="dim" style="font-size:12px;margin:0 6px">Worked out on this phone, live. The official result is saved about 30 minutes after the close and can differ by a few cents.</div>`; }
+  else o += `<div class="sh"><b>${shDay(ID.through)}</b><span class="dim">${done.length} trade${done.length === 1 ? "" : "s"}</span></div><div class="card">${done.length ? done.slice().reverse().map(idRow).join("") : `<div class="dim">No stock met its rule that day.</div>`}</div>`;
+  return o;
+}
+function idHistory(v) {
+  const T = (v.trades || []).slice().reverse(), days = [...new Set(T.map(t => t.d))];
+  return shStatCard(shStat(T.map(t => t.pl)), x => "$" + Math.abs(x).toFixed(2)).replace('<span class="down">$', '<span class="down">-$') + (days.length ? days.map(d => { const L = T.filter(t => t.d === d), s = L.reduce((a, t) => a + t.pl, 0); return `<div class="sh"><b>${shDay(d)}</b><b class="${cls(s)}">${s >= 0 ? "+" : ""}${usd(s)}</b></div><div class="card">${L.map(idRow).join("")}</div>`; }).join("") : `<div class="card empty">No trades yet.</div>`);
+}
+
+// ---- compare favourites ----
+function shCompare() {
+  const sh = allShadows(), N = shStars().filter(n => sh[n]).slice(0, 6), back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b>📈 Compare</b></div></div>`;
+  if (!N.length) return back + `<div class="card empty">Tap ☆ on the shadows you want to compare.</div>`;
+  const from = N.map(n => sh[n].start_date).sort().pop(), L = N.map((n, i) => { const H = (sh[n].history || []).filter(h => h[0] >= from), b = H.length ? H[0][1] : sh[n].start; return { n, c: shColors[i], P: [...H.map(h => [shX(h[0]), (h[1] / b - 1) * 100]), [Date.now(), (shNow(sh[n]) / b - 1) * 100]] }; });
+  const sp = shSpy(from); if (sp && sp.length) L.push({ n: "S&P 500", c: "#7c86a6", P: [...sp.map(x => [shX(x[0]), (x[1] / sp[0][1] - 1) * 100]), ...(shPx.SPY ? [[Date.now(), (shPx.SPY.p / sp[0][1] - 1) * 100]] : [])] });
+  const S = L.map(l => { let pk = 0, dd = 0; l.P.forEach(p => { pk = Math.max(pk, p[1]); dd = Math.min(dd, ((100 + p[1]) / (100 + pk) - 1) * 100); }); return { ...l, r: l.P[l.P.length - 1][1], dd }; }).sort((a, b) => b.r - a.r);
+  return back + `<div class="card"><div class="dim" style="font-size:12px;margin-bottom:6px">All from the same day, ${shDay(from)}. ${shStars().length > 6 ? "Your first 6 favourites." : ""}</div>${lineChart(L, { h: 210, fmt: pct1, zero: 0, xt: dm })}</div>
+    <div class="card">${S.map(l => `<div class="pos" ${sh[l.n] ? `data-go="shadow:${esc(l.n)}"` : ""}><div class="row"><span><i class="dot" style="background:${l.c}"></i><b>${esc(l.n)}</b></span>${pBadge(l.r)}</div><div class="dim" style="font-size:12px">worst drop ${l.dd.toFixed(1)}%${sh[l.n] && shDayPct(sh[l.n]) !== null ? ` · ${shToday()} ${pct(shDayPct(sh[l.n]))}` : ""}</div></div>`).join("")}</div>`;
 }
 function reportCards() {
   const book = Object.entries(bookNow());
@@ -1811,7 +2092,7 @@ async function loadRadar() {
 }
 async function loadRadarPx() {      // the newest trade of all ~2,300 stocks: a handful of requests, once a minute
   if (view !== "radar" || !liveOn() || !RD || !RD.map || rdPxBusy || document.visibilityState !== "visible" || Date.now() - rdPxAt < (streamHours() ? 60000 : 9e5)) return;
-  rdPxBusy = true; const S = RD.map.map(m => m[0]).concat(RD.legs.some(l => l.kind === "trend") ? ["SPY"] : []), parts = []; for (let i = 0; i < S.length; i += 450) parts.push(S.slice(i, i + 450));
+  rdPxBusy = true; const S = [...new Set([...RD.map.map(m => m[0]), ...(RD.legs.some(l => l.kind === "trend") ? ["SPY"] : []), ...RD.legs.filter(l => l.kind === "mix").flatMap(l => l.rows.map(r => r.s))])], parts = []; for (let i = 0; i < S.length; i += 450) parts.push(S.slice(i, i + 450));
   try { (await Promise.all(parts.map(x => alpData(`/v2/stocks/trades/latest?symbols=${x.join(",")}&feed=iex`)))).forEach(j => Object.entries(j.trades || {}).forEach(([k, t]) => { if (nyDate(t.t) > RD.asof) rdPx[k] = t.p; })); rdPxAt = Date.now(); rdDrawn = ""; }
   catch (e) { rdPxAt = Date.now() - 30000; }
   rdPxBusy = false; soft();
@@ -1851,15 +2132,17 @@ function radarView() {
 }
 function rdLeg(L) {
   const open = rdSet("o_" + L.leg, L.real ? "1" : "0") === "1", H = rdHeld(L), free = L.slots - H.size;
-  const sum = L.kind === "trend" ? "" : L.kind === "rank" ? "Top 5: " + L.rows.slice(0, 5).map(r => r.s).join(", ") : `${L.fired} signal${L.fired === 1 ? "" : "s"} at the last close · ${L.close} within 3%`;
+  const sum = L.kind === "trend" ? "" : L.kind === "mix" ? (L.when === "fixed" ? "Fixed parts: " : "Would hold now: ") + (L.rows.filter(r => r.w > 0).map(r => `${r.s} ${(r.w * 100).toFixed(0)}%`).join(", ") || "only cash") : L.kind === "rank" ? "Top 5: " + L.rows.slice(0, 5).map(r => r.s).join(", ") : `${L.fired} signal${L.fired === 1 ? "" : "s"} at the last close${L.rows.some(r => r.at) || !L.rows.some(r => r.v) ? ` · ${L.close} within 3%` : ""}`;
   const chg = r => { const p = rdPx[r.s]; return p ? `<span class="${cls(p / r.px - 1)}" style="font-size:12px">${pct((p / r.px - 1) * 100)}</span>` : ""; };
   let b = "";
   if (open && L.kind === "trend") { const px = rdNow("SPY", L.px), g = (px / L.at - 1) * 100; b = `<div class="why" style="margin-top:8px">S&P 500 fund (SPY) at <b>${usd(px)}</b>, <b class="${cls(g)}">${pct(g)}</b> from its 200-day average of ${usd(L.at)}. ${g > 0 ? "Above it: it holds stocks." : "Below it: it holds bonds."}</div>`; }
+  if (open && L.kind === "mix") b = L.rows.map(r => `<div class="rk" data-sym="${esc(r.s)}"><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${esc(r.v || "")}</span>${chg(r)}<b style="width:44px;text-align:right">${r.w > 0 ? (r.w * 100).toFixed(0) + "%" : "–"}</b></div>`).join("")
+    + `<div class="dim" style="font-size:12px;margin-top:8px">${L.when === "fixed" ? "Always the same funds. Once a month they are brought back to these parts." : `It changes its funds only at the monthly switch (${shDay(nyDate(nextSwitch()))}).`}</div>`;
   if (open && L.kind === "rank") b = L.rows.map((r, i) => `${i === 5 ? `<div class="cutl"><span>only the 5 above are bought</span></div>` : ""}<div class="rk" data-sym="${esc(r.s)}"><span class="dim" style="width:26px">#${r.r}</span><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${esc(r.v)}</span>${chg(r)}${H.has(r.s) ? '<span class="mini keep">held</span>' : i < 5 ? '<span class="mini" style="color:var(--up)">wants</span>' : ""}</div>`).join("")
     + `<div class="dim" style="font-size:12px;margin-top:8px">${L.when === "monthly" ? `It changes stocks only at the monthly switch (${shDay(nyDate(nextSwitch()))}). The order can still change until then.` : "Ranked again at the last close of the week, traded at the first run of the next week."}</div>`;
   if (open && L.kind === "signal") { const near = rdCloseOf(L, H), sig = L.rows.filter(r => r.st === "signal");
     b = (sig.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Signal at the close of ${shDay(RD.asof)}</div>${sig.map(r => `<div class="rk" data-sym="${esc(r.s)}"><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${H.has(r.s) ? "bought" : "not bought: other signals were stronger or no free place"}</span>${chg(r)}</div>`).join("")}` : "")
-      + (near.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Close to a signal</div>${near.map(x => `<div class="rk" data-sym="${esc(x.s)}"><b style="width:56px">${esc(x.s)}</b><div class="bar" style="flex:1"><i style="width:${x.hit ? 100 : Math.max(3, 100 - Math.abs(x.gap) * 10)}%;background:${x.hit ? "var(--up)" : "var(--acc)"}"></i></div><span style="text-align:right;font-size:12px">${rdGap(x)}<div class="dim">${x.dir} ${usd(x.at)}</div></span></div>`).join("")}` : `<div class="dim" style="margin-top:8px">No stock is within reach of a signal today.</div>`); }
+      + (near.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Close to a signal</div>${near.map(x => `<div class="rk" data-sym="${esc(x.s)}"><b style="width:56px">${esc(x.s)}</b><div class="bar" style="flex:1"><i style="width:${x.hit ? 100 : Math.max(3, 100 - Math.abs(x.gap) * 10)}%;background:${x.hit ? "var(--up)" : "var(--acc)"}"></i></div><span style="text-align:right;font-size:12px">${rdGap(x)}<div class="dim">${x.dir} ${usd(x.at)}</div></span></div>`).join("")}` : (() => { const N = L.rows.filter(r => r.st === "near" && !r.at && r.v && !H.has(r.s)).slice(0, 8); return N.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Close to a signal</div>${N.map(r => `<div class="rk" data-sym="${esc(r.s)}"><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${esc(r.v)}</span>${chg(r)}</div>`).join("")}` : `<div class="dim" style="margin-top:8px">No stock is within reach of a signal today.</div>`; })()); }
   return `<div class="card"><div data-rdo="${L.leg}" style="cursor:pointer"><div class="row"><span class="sym">${L.real ? legIcon(L.leg) : "👥"} ${esc(L.name)}</span><span><span class="tag">${rdWho(L)}</span> <span class="dim">${open ? "▾" : "▸"}</span></span></div>
       <div class="dim" style="font-size:12px;margin-top:4px">${sum}${L.kind === "signal" && H.size ? ` · holds ${H.size} of ${L.slots}` : ""}</div></div>
     ${open ? `<div class="dim" style="margin-top:8px;font-size:13px">${esc(L.how)}</div>${b}` : ""}</div>`;
@@ -2092,7 +2375,7 @@ function whyView() {
 // ======================= SHADOW LEAGUE =======================
 const LEAGUE_DAYS = 60;      // trading days before anything can be promoted (about 3 months)
 function league() {
-  const sh = shadows(), names = Object.keys(sh).filter(n => (sh[n].history || []).length); if (!names.length) return null;
+  const sh = allShadows(), names = Object.keys(sh).filter(n => (sh[n].history || []).length); if (!names.length) return null;
   const starts = names.map(n => sh[n].start_date).sort(), first = starts[0], old = names.filter(n => tdays(first, sh[n].start_date) <= 10), from = old.map(n => sh[n].start_date).sort().pop();
   const realAll = {}; ((data.bots.stocks || {}).history || []).forEach(([t, v]) => realAll[nyDate(t)] = v);
   const stat = pts => { const v = pts.map(p => p[1]); if (v.length < 1 || !v[0]) return null; let pk = v[0], dd = 0; v.forEach(x => { pk = Math.max(pk, x); dd = Math.min(dd, x / pk - 1); }); return { ret: (v[v.length - 1] / v[0] - 1) * 100, dd: dd * 100 }; };
@@ -2122,9 +2405,9 @@ function leagueView() {
         <span style="text-align:right;white-space:nowrap"><b class="${cls(x.ret)}">${pct(x.ret)}</b> <span class="dim" style="font-size:12px">· ${x.dd.toFixed(1)}% · ${x.score.toFixed(1)}</span></span></div>
         ${!x.real && L.days >= LEAGUE_DAYS ? `<div class="dim" style="font-size:11px">${x.ok ? "✓ passed every check" : "✗ missing: " + x.checks.filter(c => !c[1]).map(c => c[0]).join(" · ") || ""}</div>` : ""}</div>`; }).join("")}</div>
     ${L.fresh.length ? `<div class="card"><b>🌱 Joined later, ranked when they catch up</b>${L.fresh.map(n => `<div class="pos" data-go="shadow:${esc(n)}">${esc(n)}</div>`).join("")}</div>` : ""}
-    <div class="card"><b>📏 The rules, fixed on 22 December 2026</b><div class="why">Score = profit in % minus half of the worst drop. All are compared on exactly the same days, at the prices of the bot's daily run.</div>
+    <div class="card"><b>📏 The rules, fixed on 22 December 2026</b><div class="why">Score = profit in % minus half of the worst drop. All are compared on exactly the same days, at the prices of the bot's daily run (the intraday ones: at the close).</div>
       <div class="why">To pass, a shadow needs: at least ${LEAGUE_DAYS} trading days, more profit than your real bot and the S&P 500, and a worst drop at most 5 points bigger than the real bot's.</div>
-      <div class="why">With 20 shadows, one or two can pass by luck alone. Passing means "worth a closer look". Nothing changes in your bot unless you decide it.</div></div>`;
+      <div class="why">With ${L.rows.length + L.fresh.length} shadows, two or three can pass by luck alone. Passing means "worth a closer look". Nothing changes in your bot unless you decide it.</div></div>`;
 }
 
 // ======================= STRATEGY HEALTH =======================
@@ -2569,7 +2852,7 @@ let lastDrawn = null, shownView = null, fromPop = false, depth = 0;
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", e => { fromPop = true; const S = e.state || {}; depth = S.depth || 0; view = S.view || "home"; render(); scrollTo(0, S.y || 0); });
 function go(v) { if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = v; render(); scrollTo(0, 0); }
-const tabOf = v => v === "why" ? "home" : v === "watch" || v === "radar" ? "plan" : v === "league" ? "shadow" : ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
+const tabOf = v => v === "why" ? "home" : v === "watch" || v === "radar" ? "plan" : v === "league" || v === "shcmp" ? "shadow" : ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
 // changes only what is different on the screen: no blinking, nothing jumps, side-scrolled rows stay where they are
 function morph(a, b) {
   if (a.isEqualNode(b)) return;
@@ -2601,6 +2884,7 @@ function render(gentle) {
   else if (view.startsWith("strategy:")) html += stratPage(view.slice(9));
   else if (view.startsWith("shadow:")) html += shadowPage(view.slice(7));
   else if (view === "why") html += whyView();
+  else if (view === "shcmp") html += shCompare();
   else if (view === "league") html += leagueView();
   else if (view === "watch") html += watchView();
   else if (view === "radar") html += radarView();
@@ -2624,7 +2908,9 @@ function render(gentle) {
   open("sym", "sym:"); open("trade", "trade:"); open("strat", "strategy:");
   document.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { ctlPick = el.dataset.use; vib(); go("ctl"); });
   open("go", "");
-  if (view.startsWith("shadow")) loadShadowPx();
+  if (onShadow()) loadShadowPx();
+  document.querySelectorAll("[data-star]").forEach(b => b.onclick = e => { e.stopPropagation(); vib(); const n = b.dataset.star, S = shStars(); LS.setItem("tb_sh_stars", (S.includes(n) ? S.filter(x => x !== n) : [...S, n]).join("|")); render(true); });
+  document.querySelectorAll("[data-shs]").forEach(b => b.onclick = e => { e.stopPropagation(); vib(); const [k, v] = b.dataset.shs.split(":"); LS.setItem("tb_sh_" + k, v); render(true); });
   if (view === "home") wireChart();
   if (view === "radar") wireRadar();
   if (view.startsWith("sym:")) wirePriceChart();
