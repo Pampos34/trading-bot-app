@@ -132,5 +132,7 @@
       put($1(r, "#lsheet"), sheet(c));
     },
     leave() { const b = document.getElementById("lchart"); if (b && b._c) { try { b._c.remove(); } catch (e) {} b._c = null; } } };
-  let key2 = ""; DK.lab = { rules: RULES, get U() { return U; } };
+  // the same rows for the live view: judged once in 30 seconds
+  function rows() { loadPast(); const k = [FP && FP.made, cost(), Math.floor(Date.now() / 3e4), Object.keys(allShadows()).length].join(); if (k !== key) { key = k; U = build(); } return U; }
+  let key2 = ""; DK.lab = { rules: RULES, rows, get U() { return U; } };
 })();

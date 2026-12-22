@@ -54,7 +54,7 @@
     const days = []; for (let d = CLEAN, i = 0; i < 400; d = nextDay(d), i++) { if (!tradingDay(d)) continue; const due = nyAt(d, "09:40").getTime() + 36e5 < Date.now(), r = by[d]; if (!due && !r) break; days.push({ d, ok: !!r && r.code === 0, r, why: !r ? "No record of a run was saved" : r.code !== 0 ? r.reason || "The run stopped with an error" : "" }); }
     let streak = 0; days.forEach(x => streak = x.ok ? streak + 1 : 0); return { days, streak, by, all: L };
   }
-  DK.runs = runs;
+  DK.runs = runs; DK.table = table;
   const cleanGrid = R => { const s = R ? R.streak : 0, L = R ? R.days.slice(-s || R.days.length).slice(-20) : []; return `<div class="days">${[...Array(20)].map((_, i) => { const x = s ? L[i] : null; return `<i class="${x ? "ok" : ""}" data-tip="${x ? shDay(x.d) + "|Finished and saved" : "Day " + (i + 1)}">${x ? "✓" : i + 1}</i>`; }).join("")}</div>`; };
 
   // ---------- OVERVIEW ----------

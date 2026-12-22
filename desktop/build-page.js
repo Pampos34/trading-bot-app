@@ -13,11 +13,11 @@ swap("const a = document.createElement(\"a\"); a.href = URL.createObjectURL(new 
 h = h.replace(/on this phone/g, "on this PC").replace(/\bTap\b(?= |<)/g, "Click").replace(/([ >])tap (?=for|to |a |☆|↻)/g, "$1click ");
 const lwc = "lightweight-charts.standalone.production.js";
 const end = h.lastIndexOf("</body>"); if (end < 0) throw new Error("no </body>");
-h = h.slice(0, end) + `<script src="${lwc}"></script>\n<script src="desktop.js"></script>\n<script src="pages.js"></script>\n<script src="lab.js"></script>\n<script>DK.start();</script>\n` + h.slice(end);
+h = h.slice(0, end) + `<script src="${lwc}"></script>\n<script src="desktop.js"></script>\n<script src="pages.js"></script>\n<script src="lab.js"></script>\n<script src="live.js"></script>\n<script>DK.start();</script>\n` + h.slice(end);
 swap("</head>", `<link rel="stylesheet" href="desktop.css">\n<script>window.DKN = (t, o) => DKB.notify(t, (o && o.body) || ""); Object.defineProperty(window, "PushManager", { value: undefined, configurable: true }); delete window.PushManager;</script>\n</head>`);
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT);
 fs.writeFileSync(path.join(OUT, "index.html"), h);
-for (const f of ["desktop.js", "pages.js", "lab.js", "desktop.css", "widget.html"]) fs.copyFileSync(path.join(D, "src", f), path.join(OUT, f));
+for (const f of ["desktop.js", "pages.js", "lab.js", "live.js", "desktop.css", "widget.html"]) fs.copyFileSync(path.join(D, "src", f), path.join(OUT, f));
 fs.copyFileSync(path.join(D, "node_modules", "lightweight-charts", "dist", lwc), path.join(OUT, lwc));
 for (const f of ["icon.svg", "icon-192.png"]) fs.copyFileSync(path.join(D, "..", f), path.join(OUT, f));
 console.log("page ready", (h.length / 1024).toFixed(0) + " KB");
