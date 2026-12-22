@@ -9,7 +9,7 @@ async function boot(sc) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tb-")), F = make(NOW), errs = [];
   const app = await _electron.launch({ ...(EXE ? { executablePath: EXE, args: [] } : { args: [path.join(__dirname, ".."), ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }), env: { ...process.env, TB_USERDATA: dir, TB_TEST: "1", TB_SMOKE: EXE ? "1" : "", TZ: "Europe/Athens" } });
   // every https address answers from the made-up data: nothing in this test reaches the internet
-  const srv = http.createServer((q, res) => { const u = new URLSearchParams(q.url.slice(2)).get("u"), a = F.answer(u, q.method, sc); if (!a) { res.writeHead(599); return res.end(); } res.writeHead(a.status, { ...a.headers, ...(a.contentType ? { "content-type": a.contentType } : {}) }); res.end(a.body); });
+  const srv = http.createServer((q, res) => { const late = process.env.TB_LATE ? 1500 : 0, u = new URLSearchParams(q.url.slice(2)).get("u"), a = F.answer(u, q.method, sc); if (!a) { res.writeHead(599); return res.end(); } setTimeout(() => { res.writeHead(a.status, { ...a.headers, ...(a.contentType ? { "content-type": a.contentType } : {}) }); res.end(a.body); }, late); });
   await new Promise(r => srv.listen(0, "127.0.0.1", r)); after.push(() => srv.close());
   await app.evaluate(async ({ session, net, app }, port) => { await app.whenReady(); session.defaultSession.protocol.handle("https", async q => { const r = await net.fetch(`http://127.0.0.1:${port}/?u=${encodeURIComponent(q.url)}`, { method: q.method }); return r.status === 599 ? Response.error() : r; }); }, srv.address().port);
   const watch = p => { p.on("pageerror", e => errs.push(e.message)); p.on("console", m => m.type() === "error" && !/Failed to load|WebSocket|ERR_/.test(m.text()) && errs.push(m.text())); };
@@ -17,6 +17,7 @@ async function boot(sc) {
   await app.evaluate(({ BrowserWindow }, s) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(s.w || 1480, s.h || 920); }, sc); await p.clock.install({ time: NOW }); await p.waitForFunction(() => typeof DK !== "undefined" && document.getElementById("top"));
   if (!sc.first) { const K = { ...KEYS }; if (sc.nokeys) { delete K.tb_akid; delete K.tb_asec; } if (sc.light) K.tb_theme = "light"; await p.evaluate(k => Object.entries(k).forEach(([a, b]) => DKS.setItem(a, b)), K); }
   if (sc.offline) { sc.offline = false; await p.reload(); await p.waitForTimeout(6500); sc.offline = true; }      // it was online before, so the last data is on the disk
+  if (process.env.TB_SLOW) { const c = await p.context().newCDPSession(p); await c.send("Emulation.setCPUThrottlingRate", { rate: +process.env.TB_SLOW }); }      // like a slow or busy PC
   await p.reload(); await p.clock.install({ time: NOW }); await p.clock.resume(); await p.waitForTimeout(2500); return { app, p, F, errs, dir };
 }
 const go = async (p, v) => { await p.evaluate(v => go(v), v); await p.waitForTimeout(900); };

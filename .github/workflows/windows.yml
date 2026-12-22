@@ -37,17 +37,20 @@ jobs:
           if (-not (Test-Path (Join-Path $exe.DirectoryName "resources\app-update.yml"))) { throw "updates are not set up" }
           "TB_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
       - name: Test the installed program
-        timeout-minutes: 8
+        timeout-minutes: 14
         run: |
           # independent parts at the same time; every part must pass
-          pids=(); names=()
-          for part in live,lab light,lab2 small,nokeys offline,first,lab3 clicks laptop cook cook2,cook3; do
-            node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")
-          done
+          # two halves, so the small test computer is not overloaded and clicks arrive in time
           bad=0
-          for i in "${!pids[@]}"; do
-            wait "${pids[$i]}" || { bad=1; echo "FAILED: ${names[$i]}"; }
-            echo "== ${names[$i]}"; cat "test-${names[$i]}.txt"
+          for half in "live,lab light,lab2 small,nokeys clicks" "offline,first,lab3 laptop cook cook2,cook3"; do
+            pids=(); names=()
+            for part in $half; do
+              node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")
+            done
+            for i in "${!pids[@]}"; do
+              wait "${pids[$i]}" || { bad=1; echo "FAILED: ${names[$i]}"; }
+              echo "== ${names[$i]}"; cat "test-${names[$i]}.txt"
+            done
           done
           exit $bad
       - uses: actions/upload-artifact@v4
