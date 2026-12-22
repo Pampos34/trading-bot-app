@@ -138,7 +138,7 @@ function handoff() {
       if (ans.response !== 1) return say({ ok: false, why: "you said no in the Trading Bot program" }); const o = {}; ["tb_token", "tb_repo", "tb_akid", "tb_asec"].forEach(k => { if (store[k]) o[k] = store[k]; }); if (o.tb_akid && !o.tb_akid.startsWith("PK")) { delete o.tb_akid; delete o.tb_asec; } say({ ok: true, o }); }); });
   s.on("error", () => {}); if (process.platform !== "win32") try { fs.unlinkSync(PIPE); } catch (e) { /* none left over */ } s.listen(PIPE); app.on("will-quit", () => s.close());
 }
-function openLab() { if (app.getApplicationNameForProtocol("tradinglab://open")) shell.openExternal("tradinglab://open"); else shell.openExternal("https://github.com/Pampos34/trading-bot-app/releases/latest/download/Lab-Setup.exe"); }
+function openLab() { if (TEST) return; if (app.getApplicationNameForProtocol("tradinglab://open")) shell.openExternal("tradinglab://open"); else shell.openExternal("https://github.com/Pampos34/trading-bot-app/releases/latest/download/Lab-Setup.exe"); }
 
 // ---------- what the page may ask for ----------
 const ours = e => e.senderFrame && e.senderFrame.url.startsWith(HOME);

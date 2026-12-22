@@ -45,3 +45,4 @@
 .rs .fl0 input[type=search] { width:300px; flex:none; }
 .rs .cp:not(.on) svg { opacity:0; }
 .rs .sg { flex-wrap:wrap; } @media (max-width:1120px) { .xr { display:none; } .rst { gap:16px; } }
+.lab0 { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px 40px; align-items:start; } .lab0 h4 { margin:0 0 4px; font-size:20px; font-weight:620; letter-spacing:-.015em; text-wrap:balance; } .lab0 .mm0 { margin:14px 0 16px; } .rl2 { display:flex; justify-content:space-between; gap:14px; padding:7px 0; border-bottom:1px solid var(--line); } .rl2 > b { font-weight:560; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rl2:last-child { border:0; } @media (max-width:640px) { .lab0 { grid-template-columns:minmax(0,1fr); } }
