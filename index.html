@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#000000">
 <title>Trading Bot</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
@@ -178,6 +178,7 @@
   .cutl { border-top:1px dashed var(--dim); margin:4px 0; text-align:center; height:14px; } .cutl span { position:relative; top:-1px; font-size:10px; color:var(--dim); }
   body.light .cday { background:#eef1f8; } body.light .cday.run { background:rgba(59,130,246,.12); }
 </style>
+<!--m--><script>document.documentElement.classList.add("m");</script><link rel="stylesheet" href="desktop/src/desktop.css"><link rel="stylesheet" href="desktop/src/thelab.css"><link rel="stylesheet" href="desktop/src/look.css"><link rel="stylesheet" href="m/app.css"><!--/m-->
 </head>
 <body>
 <header><h1 id="title">Trading Bot</h1><span id="mode" class="badge">paper</span></header>
@@ -528,7 +529,7 @@ function tick() {      // once a second: put the new prices into every number on
   data.history = data.history.filter(h => !h[2]).concat([[now, account.equity, true]]); data.peak = Math.max(data.peak || 0, account.equity);
   if (/^(home|pos|plan|stats|strat|why|league|shadow|sym:|strategy:)/.test(view)) soft();
 }
-const liveTxt = () => wsOn ? "live · every second" : "live · every 5 s";
+const liveTxt = () => window.DKX && DKX.second() ? "live · every second" : wsOn ? "live · every second" : "live · every 5 s";
 document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stopStream(); });
 // ---- live holdings: price, today's move and a 5-minute sparkline for every stock we own ----
 let ibars = {}, ibarsAt = 0, prevPx = {};
@@ -1188,7 +1189,7 @@ function allShadows() {      // the daily shadows and the intraday ones, in one 
 const shGroup = n => (SHC[n] || ["sign"])[0], shShort = n => (SHC[n] || [])[1] || n;
 const shLegs = v => (v.view || {}).legs || [];
 const shSyms = () => { const D = shRef(); return [...new Set(["SPY", ...Object.values(botShadows()).flatMap(v => [...shLegs(v).flatMap(l => l.holdings.map(h => h.sym)), ...(v.moves || []).filter(m => m.date === D).map(m => m.sym)])])]; };
-const onShadow = () => /^(shadow|shcmp|league)/.test(view);
+const onShadow = () => window.DKX && DKX.shadows() || /^(shadow|shcmp|league)/.test(view);
 async function loadShadowPx() {      // the newest trade of everything the shadows hold, every 5 s; yesterday's close once in 5 min
   loadIntraFile(); loadDayBars(); if (view.startsWith("shadow:")) loadShadowBars(view.slice(7));
   if (!liveOn() || !onShadow() || document.visibilityState !== "visible") return;
@@ -2175,7 +2176,7 @@ async function loadRadar() {
   rdBusy = false; if (view === "radar") soft();
 }
 async function loadRadarPx() {      // the newest trade of all ~2,300 stocks: a handful of requests, once a minute
-  if (view !== "radar" || !liveOn() || !RD || !RD.map || rdPxBusy || document.visibilityState !== "visible" || Date.now() - rdPxAt < (streamHours() ? 60000 : 9e5)) return;
+  if (view !== "radar" && !(window.DKX && DKX.radar()) || !liveOn() || !RD || !RD.map || rdPxBusy || document.visibilityState !== "visible" || Date.now() - rdPxAt < (streamHours() ? 60000 : 9e5)) return;
   rdPxBusy = true; const S = [...new Set([...RD.map.map(m => m[0]), ...(RD.legs.some(l => l.kind === "trend") ? ["SPY"] : []), ...RD.legs.filter(l => l.kind === "mix").flatMap(l => l.rows.map(r => r.s))])], parts = []; for (let i = 0; i < S.length; i += 450) parts.push(S.slice(i, i + 450));
   try { (await Promise.all(parts.map(x => alpData(`/v2/stocks/trades/latest?symbols=${x.join(",")}&feed=iex`)))).forEach(j => Object.entries(j.trades || {}).forEach(([k, t]) => { if (nyDate(t.t) > RD.asof) rdPx[k] = t.p; })); rdPxAt = Date.now(); rdDrawn = ""; }
   catch (e) { rdPxAt = Date.now() - 30000; }
@@ -2628,7 +2629,7 @@ function taxCsv() {
 // ======================= SWIPE BETWEEN TABS + INSTALL =======================
 const TABS = ["home", "pos", "trades", "plan", "stats", "shadow", "strat", "more"];
 (() => { let x0 = null, y0 = null, ok = false;
-  document.addEventListener("touchstart", e => { const t = e.target; ok = TABS.includes(view) && !t.closest("svg,.chips,.seg,.bots,input,select,textarea,.sc,.calg,#gsheet");
+  document.addEventListener("touchstart", e => { const t = e.target; ok = !window.DKX && TABS.includes(view) && !t.closest("svg,.chips,.seg,.bots,input,select,textarea,.sc,.calg,#gsheet");
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   document.addEventListener("touchend", e => { if (!ok || x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
     if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
@@ -3044,5 +3045,6 @@ setInterval(() => { if (!editing() && document.visibilityState === "visible") li
 setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => { if (!editing() && document.visibilityState === "visible") load().then(live); });
 </script>
+<!--m--><script src="m/charts.js"></script><script src="m/frame.js"></script><script src="desktop/src/pages.js"></script><script src="desktop/src/lab.js"></script><script src="desktop/src/live.js"></script><script src="desktop/src/thelab.js"></script><script src="desktop/src/views.js"></script><script src="desktop/src/views2.js"></script><script src="desktop/src/views3.js"></script><script src="m/screens.js"></script><script src="m/screens2.js"></script><script>DK.start();</script><!--/m-->
 </body>
 </html>

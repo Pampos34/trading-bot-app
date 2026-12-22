@@ -2,7 +2,7 @@
 // All numbers come from live.js (one row per strategy), which uses the phone app's own functions.
 (() => {
   const { G, S, J, SJ, css, ic, PAGES, put, pc, B, POP } = DK, LV = DK.live, VIEW = "labx", FROM = "2026-12-21", END = "2027-01-21";
-  const $1 = (r, s) => r.querySelector(s), none = v => v === null || v === undefined || v !== v, sum = (L, f) => L.reduce((s, x) => s + f(x), 0), here = () => view === VIEW, by = x => none(x.t) ? -1e9 : x.t;
+  const $1 = (r, s) => r.querySelector(s), none = v => v === null || v === undefined || v !== v, sum = (L, f) => L.reduce((s, x) => s + f(x), 0), here = () => view === VIEW || !!(DK.second && DK.second()), by = x => none(x.t) ? -1e9 : x.t;
   const money = v => none(v) ? "–" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), gain = v => none(v) ? "–" : Math.abs(v) < .005 ? "$0.00" : (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const P = v => none(v) ? "–" : Math.abs(v) < .005 ? "0.00%" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "%", tone = v => none(v) || Math.abs(v) < .005 ? "" : v > 0 ? "up" : "down", day = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   const SHORT = { "Momentum Leaders": "Mom. Leaders", "Momentum Classic": "Mom. Classic", "Smooth Trend Riders": "Trend Riders" };
@@ -134,6 +134,7 @@
     if (!R.length) return; put($1(r, "#xh"), head()); put($1(r, "#xpod"), podium()); glide($1(r, "#xpod")); const v = vw(), box = $1(r, "#xwall"), cv = $1(r, "#xlc"), tb = $1(r, "#xtb"); box.hidden = v !== "wall"; cv.hidden = v !== "lines"; tb.hidden = v !== "table"; $1(r, "#xt2").hidden = v !== "lines";
     put($1(r, "#xc0"), (I => `<b class="up">${I.filter(x => x.t > 0).length}</b> in profit <b class="down">${I.filter(x => x.t < 0).length}</b> in loss`)(R.filter(x => !none(x.t)))); if (v === "wall") wall(box); else if (v === "lines") lines(cv); else { if (!r._t) r._t = DK.table(tb, "labx", COL, x => `data-id="${esc(x.id)}" class="${x.id === sel ? "on" : ""} ${x.ko ? "ko" : ""}"`, ["t", -1]); r._t(R); }
     put($1(r, "#xf"), ticker()); const x = R.find(q => q.id === sel), d = $1(r, "#xd"); r.firstElementChild.classList.toggle("open", !!x); if (x) { put(d, sheet(x)); plot($1(d, "#xdc"), [{ L: curve(x), n: " ", c: css(col[x.id] || "--c1"), w: 2.2 }], { right: 12 }); } }
+  DK.lx = { build, curve, weather, clock, events, next, keep, prices, candles, judge, alarms, open, day, P, money, gain, tone, X, DAYS, CUTS, END, get R() { return R; }, get lastOk() { return lastOk; } };      // the phone app draws the same Lab in its own way
   PAGES[VIEW] = {
     mount(r) {
       first = true; placed = null; tiles = new Map(); hover = null; document.body.classList.add("inlab"); r.innerHTML = `<div class="xl"><header id="xh"></header><section id="xpod"></section>

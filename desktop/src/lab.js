@@ -135,5 +135,5 @@
     leave() { const b = document.getElementById("lchart"); if (b && b._c) { try { b._c.remove(); } catch (e) {} b._c = null; } } };
   // the same rows for the live view: judged once in 30 seconds
   function rows() { loadPast(); const k = [FP && FP.made, cost(), Math.floor(Date.now() / 3e4), Object.keys(allShadows()).length].join(); if (k !== key) { key = k; U = build(); } return U; }
-  let key2 = ""; DK.lab = { rules: RULES, rows, get U() { return U; } };
+  let key2 = ""; DK.lab = { rules: RULES, rows, get U() { return U; }, get FP() { return FP; }, get none() { return fpNone; }, per, PER, ST, GR, map, sheet, months, market, costs, fit, team, setKey: () => { key = ""; }, pick: id => { sel = id; }, curve: (x, k) => net(x.past, cost(), PER[k][1], PER[k][2]), spy: k => slice(spyR(), PER[k][1], PER[k][2]), days: k => FP.days.filter(d => d >= PER[k][1] && d <= PER[k][2]) };
 })();

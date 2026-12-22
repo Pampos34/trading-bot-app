@@ -28,6 +28,7 @@ async function look(p, name, errs) {
 (async () => {
   for (const sc of SC) {
     console.log("—", sc.n); const { app, p, F, errs, dir } = await boot(sc), shot = n => p.screenshot({ path: path.join(SHOT, `${process.env.TB_STATE ? "real" + (sc.w || "") : sc.n}-${n}.png`), scale: "css" }).catch(() => {});
+    if (process.env.TB_SAME) { for (const v of ["lab", "stats", "why", "radar", "home"]) await go(p, v); await p.clock.pauseAt(Date.parse("2026-12-22T17:31:00Z")); await p.evaluate(async () => { tickAt = 0; liveAt = 0; await live(); render(); }); await p.waitForTimeout(500); fs.writeFileSync(process.env.TB_SAME, JSON.stringify(await p.evaluate(require("../../m/test/same.js").READ), null, 1)); await app.evaluate(({ app }) => app.quit()).catch(() => {}); process.exit(0); }      // for m/test/same.js
     if (sc.first) { if (!(await look(p, "first", errs)).includes("Connect this PC")) fail("no welcome page"); await shot("welcome");
       const code = await p.locator(".code").innerText(), text = await p.evaluate(async c => { const old = { ...{} }; DKS.setItem("tb_akid", "PKMOVED"); DKS.setItem("tb_token", "moved"); const t = await pcPack(c); DKS.removeItem("tb_akid"); DKS.removeItem("tb_token"); return t; }, code);
       if (/PKMOVED|moved/.test(Buffer.from(text.slice(4), "base64").toString("latin1"))) fail("transfer text is readable"); if (await p.evaluate(async t => { try { await pcUnpack(t, "AAAABBBBCCCC"); return true; } catch (e) { return false; } }, text)) fail("a wrong code opened the text");

@@ -3,13 +3,11 @@
 const fs = require("fs"), path = require("path"), D = __dirname, OUT = path.join(D, "page");
 let h = fs.readFileSync(path.join(D, "..", "index.html"), "utf8");
 const swap = (a, b, n = 1) => { const c = h.split(a).length - 1; if (c !== n) throw new Error(`build-page: expected ${n} time(s), found ${c}: ${a.slice(0, 80)}`); h = h.split(a).join(b); };
+{ const n = h.split("<!--m-->").length - 1; if (n !== 2) throw new Error("build-page: the phone parts were not found"); h = h.replace(/<!--m-->[\s\S]*?<!--\/m-->/g, ""); }      // the phone app's own look and screens stay out
 swap("const LS = localStorage;", "const LS = window.DKS;");
 swap('if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");', "");
 swap('<link rel="manifest" href="manifest.json">', "");
 swap("navigator.serviceWorker.ready.then(r => r.showNotification(", "Promise.resolve().then(() => DKN(", 2);
-swap("const onShadow = () => ", "const onShadow = () => window.DKX && DKX.shadows() || ");
-swap("const liveTxt = () => ", "const liveTxt = () => window.DKX && DKX.second() ? \"live · every second\" : ");
-swap('if (view !== "radar" || !liveOn()', 'if (view !== "radar" && !(window.DKX && DKX.radar()) || !liveOn()');
 swap("const a = document.createElement(\"a\"); a.href = URL.createObjectURL(new Blob([text], { type: \"text/csv\" })); a.download = name; a.click();", "DKB.save(name, text);");
 h = h.replace(/on this phone/g, "on this PC").replace(/\bTap\b(?= |<)/g, "Click").replace(/([ >])tap (?=for|to |a |☆|↻)/g, "$1click ");
 const lwc = "lightweight-charts.standalone.production.js";
