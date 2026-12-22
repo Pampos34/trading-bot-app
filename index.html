@@ -1052,8 +1052,8 @@ function shadowCard() {
   if (real && real[1]) rows.unshift(["Real bot (paper, real fills)", (real[0] / real[1] - 1) * 100, null]);
   rows.sort((a, b) => b[1] - a[1]);
   const mx = Math.max(1, ...rows.map(r => Math.abs(r[1])));
-  return `<div class="card"><b>👥 Shadow portfolios · same prices, no orders</b><div class="dim" style="margin:4px 0 8px">Which structure would have done best since ${esc((Object.values(sh)[0] || {}).start_date || "")}? Judge only after 1–3 months.</div>`
-    + rows.map(([n, r, v]) => `<div class="row" style="font-size:13px;margin:4px 0"><span>${n.startsWith("Real") ? "<b>" + esc(n) + "</b>" : esc(n)}</span><span class="${cls(r)}">${pct(r)}${v ? ` <span class="dim">${usd(v.value, 0)}</span>` : ""}</span></div>
+  return `<div class="card"><b>👥 Shadow portfolios · same prices, no orders</b><div class="dim" style="margin:4px 0 8px">Virtual $1,000 each, no orders. Each one counts from its own start day, so compare only after 1–3 months.</div>`
+    + rows.map(([n, r, v]) => `<div class="row" style="font-size:13px;margin:4px 0"><span>${n.startsWith("Real") ? "<b>" + esc(n) + "</b>" : esc(n)}</span><span class="${cls(r)}">${pct(r)}${v ? ` <span class="dim">${usd(v.value, 0)}</span>` : ""}</span></div>${v && v.start_date ? `<div class="dim" style="font-size:11px;margin-top:-3px">since ${esc(v.start_date)}</div>` : ""}
       <div class="sb" style="height:5px"><i style="width:${Math.max(2, 50 + 50 * r / mx)}%;background:${r >= 0 ? "#3fb950" : "#f85149"}"></i></div>`).join("") + `</div>`;
 }
 function reportCards() {
