@@ -37,7 +37,19 @@ jobs:
           if (-not (Test-Path (Join-Path $exe.DirectoryName "resources\app-update.yml"))) { throw "updates are not set up" }
           "TB_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
       - name: Test the installed program
-        run: node test/run.js
+        timeout-minutes: 8
+        run: |
+          # independent parts at the same time; every part must pass
+          pids=(); names=()
+          for part in live light small,nokeys offline,first; do
+            node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")
+          done
+          bad=0
+          for i in "${!pids[@]}"; do
+            wait "${pids[$i]}" || { bad=1; echo "FAILED: ${names[$i]}"; }
+            echo "== ${names[$i]}"; cat "test-${names[$i]}.txt"
+          done
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with:
