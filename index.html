@@ -2022,7 +2022,7 @@ function wireTb() {
 // ======================= WATCH THE BOT TRADE (live_run.json, written by the bot while it runs) =======================
 let WR = null, wrAt = 0, wrBusy = false, wrOrd = {}, wrOrdAt = 0, wrErr = false, wrSeen = "";
 const RUN_STEPS = [["start", "The bot starts"], ["account", "Checking the account"], ["prices", "Downloading prices"], ["panel", "Preparing the numbers"], ["decide", "The strategies choose their stocks"], ["orders", "The orders are ready"],
-  ["sell", "Selling"], ["buy", "Buying"], ["shadows", "The shadows make their moves"], ["save", "Saving the records"], ["radar", "Updating the market radar"], ["end", "Finished"]];
+  ["sell", "Selling"], ["buy", "Buying"], ["save", "Saving the records"], ["end", "Finished"]];
 const runWindow = () => { const n = new Date(), d = nyDate(n); return tradingDay(d) && n >= nyAt(d, "09:15") && n < nyAt(d, "10:45"); };
 const runNow = () => WR && !WR.done && Date.now() - new Date(WR.updated) < 15 * 60000;                       // a run that says nothing for 15 min is over or broken
 const runToday = () => WR && nyDate(WR.updated) === nyDate(Date.now());
