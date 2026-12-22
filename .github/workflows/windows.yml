@@ -41,7 +41,7 @@ jobs:
         run: |
           # independent parts at the same time; every part must pass
           pids=(); names=()
-          for part in live,lab light,lab2 small,nokeys offline,first,lab3 clicks laptop; do
+          for part in live,lab light,lab2 small,nokeys offline,first,lab3 clicks laptop cook cook2,cook3; do
             node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")
           done
           bad=0

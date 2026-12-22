@@ -120,5 +120,5 @@
 
   let on = null; const pickView = r => { const s = document.createElement("div"); s.className = "sg"; s.id = "lmode"; s.innerHTML = [["live", "Live test"], ["past", "Past test"]].map(([k, t]) => `<button data-k="${k}" class="${k === mode() ? "on" : ""}">${t}</button>`).join(""); s.onclick = e => { const b = e.target.closest("[data-k]"); if (!b || b.dataset.k === mode()) return; S("lab_m", b.dataset.k); PAGES.lab.leave(); PAGES.lab.mount(r); PAGES.lab.update(r, null, 1); }; $1(r, ".lt h2").after(s); };
   PAGES.lab = { mount(r) { on = mode() === "past" ? PAST : LIVE; r.onkeydown = null; on.mount(r); pickView(r); }, update(r, a, f) { if (on) on.update(r, a, f); }, leave() { if (on) on.leave(); } };
-  DK.live = { get rows() { return ROWS; } };
+  DK.live = { get rows() { return ROWS; }, build, loadSpy, dayLine, name: key, at: hm, began };
 })();

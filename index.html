@@ -311,7 +311,8 @@ async function live() {
 
 // ---- real fees: Alpaca posts them per day and coin/stock; each day's fee is shared over that day's fills by amount ----
 let liveFees = [];
-const nyDate = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const nyDates = new Map(), nyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });      // remembered per quarter of an hour: asked thousands of times a second
+const nyDate = t => { const ms = +new Date(t), k = Math.floor(ms / 9e5); if (ms !== ms) return "Invalid Date"; let d = nyDates.get(k); if (!d) { if (nyDates.size > 2e4) nyDates.clear(); nyDates.set(k, d = nyFmt.format(ms)); } return d; };
 function allFees() {
   const m = {}; Object.values(data.bots).forEach(b => (b.fees || []).forEach(f => m[f.id] = f)); liveFees.forEach(f => m[f.id] = f);
   return Object.values(m);
@@ -455,8 +456,9 @@ function wireChart() {
 }
 
 // 9:40 New York on that day (YYYY-MM-DD), summer or winter time
-const nyAt = (day, hm) => [4, 5].map(o => new Date(`${day}T${hm}:00Z`).getTime() + o * 36e5).map(t => new Date(t))
+const nyAt0 = (day, hm) => [4, 5].map(o => new Date(`${day}T${hm}:00Z`).getTime() + o * 36e5).map(t => new Date(t))
   .find(t => t.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) === hm);
+const nyAts = new Map(), nyAt = (day, hm) => { const k = day + hm; let t = nyAts.get(k); if (t === undefined) { if (nyAts.size > 2e4) nyAts.clear(); nyAts.set(k, t = +nyAt0(day, hm)); } return new Date(t); };
 const nextDay = (day, n = 1) => { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const tradingDay = day => { const w = new Date(day + "T12:00:00Z").getUTCDay(); return w > 0 && w < 6 && !HOLI.includes(day); };
 const closeAt = day => nyAt(day, HALF.includes(day) ? "13:00" : "16:00");
