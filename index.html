@@ -164,6 +164,11 @@
   #gsheet.on .gs { transform:none; }
   @keyframes swl { from { transform:translateX(28px); opacity:.3; } to { transform:none; opacity:1; } } @keyframes swr { from { transform:translateX(-28px); opacity:.3; } to { transform:none; opacity:1; } }
   #view.swl { animation:swl .18s ease-out; } #view.swr { animation:swr .18s ease-out; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .two .card { margin:10px 0 0; cursor:pointer; }
+  .livec { border-color:rgba(248,113,113,.5); } .recdot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--down); margin-right:4px; animation:blk 1.2s infinite; } @keyframes blk { 50% { opacity:.25; } }
+  .stp { display:flex; gap:12px; align-items:flex-start; padding:9px 0; font-size:14px; } .stp > span:nth-of-type(1) { flex:1; } .stp i { flex:0 0 14px; height:14px; margin-top:3px; border-radius:50%; border:2px solid var(--line); }
+  .stp.ok i { background:var(--up); border-color:var(--up); } .stp.bad i { background:var(--down); border-color:var(--down); } .stp.now i { border-color:var(--acc); border-top-color:transparent; animation:spn .9s linear infinite; } .stp.todo { color:var(--dim); } @keyframes spn { to { transform:rotate(360deg); } }
+  .cutl { border-top:1px dashed var(--dim); margin:4px 0; text-align:center; height:14px; } .cutl span { position:relative; top:-1px; font-size:10px; color:var(--dim); }
   body.light .cday { background:#eef1f8; } body.light .cday.run { background:rgba(59,130,246,.12); }
 </style>
 </head>
@@ -206,9 +211,9 @@ const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
 const ago = iso => { const m = (Date.now() - new Date(iso)) / 60000; return m < 60 ? Math.round(m) + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-async function getFile(path) {
+async function getFile(path, ref) {
   const c = cfg();
-  const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/${path}?t=${Date.now()}`,
+  const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/${path}?t=${Date.now()}${ref ? "&ref=" + ref : ""}`,
     { headers: { Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
   if (r.status === 404) return null;
   if (r.status === 401 || r.status === 403) throw new Error("GitHub refused the token (check it in Settings).");
@@ -571,7 +576,7 @@ function home() {
   const movers = ps.slice().sort((x, y) => (y.today_pct || 0) - (x.today_pct || 0)), mx = Math.max(1, ...ps.map(p => Math.abs(p.today_pct || 0)));
   const kpi = (k, v, sub, cl = "") => `<div class="kpi"><div class="dim">${k}</div><div class="kv ${cl}">${v}</div><div class="dim">${sub}</div></div>`;
   const sgn = v => (v >= 0 ? "+" : "") + usd(v);
-  return `${liveBanner()}
+  return `${liveBanner()}${runBanner()}
     <div class="hero2 ${day >= 0 ? "pos" : "neg"}">
       <div class="row"><span class="dim">Total account value</span><span class="dim">${isLive ? `<span class="up">● ${liveTxt()}</span>` : "updated " + ago(data.latest.updated)}</span></div>
       <div class="hv">${usd(a.equity)}</div>
@@ -806,12 +811,12 @@ function settings() {
     <div class="dim">Alpaca paper Secret</div><input id="asec" type="password" value="${esc(akey().sec)}">
     <button class="btn" id="save">Save & load</button></div>
     <div class="card"><b>App</b>
-    <div class="toggle"><span>🔔 Notifications on this phone</span><button class="btn ghost" id="t_notif" style="width:auto;padding:7px 12px">${LS.getItem("tb_notif") === "1" ? "On" : "Off"}</button></div>
-    <div class="toggle"><span>🔒 Fingerprint lock</span><button class="btn ghost" id="t_lock" style="width:auto;padding:7px 12px">${LS.getItem("tb_lock") ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>🔔 Notifications on this phone</span><button class="btn ghost" id="t_notif" style="width:auto;padding:7px 12px">${(TBA ? tbState().notif : LS.getItem("tb_notif") === "1") ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>🔒 Fingerprint lock</span><button class="btn ghost" id="t_lock" style="width:auto;padding:7px 12px">${(TBA ? tbState().lock : LS.getItem("tb_lock")) ? "On" : "Off"}</button></div>
     <div class="toggle"><span>🌓 Theme</span><button class="btn ghost" id="t_theme" style="width:auto;padding:7px 12px">${LS.getItem("tb_theme") === "light" ? "Light" : "Dark"}</button></div>
-    <div class="dim">🔔 ${pushTxt()} You get the bot's moves, problems and price alerts, the same as on Telegram.<br>
+    <div class="dim">🔔 ${TBA ? (tbState().notif ? "✓ On, also when the app is closed. They arrive a few minutes after a run; price alerts within about 15 minutes." : "Off.") : pushTxt()} You get the bot's moves, problems and price alerts, the same as on Telegram.<br>
     🔒 The lock asks for your fingerprint when the app opens and after 1 minute in the background.</div></div>
-    <div class="card dim">Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. Bot reports refresh every minute; with live view, prices move every second.</div>`;
+    ${tbCard()}<div class="card dim">${TBA ? "" : "Install: in Chrome tap ⋮ → <b>Add to Home screen</b>. "}Bot reports refresh every minute; with live view, prices move every second.</div>`;
 }
 
 // ---------- CONTROL: change the bots' GitHub variables (needs a separate token with Variables: Read and write) ----------
@@ -1118,7 +1123,7 @@ function shadowsView() {
   const lastDay = newest.length ? newest[0].date : null, today = newest.filter(m => m.date === lastDay);
   const wait = Object.keys(SHADOW_NEW).filter(n => !sh[n]);
   return shBanner()
-    + leagueCard() + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
+    + leagueCard() + `<div class="card" data-go="radar"><div class="row"><b>📡 Market radar ›</b></div><div class="dim" style="font-size:12px;margin-top:4px">What every shadow likes now and what it is close to buying.</div></div>` + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
       ${real === null ? "" : `<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>🤖 Your real bot (paper)</b><b class="${cls(real)}">${pct(real)}</b></div>`}</div>`
     + rows.map(([n, r, v]) => { const legs = (v.view || {}).legs || [], held = legs.reduce((s, l) => s + l.holdings.length, 0), last = (v.moves || []).slice(-1)[0];
       const lm = last ? (v.moves || []).filter(m => m.date === last.date) : [], b = lm.filter(m => m.side === "buy").length, s = lm.length - b;
@@ -1356,8 +1361,7 @@ function exportCsv() {
     .concat(trades().map(f => [f.time, f.bot, f.symbol, f.side, f.qty, f.price, (f.qty * f.price).toFixed(2), f.gross !== undefined ? f.gross.toFixed(4) : "",
       f.fees !== undefined ? f.fees.toFixed(4) : "", f.pl !== undefined ? f.pl.toFixed(4) : "", f.plPct !== undefined ? f.plPct.toFixed(2) : "",
       (f.fee || 0).toFixed(4), f.feeReal ? "yes" : "estimate"]));
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
-  a.download = `trades_${cfg().mode}_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  saveFile(`trades_${cfg().mode}_${new Date().toISOString().slice(0, 10)}.csv`, rows.map(r => r.join(",")).join("\n"));
 }
 
 // ---- 8. paper vs live ----
@@ -1695,11 +1699,197 @@ function legCard(k, L, es) {
 function planView() {
   const N = planNumbers(), es = ex("stocks");
   if (!N.st) return `<div class="card empty">The plan appears after the stock bot's next run.</div>`;
-  let h = planHero(N) + moneyFlow(N) + riskCard(N) + `<div class="sh"><b>🧾 The orders</b><span class="dim" data-go="co">companies ›</span></div>` + ordersByLeg(N) + calendarCard();
+  let h = `<div class="two"><div class="card" data-go="watch"><b>🎬 Watch the bot</b><div class="dim" style="font-size:12px;margin-top:4px">every step of a run, as it happens</div></div><div class="card" data-go="radar"><b>📡 Market radar</b><div class="dim" style="font-size:12px;margin-top:4px">what every strategy likes now</div></div></div>` + planHero(N) + moneyFlow(N) + riskCard(N) + `<div class="sh"><b>🧾 The orders</b><span class="dim" data-go="co">companies ›</span></div>` + ordersByLeg(N) + calendarCard();
   if (es) { h += `<div class="sh"><b>🧠 Inside each strategy</b><span class="dim">tap to fold</span></div>`;
     Object.entries(es.legs).forEach(([k, L]) => h += legCard(k, L, es));
     h += `<div class="dim" style="font-size:11px;margin:4px 6px 14px">Plan from the close of ${fmtD(es.asof)}. It refreshes after every bot run.</div>`; }
   return h;
+}
+
+// ======================= ANDROID APP (window.TB is there only inside it) =======================
+const TBA = window.TB || null, tbState = () => { try { return JSON.parse(TBA.state()); } catch (e) { return {}; } };
+const TB_KEYS = ["tb_token", "tb_repo", "tb_mode", "tb_akid", "tb_asec", "tb_ctok", "tb_theme"];
+function tbConfig() { if (TBA) try { TBA.config(JSON.stringify({ token: cfg().token, repo: cfg().repo, mode: cfg().mode, akid: akey().id, asec: akey().sec })); } catch (e) {} }
+function saveFile(name, text) {
+  if (TBA) return TBA.save(name, text);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; a.click();
+}
+function tbMove() {      // from Chrome to the Android app on the same phone: goes only to that app, never over the internet
+  if (!confirm("Copy the tokens and paper keys of this page into the Trading Bot Android app on this phone? Install the app first.")) return;
+  const o = {}; TB_KEYS.forEach(k => { if (LS.getItem(k)) o[k] = LS.getItem(k); });
+  location.href = "intent://import#Intent;scheme=tradebot;package=gr.tradebot.app;S.d=" + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(o))))) + ";end";
+}
+function tbImport(d) {
+  try { const o = JSON.parse(decodeURIComponent(escape(atob(d))));
+    if (o.tb_akid && !String(o.tb_akid).startsWith("PK")) throw new Error("only paper keys are allowed");
+    TB_KEYS.forEach(k => { if (typeof o[k] === "string") LS.setItem(k, o[k]); }); tbConfig(); location.reload();
+  } catch (e) { alert("The settings could not be copied (" + e.message + ")."); }
+}
+function tbCard() {
+  if (TBA) { const t = tbState(); return `<div class="card"><b>📱 Android app</b> <span class="dim">version ${esc(t.version || "–")}</span>
+    <div class="toggle"><span>Balance on the home screen</span><button class="btn ghost" id="tbw" style="width:auto;padding:7px 12px">${t.widget ? "Add one more" : "Add widget"}</button></div>
+    <div class="toggle"><span>Try a notification</span><button class="btn ghost" id="tbt" style="width:auto;padding:7px 12px">Send test</button></div>
+    <div class="dim">The widget refreshes about every 15 minutes, or when you tap ↻. It shows your balance even when the app is locked.</div></div>`; }
+  return /Android/i.test(navigator.userAgent) ? `<div class="card"><b>📱 Android app</b><div class="dim" style="margin:6px 0 10px">Installed the Trading Bot Android app? Copy your tokens and paper keys into it, so you don't have to type them again.</div><button class="btn ghost" id="tbm">Move my settings</button></div>` : "";
+}
+function wireTb() {
+  const on = (id, f) => { const e = $(id); if (e) e.onclick = () => { vib(); f(); }; };
+  on("#tbw", () => TBA.addWidget()); on("#tbt", () => TBA.test()); on("#tbm", tbMove);
+  if (TBA && view === "set") { on("#t_notif", () => { TBA.notifications(!tbState().notif); setTimeout(render, 300); }); on("#t_lock", () => TBA.lock(!tbState().lock)); }
+}
+
+// ======================= WATCH THE BOT TRADE (live_run.json, written by the bot while it runs) =======================
+let WR = null, wrAt = 0, wrBusy = false, wrOrd = {}, wrOrdAt = 0, wrErr = false, wrSeen = "";
+const RUN_STEPS = [["start", "The bot starts"], ["account", "Checking the account"], ["prices", "Downloading prices"], ["panel", "Preparing the numbers"], ["decide", "The strategies choose their stocks"], ["orders", "The orders are ready"],
+  ["sell", "Selling"], ["buy", "Buying"], ["shadows", "The shadows make their moves"], ["save", "Saving the records"], ["radar", "Updating the market radar"], ["end", "Finished"]];
+const runWindow = () => { const n = new Date(), d = nyDate(n); return tradingDay(d) && n >= nyAt(d, "09:15") && n < nyAt(d, "10:45"); };
+const runNow = () => WR && !WR.done && Date.now() - new Date(WR.updated) < 15 * 60000;                       // a run that says nothing for 15 min is over or broken
+const runToday = () => WR && nyDate(WR.updated) === nyDate(Date.now());
+async function loadRun() {
+  const on = view === "watch", every = on ? (runNow() || runWindow() ? 3000 : 20000) : runWindow() ? 15000 : 9e9;
+  if (!cfg().token || cfg().mode !== "paper" && cfg().mode !== "live" || wrBusy || document.visibilityState !== "visible" || Date.now() - wrAt < every || !on && view !== "home" && view !== "plan") return;
+  wrBusy = true; wrAt = Date.now();
+  try { const j = await getFile("live_run.json", "live-view"); wrErr = false;
+    if (j && (!WR || j.updated !== WR.updated)) { const ended = j.done && WR && !WR.done; if (!WR || j.started !== WR.started) wrOrd = {}; WR = j; if (ended) setTimeout(() => load().then(live), 25000); soft(); } }
+  catch (e) { wrErr = true; }
+  wrBusy = false;
+}
+async function loadRunOrders() {      // Alpaca knows about a fill a few seconds before the bot reports it
+  if (view !== "watch" || !liveOn() || !runNow() || Date.now() - wrOrdAt < 2500 || !(WR.orders || []).some(o => o.status === "sent")) return;
+  wrOrdAt = Date.now();
+  try { (await alp(`/v2/orders?status=all&limit=100&after=${encodeURIComponent(WR.started)}`)).forEach(o => { wrOrd[o.symbol + o.side] = { status: o.status, filled: parseFloat(o.filled_qty || 0), price: parseFloat(o.filled_avg_price || 0) }; }); soft(); } catch (e) {}
+}
+const secTxt = s => s < 60 ? Math.max(0, Math.round(s)) + " s" : Math.floor(s / 60) + " min " + Math.round(s % 60) + " s";
+function runBanner() {
+  if (runNow() && !WR.waiting) { const s = WR.steps[WR.steps.length - 1] || {}; return `<div class="card livec" data-go="watch"><div class="row"><b><span class="recdot"></span> The bot is ${WR.dry_run ? "doing a practice run" : "trading"} right now</b><span class="dim">watch ›</span></div><div class="dim" style="margin-top:4px">${esc(s.title || "")}${s.detail ? " · " + esc(s.detail) : ""}</div></div>`; }
+  const t = nextRunDate() - Date.now();
+  return WR && t > 0 && t < 36e5 ? `<div class="card livec" data-go="watch"><div class="row"><b>🎬 The bot trades in ${Math.max(1, Math.ceil(t / 60000))} min</b><span class="dim">watch it live ›</span></div></div>` : "";
+}
+function runOrder(o) {
+  const l = wrOrd[o.sym + o.side], st = o.status === "sent" && l && l.filled > 0 ? (l.status === "filled" ? "filled" : "part") : o.status, px = o.price || (l && l.price);
+  const [txt, c] = { waiting: ["waiting", "dim"], sent: ["sent…", "warn"], filled: ["✓ done", "up"], part: ["partly done", "warn"], refused: ["refused", "down"], "not filled": ["not filled", "down"] }[st] || [st, "dim"];
+  return `<div class="pos" data-sym="${esc(o.sym)}"><div class="row"><span><b class="${o.side === "buy" ? "up" : "down"}">${o.side === "buy" ? "BUY" : "SELL"}</b> <span class="sym">${esc(o.sym)}</span> <span class="dim">${usd(o.usd, 0)}</span></span><b class="${WR.dry_run ? "dim" : c}">${WR.dry_run ? "not sent" : txt}</b></div>
+    ${px && st !== "waiting" ? `<div class="dim" style="font-size:12px">${(o.filled || (l && l.filled) || o.qty).toLocaleString("en-US", { maximumFractionDigits: 3 })} @ ${usd(px)}${typeof o.slip === "number" ? ` · ${Math.abs(o.slip) < .005 ? "exactly the last price" : Math.abs(o.slip).toFixed(2) + "% " + (o.slip > 0 ? "worse" : "better") + " than the last price"}` : ""}</div>` : ""}
+    ${o.why ? `<div class="why" style="font-size:12px;margin-top:3px">${esc(o.why)}</div>` : ""}</div>`;
+}
+function watchView() {
+  const back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b style="text-align:right">🎬 Watch the bot</b></div></div>`;
+  const next = nextRunDate(), soon = next - Date.now(), on = runNow() && !WR.waiting, wait = !on && (soon < 6 * 36e5 && !(runToday() && WR.done && !WR.dry_run) || !WR);
+  const cd = `<div class="hero2 planhero"><div class="dim">The bot trades in</div><div class="cd" id="cd">${cdTxt(soon)}</div><div class="dim">${next.toLocaleString("en-GB", { timeZone: "Europe/Athens", weekday: "long", hour: "2-digit", minute: "2-digit" })} · Athens time</div>
+    <div class="plansay">${runNow() && WR.waiting ? "✓ The computer is ready and waiting." : WR ? "Keep this page open and every step appears here by itself." : "The live steps start after the bot's next update (PR 12). Until then this page shows only the clock."}</div></div>`;
+  if (wait) return back + cd + `<div class="card"><b>What you will see</b>${RUN_STEPS.map(([, t]) => `<div class="stp todo"><i></i><span>${t}</span></div>`).join("")}</div>
+    ${wrErr ? `<div class="card warn">GitHub could not be reached. Trying again.</div>` : ""}`
+    + (WR && WR.done ? `<div class="sh"><b>The last run</b><span class="dim">${ago(WR.updated)}</span></div>` + runBody() : "");
+  return back + runBody() + (on || !WR.done ? "" : cd);
+}
+function runBody() {
+  const S = WR.steps.filter(s => s.k !== "ready"), done = WR.done, on = runNow(), keys = new Set(S.map(s => s.k)), last = S.length ? RUN_STEPS.findIndex(([k]) => k === S[S.length - 1].k) : -1;
+  const t0 = new Date(S.length ? S[0].at : WR.started), end = done ? new Date(WR.updated) : Date.now(), O = WR.orders || [], fin = O.filter(o => ["filled", "part"].includes(o.status) || (wrOrd[o.sym + o.side] || {}).filled > 0);
+  const slips = O.filter(o => typeof o.slip === "number" && o.price), usdSlip = slips.reduce((s, o) => s + o.slip / 100 * (o.filled || o.qty) * o.price, 0), tot = slips.reduce((s, o) => s + (o.filled || o.qty) * o.price, 0);
+  const stepsLeft = done ? [] : RUN_STEPS.slice(last + 1).filter(([k]) => !keys.has(k) && !(["sell", "buy"].includes(k) && (keys.has("orders") && !O.some(o => o.side === k) || WR.dry_run)) && !(k === "shadows" && WR.dry_run));
+  const n = S.length, p = done ? 100 : Math.round(n / Math.max(1, n + stepsLeft.length) * 100);
+  return `<div class="hero2 ${done && WR.ok === false ? "neg" : ""}"><div class="row"><b>${done ? (WR.ok === false ? "⚠️ The run stopped" : "✓ Finished") : on ? `<span class="recdot"></span> Live` : "No news for a while"}${WR.dry_run ? " · practice run, no orders" : ""}</b><span class="dim">${done ? "took" : "running for"} ${secTxt((end - t0) / 1000)}</span></div>
+      <div class="meter"><div style="width:${p}%;background:${done && WR.ok === false ? "var(--down)" : "var(--acc)"};transition:width .5s"></div></div>
+      <div class="dim" style="margin-top:8px">${done ? esc((S[S.length - 1] || {}).detail || "") : O.length && !WR.dry_run ? `${fin.length} of ${O.length} orders done` : esc((S[S.length - 1] || {}).title || "")}</div>
+      ${done && slips.length && tot ? `<div class="dim" style="margin-top:4px">Prices paid were ${Math.abs(usdSlip / tot * 100).toFixed(2)}% (${usd(Math.abs(usdSlip))}) ${usdSlip > 0 ? "worse" : "better"} than the last price.</div>` : ""}</div>
+    ${O.length ? `<div class="sh"><b>🧾 Orders</b><span class="dim">${WR.dry_run ? "practice" : fin.length + " of " + O.length + " done"}</span></div><div class="card">${O.map(runOrder).join("")}</div>` : ""}
+    <div class="sh"><b>Every step</b><span class="dim">${new Date(WR.started).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span></div>
+    <div class="card">${S.map((s, i) => { const run = !done && i === S.length - 1, sec = ((s.done ? new Date(s.done) : run ? Date.now() : new Date(s.at)) - new Date(s.at)) / 1000;
+      return `<div class="stp ${run ? "now" : done && WR.ok === false && i === S.length - 1 ? "bad" : "ok"}"><i></i><span><b>${esc(s.title)}</b>${s.detail ? `<div class="dim" style="font-size:12px">${esc(s.detail)}</div>` : ""}</span><span class="dim" style="font-size:12px;white-space:nowrap">${s.k === "end" ? new Date(s.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : secTxt(sec)}</span></div>`; }).join("")}
+      ${stepsLeft.map(([, t]) => `<div class="stp todo"><i></i><span>${t}</span></div>`).join("")}</div>`;
+}
+setInterval(() => { loadRun(); loadRunOrders(); if (view === "watch" && document.visibilityState === "visible" && runNow()) soft(); }, 1000);
+
+// ======================= MARKET RADAR (state/radar.json + live prices) =======================
+let RD = null, rdKey = null, rdBusy = false, rdPx = {}, rdPxAt = 0, rdPxBusy = false, rdPick = null, rdDrawn = "", rdFail = 0;
+const rdSet = (k, d) => LS.getItem("tb_rd_" + k) || d;
+async function loadRadar() {
+  if (rdBusy || rdKey === heavyKey && RD || Date.now() - rdFail < 20000) return;
+  rdBusy = true;
+  try { const j = await getFile("state/radar.json"); if (j) { RD = j; rdKey = heavyKey; } else { RD = RD || { none: 1 }; rdKey = heavyKey; } } catch (e) { rdFail = Date.now(); }
+  rdBusy = false; if (view === "radar") soft();
+}
+async function loadRadarPx() {      // the newest trade of all ~2,300 stocks: a handful of requests, once a minute
+  if (view !== "radar" || !liveOn() || !RD || !RD.map || rdPxBusy || document.visibilityState !== "visible" || Date.now() - rdPxAt < (streamHours() ? 60000 : 9e5)) return;
+  rdPxBusy = true; const S = RD.map.map(m => m[0]).concat(RD.legs.some(l => l.kind === "trend") ? ["SPY"] : []), parts = []; for (let i = 0; i < S.length; i += 450) parts.push(S.slice(i, i + 450));
+  try { (await Promise.all(parts.map(x => alpData(`/v2/stocks/trades/latest?symbols=${x.join(",")}&feed=iex`)))).forEach(j => Object.entries(j.trades || {}).forEach(([k, t]) => { if (nyDate(t.t) > RD.asof) rdPx[k] = t.p; })); rdPxAt = Date.now(); rdDrawn = ""; }
+  catch (e) { rdPxAt = Date.now() - 30000; }
+  rdPxBusy = false; soft();
+}
+const rdNow = (s, px) => rdPx[s] || px;
+const rdUsed = L => L.shadows.flatMap(n => (((shadows()[n] || {}).view || {}).legs || []).filter(l => l.leg === L.leg).flatMap(l => l.holdings.map(h => h.sym)));
+const rdHeld = L => new Set(L.real ? L.held : rdUsed(L));
+const rdWho = L => L.real ? "your bot" + (L.shadows.length ? ` + ${L.shadows.length} shadow${L.shadows.length > 1 ? "s" : ""}` : "") : L.shadows.length > 1 ? L.shadows.length + " shadows" : "shadow";
+const rdLegs = () => { const f = rdSet("who", "all"); return RD.legs.filter(L => f === "all" || (f === "bot" ? L.real : L.shadows.length)); };
+function rdClose() {      // everything daily that is nearest to a buy signal at this moment
+  return rdLegs().filter(L => L.kind === "signal").flatMap(L => { const H = rdHeld(L); return L.rows.filter(r => r.at && !H.has(r.s)).map(r => { const px = rdNow(r.s, r.px), gap = (r.at / px - 1) * 100; return { ...r, L, px, gap, hit: r.dir === "below" ? px <= r.at : px >= r.at }; }); })
+    .sort((a, b) => (b.hit - a.hit) || Math.abs(a.gap) - Math.abs(b.gap));
+}
+const rdGap = x => x.hit ? `<b class="up">signal if it closes here</b>` : `<b>${x.gap > 0 ? "+" : ""}${x.gap.toFixed(1)}%</b> <span class="dim">to go</span>`;
+function radarView() {
+  loadRadar(); loadRadarPx();
+  const back = `<div class="card"><div class="row"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button><b style="text-align:right">📡 Market radar</b></div></div>`;
+  if (!RD) return back + `<div class="card empty">${rdFail ? "The radar could not be loaded. Trying again." : "Loading about 2,300 stocks…"}</div>`;
+  if (RD.none) return back + `<div class="card empty">The radar fills up at the bot's next run.</div>`;
+  const isL = Object.keys(rdPx).length > 0 && Date.now() - rdPxAt < 150000 && streamHours(), who = rdSet("who", "all"), per = rdSet("per", "1"), seg = (k, cur, L) => `<div class="seg">${L.map(([v, t]) => `<button data-rds="${k}:${v}" class="${v === cur ? "on" : ""}">${t}</button>`).join("")}</div>`;
+  const ids = new Set(rdLegs().map(L => L.leg)), liked = Object.entries(RD.likes).map(([s, l]) => [s, l.filter(x => ids.has(x))]).filter(x => x[1].length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 10), nm = k => (RD.legs.find(L => L.leg === k) || {}).name || k;
+  const C = rdClose(), up = RD.map.filter(m => rdMove(m, "1") > 0).length;
+  return back + `<div class="dim" style="font-size:12px;margin:0 6px 8px">${isL ? `<span class="up">● live prices</span> of ${RD.map.length.toLocaleString("en-US")} stocks · every minute` : `Prices from the close of ${shDay(RD.asof)}`} · picks from the last bot run</div>
+    ${seg("who", who, [["all", "Everyone"], ["bot", "My bot"], ["sh", "Shadows"]])}
+    <div class="card"><div class="row"><b>The whole market</b><span class="dim">${Math.round(up / RD.map.length * 100)}% are up today</span></div>
+      <div style="margin-top:8px">${seg("per", per, [["1", isL ? "Today" : "Last day"], ["2", "1 month"], ["3", "1 year"]])}</div>
+      <canvas id="rdmap" style="width:100%;height:${rdRows() * 9}px;display:block;touch-action:manipulation"></canvas>
+      <div class="dim" style="font-size:12px;margin-top:6px">Each square is a stock, the most traded at the top. Green is up, red is down. Outlined: a strategy wants it now. Tap a square.</div>
+      ${rdPick ? rdInfo(rdPick) : ""}
+      <input id="rdq" placeholder="Find a stock, e.g. NVDA" autocapitalize="characters" autocomplete="off" style="margin:10px 0 0" value="${esc(rdPick || "")}"></div>
+    ${liked.length ? `<div class="sh"><b>⭐ Wanted by several strategies</b></div><div class="card">${liked.map(([s, l]) => `<div class="pos" data-sym="${esc(s)}"><div class="row"><span class="sym">${esc(s)}</span><b>${l.length} strategies</b></div><div class="dim" style="font-size:12px">${l.map(k => esc(nm(k))).join(" · ")}</div></div>`).join("")}
+      <div class="dim" style="font-size:12px;margin-top:8px">Several strategies use similar rules, so this is not independent proof.</div></div>` : ""}
+    ${C.length ? `<div class="sh"><b>🎯 Closest to a buy signal</b><span class="dim">${new Set(C.filter(x => x.hit).map(x => x.s)).size} there now</span></div><div class="card">${[...new Set(C.map(x => x.s))].slice(0, 12).map(s => { const X = C.filter(x => x.s === s), x = X[0]; return `<div class="pos" data-sym="${esc(s)}"><div class="row"><span><span class="sym">${esc(s)}</span> <span class="dim">${usd(x.px)}</span></span><span>${rdGap(x)}</span></div>
+      <div class="dim" style="font-size:12px">${X.slice(0, 3).map(y => `${esc(y.L.name)}${y.L.real ? " (your bot)" : ""}: a close ${y.dir} ${usd(y.at)}`).join("<br>")}${X.length > 3 ? `<br>and ${X.length - 3} more` : ""}</div></div>`; }).join("")}
+      <div class="dim" style="font-size:12px;margin-top:8px">A signal counts only at the market close. Then the strategy buys the best ones at the next run, if it has a free place.</div></div>` : ""}
+    <div class="sh"><b>🧠 Every strategy</b><span class="dim">tap to open</span></div>` + rdLegs().map(rdLeg).join("");
+}
+function rdLeg(L) {
+  const open = rdSet("o_" + L.leg, L.real ? "1" : "0") === "1", H = rdHeld(L), free = L.slots - H.size;
+  const sum = L.kind === "trend" ? "" : L.kind === "rank" ? "Top 5: " + L.rows.slice(0, 5).map(r => r.s).join(", ") : `${L.fired} signal${L.fired === 1 ? "" : "s"} at the last close · ${L.close} within 3%`;
+  const chg = r => { const p = rdPx[r.s]; return p ? `<span class="${cls(p / r.px - 1)}" style="font-size:12px">${pct((p / r.px - 1) * 100)}</span>` : ""; };
+  let b = "";
+  if (open && L.kind === "trend") { const px = rdNow("SPY", L.px), g = (px / L.at - 1) * 100; b = `<div class="why" style="margin-top:8px">S&P 500 fund (SPY) at <b>${usd(px)}</b>, <b class="${cls(g)}">${pct(g)}</b> from its 200-day average of ${usd(L.at)}. ${g > 0 ? "Above it: it holds stocks." : "Below it: it holds bonds."}</div>`; }
+  if (open && L.kind === "rank") b = L.rows.map((r, i) => `${i === 5 ? `<div class="cutl"><span>only the 5 above are bought</span></div>` : ""}<div class="rk" data-sym="${esc(r.s)}"><span class="dim" style="width:26px">#${r.r}</span><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${esc(r.v)}</span>${chg(r)}${H.has(r.s) ? '<span class="mini keep">held</span>' : i < 5 ? '<span class="mini" style="color:var(--up)">wants</span>' : ""}</div>`).join("")
+    + `<div class="dim" style="font-size:12px;margin-top:8px">${L.when === "monthly" ? `It changes stocks only at the monthly switch (${shDay(nyDate(nextSwitch()))}). The order can still change until then.` : "Ranked again at the last close of the week, traded at the first run of the next week."}</div>`;
+  if (open && L.kind === "signal") { const near = rdCloseOf(L, H), sig = L.rows.filter(r => r.st === "signal");
+    b = (sig.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Signal at the close of ${shDay(RD.asof)}</div>${sig.map(r => `<div class="rk" data-sym="${esc(r.s)}"><b style="width:56px">${esc(r.s)}</b><span class="dim" style="flex:1;font-size:12px">${H.has(r.s) ? "bought" : "not bought: other signals were stronger or no free place"}</span>${chg(r)}</div>`).join("")}` : "")
+      + (near.length ? `<div class="dim" style="margin-top:10px;font-size:12px">Close to a signal</div>${near.map(x => `<div class="rk" data-sym="${esc(x.s)}"><b style="width:56px">${esc(x.s)}</b><div class="bar" style="flex:1"><i style="width:${x.hit ? 100 : Math.max(3, 100 - Math.abs(x.gap) * 10)}%;background:${x.hit ? "var(--up)" : "var(--acc)"}"></i></div><span style="text-align:right;font-size:12px">${rdGap(x)}<div class="dim">${x.dir} ${usd(x.at)}</div></span></div>`).join("")}` : `<div class="dim" style="margin-top:8px">No stock is within reach of a signal today.</div>`); }
+  return `<div class="card"><div data-rdo="${L.leg}" style="cursor:pointer"><div class="row"><span class="sym">${L.real ? legIcon(L.leg) : "👥"} ${esc(L.name)}</span><span><span class="tag">${rdWho(L)}</span> <span class="dim">${open ? "▾" : "▸"}</span></span></div>
+      <div class="dim" style="font-size:12px;margin-top:4px">${sum}${L.kind === "signal" && H.size ? ` · holds ${H.size} of ${L.slots}` : ""}</div></div>
+    ${open ? `<div class="dim" style="margin-top:8px;font-size:13px">${esc(L.how)}</div>${b}` : ""}</div>`;
+}
+const rdCloseOf = (L, H) => L.rows.filter(r => r.st === "near" && r.at && !H.has(r.s)).map(r => { const px = rdNow(r.s, r.px); return { ...r, px, gap: (r.at / px - 1) * 100, hit: r.dir === "below" ? px <= r.at : px >= r.at }; }).sort((a, b) => (b.hit - a.hit) || Math.abs(a.gap) - Math.abs(b.gap)).slice(0, 8);
+function rdMove(m, per) { const p = rdPx[m[0]], k = p ? p / m[1] : 1, v = m[+per + 1]; return per === "1" ? (p ? (k - 1) * 100 : Object.keys(rdPx).length ? 0 : m[2]) : v === null ? null : ((1 + v / 100) * k - 1) * 100; }
+function rdInfo(s) {
+  const m = RD.map.find(x => x[0] === s); if (!m) return `<div class="dim" style="margin-top:8px">${esc(s)} is not among the stocks the bot looks at (price from $5, at least $10 million traded a day).</div>`;
+  const who = (RD.likes[s] || []).map(k => (RD.legs.find(L => L.leg === k) || {}).name).filter(Boolean), c = p => { const v = rdMove(m, p); return `<b class="${cls(v || 0)}">${v === null ? "–" : pct(v)}</b>`; };
+  const near = RD.legs.filter(L => L.kind === "signal").flatMap(L => L.rows.filter(r => r.s === s && r.st === "near" && r.at).map(r => `${esc(L.name)}: a close ${r.dir} ${usd(r.at)}`));
+  return `<div class="swbox" data-sym="${esc(s)}"><div class="row"><span class="sym">${esc(s)} <span class="dim">${usd(rdNow(s, m[1]))} ›</span></span><span style="font-size:13px">day ${c("1")}</span></div><div class="dim" style="margin-top:4px">1 month ${c("2")} · 1 year ${c("3")}</div>
+    <div class="why" style="font-size:13px">${who.length ? "Wanted now by: " + esc(who.join(", ")) + "." : "No strategy wants it now."}${near.length ? "<br>Would trigger " + near.join("; ") + "." : ""}</div></div>`;
+}
+const RDC = 9, rdCols = () => Math.max(10, Math.floor((Math.min(innerWidth, 900) - 54) / RDC)), rdRows = () => Math.ceil(RD.map.length / rdCols());
+function drawRadar() {
+  const cv = $("#rdmap"); if (!cv || !RD || !RD.map) return;
+  const w = cv.clientWidth, n = rdCols(), s = w / n, per = rdSet("per", "1"), key = [w, per, rdPxAt, RD.made, rdPick, rdSet("who", "all"), document.body.className, cv.dataset.d ? 1 : 0].join(); if (key === rdDrawn && cv.dataset.d) return;
+  const q = window.devicePixelRatio || 1, h = rdRows() * RDC; cv.width = w * q; cv.height = h * q; cv.dataset.d = 1; rdDrawn = [w, per, rdPxAt, RD.made, rdPick, rdSet("who", "all"), document.body.className, 1].join();
+  const g = cv.getContext("2d"), full = { 1: 4, 2: 20, 3: 80 }[per], light = document.body.classList.contains("light"), ids = new Set(rdLegs().map(L => L.leg)); g.scale(q, q);
+  RD.map.forEach((m, i) => { const v = rdMove(m, per), x = (i % n) * s, y = Math.floor(i / n) * RDC, a = v === null ? 0 : Math.min(1, Math.abs(v) / full);
+    g.fillStyle = v === null || a < .02 ? (light ? "#dfe4f0" : "#232b45") : v > 0 ? `rgba(${light ? "5,150,105" : "52,211,153"},${.18 + a * .82})` : `rgba(${light ? "220,38,38" : "248,113,113"},${.18 + a * .82})`; g.fillRect(x + .5, y + .5, s - 1, RDC - 1);
+    if ((RD.likes[m[0]] || []).some(k => ids.has(k))) { g.strokeStyle = light ? "#111827" : "#fff"; g.lineWidth = 1.2; g.strokeRect(x + .8, y + .8, s - 1.6, RDC - 1.6); }
+    if (m[0] === rdPick) { g.strokeStyle = "#fbbf24"; g.lineWidth = 2.5; g.strokeRect(x, y, s, RDC); } });
+}
+function wireRadar() {
+  drawRadar(); const cv = $("#rdmap");
+  if (cv) cv.onclick = e => { const r = cv.getBoundingClientRect(), n = rdCols(), i = Math.floor((e.clientY - r.top) / RDC) * n + Math.min(n - 1, Math.floor((e.clientX - r.left) / (r.width / n))); if (RD.map[i]) { vib(); rdPick = RD.map[i][0]; const q = $("#rdq"); if (q) q.value = rdPick; render(true); } };
+  document.querySelectorAll("[data-rds]").forEach(b => b.onclick = () => { vib(); const [k, v] = b.dataset.rds.split(":"); LS.setItem("tb_rd_" + k, v); render(true); });
+  document.querySelectorAll("[data-rdo]").forEach(b => b.onclick = () => { vib(); const L = RD.legs.find(x => x.leg === b.dataset.rdo), k = "o_" + L.leg; LS.setItem("tb_rd_" + k, rdSet(k, L.real ? "1" : "0") === "1" ? "0" : "1"); render(true); });
+  const q = $("#rdq"); if (q) q.onchange = () => { const s = q.value.trim().toUpperCase(); rdPick = s || null; q.blur(); render(true); };
 }
 
 // ======================= STOCK CHART (clean, with your buys and sells) =======================
@@ -2064,8 +2254,8 @@ function taxCsv() {
   const head = "symbol,buy_date,sell_date,qty,proceeds_usd,cost_usd,fees_usd,result_usd,ecb_usd_eur,proceeds_eur,cost_eur,result_eur";
   const rows = R.map(r => [r.sym, r.buy || "", r.date, r.qty, r.proceeds.toFixed(2), r.cost.toFixed(2), r.fees.toFixed(4), r.pl.toFixed(2), r.rate || "", r.proceedsEur ? r.proceedsEur.toFixed(2) : "", r.costEur ? r.costEur.toFixed(2) : "", r.plEur ? r.plEur.toFixed(2) : ""].join(","));
   const tot = R.reduce((s, r) => s + (r.plEur || 0), 0);
-  const blob = new Blob([head + "\n" + rows.join("\n") + `\nTOTAL,,,,,,,${R.reduce((s, r) => s + r.pl, 0).toFixed(2)},,,,${tot.toFixed(2)}\n`], { type: "text/csv" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `tax-${y}-${cfg().mode}.csv`; a.click();
+  const text = [head + "\n" + rows.join("\n") + `\nTOTAL,,,,,,,${R.reduce((s, r) => s + r.pl, 0).toFixed(2)},,,,${tot.toFixed(2)}\n`][0];
+  saveFile(`tax-${y}-${cfg().mode}.csv`, text);
 }
 
 // ======================= SWIPE BETWEEN TABS + INSTALL =======================
@@ -2379,7 +2569,7 @@ let lastDrawn = null, shownView = null, fromPop = false, depth = 0;
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 addEventListener("popstate", e => { fromPop = true; const S = e.state || {}; depth = S.depth || 0; view = S.view || "home"; render(); scrollTo(0, S.y || 0); });
 function go(v) { if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = v; render(); scrollTo(0, 0); }
-const tabOf = v => v === "why" ? "home" : v === "league" ? "shadow" : ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
+const tabOf = v => v === "why" ? "home" : v === "watch" || v === "radar" ? "plan" : v === "league" ? "shadow" : ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(v) ? "more" : v.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(v) ? (/^(sym|trade|strategy):/.test(prev) ? "home" : tabOf(prev)) : v;
 // changes only what is different on the screen: no blinking, nothing jumps, side-scrolled rows stay where they are
 function morph(a, b) {
   if (a.isEqualNode(b)) return;
@@ -2412,14 +2602,16 @@ function render(gentle) {
   else if (view.startsWith("shadow:")) html += shadowPage(view.slice(7));
   else if (view === "why") html += whyView();
   else if (view === "league") html += leagueView();
+  else if (view === "watch") html += watchView();
+  else if (view === "radar") html += radarView();
   else if (view === "co") html += companiesView();
   else if (view === "alerts") html += alertsView();
   else if (view === "gloss") html += glossView();
   else if (view === "tax") html += taxView();
-  else if (view === "more") html += `<div class="card">${[["co", "🏢", "Companies", "what each holding and planned buy does"], ["alerts", "🔔", "Price alerts", `${palerts().length} set · Telegram + app`], ["tax", "🧾", "Tax report", "realized gains in EUR, CSV for the accountant"],
+  else if (view === "more") html += `<div class="card">${[["radar", "📡", "Market radar", "the whole market and what each strategy likes"], ["watch", "🎬", "Watch the bot", "every step of a run, live"], ["co", "🏢", "Companies", "what each holding and planned buy does"], ["alerts", "🔔", "Price alerts", `${palerts().length} set · Telegram + app`], ["tax", "🧾", "Tax report", "realized gains in EUR, CSV for the accountant"],
       ["gloss", "📖", "Glossary", "every word explained simply"], ["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch"],
       ["set", "⚙️", "Settings", "tokens, keys, lock, theme"]].map(([v, i, t, d]) => `<div class="menu" data-go="${v}"><span style="font-size:22px">${i}</span><div style="flex:1"><b>${t}</b><div class="dim">${d}</div></div><span class="dim">›</span></div>`).join("")}</div>`
-      + (window.matchMedia("(display-mode: standalone)").matches ? `<div class="dim" style="font-size:12px;margin:0 6px">✓ Installed as an app.</div>` : `<button class="btn ghost" id="inst">📲 Install as an app (icon on the home screen, works offline)</button>`);
+      + (TBA || window.matchMedia("(display-mode: standalone)").matches ? `<div class="dim" style="font-size:12px;margin:0 6px">✓ Installed as an app.</div>` : `<button class="btn ghost" id="inst">📲 Install as an app (icon on the home screen, works offline)</button>`);
   else html += { home, pos: holdings, trades: tradesView, strat: strategies, shadow: shadowsView, bots, plan: planView, stats: statsView }[view]();
   window.__tqFocus = document.activeElement && document.activeElement.id === "tq";
   const fresh = document.createElement("main"); fresh.innerHTML = html; glossify(fresh);
@@ -2434,6 +2626,7 @@ function render(gentle) {
   open("go", "");
   if (view.startsWith("shadow")) loadShadowPx();
   if (view === "home") wireChart();
+  if (view === "radar") wireRadar();
   if (view.startsWith("sym:")) wirePriceChart();
   if (view === "alerts") wireAlerts();
   document.querySelectorAll("[data-pcr]").forEach(b => b.onclick = () => { vib(); LS.setItem("tb_pcr", b.dataset.pcr); render(); });
@@ -2449,6 +2642,7 @@ function render(gentle) {
     else { const r = await Notification.requestPermission(); if (r === "granted") { LS.setItem("tb_notif", "1"); LS.removeItem("tb_seen"); notifyNew(); if (pushKey() && ctok() && "PushManager" in window) try { await pushOn(); } catch (e) { alert("Notifications work while the app is open, but not when it is closed yet (" + e.message + ")."); } } else alert("Notifications are blocked for this site in Chrome settings."); } render(); };
   const tl = $("#t_lock"); if (tl) tl.onclick = async () => { if (LS.getItem("tb_lock")) LS.removeItem("tb_lock"); else await setupLock(); render(); };
   const tt = $("#t_theme"); if (tt) tt.onclick = () => { LS.setItem("tb_theme", LS.getItem("tb_theme") === "light" ? "dark" : "light"); applyTheme(); render(); };
+  wireTb();
   document.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { vib(); range = b.dataset.r; render(); loadHist(range); });
   document.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => { LS.setItem("tb_tf", b.dataset.tf); tlim = 60; render(); });
   document.querySelectorAll("[data-ts]").forEach(b => b.onclick = () => { LS.setItem("tb_ts", b.dataset.ts); tlim = 60; render(); });
@@ -2465,14 +2659,15 @@ function render(gentle) {
     LS.setItem("tb_token", $("#tok").value.trim()); LS.setItem("tb_repo", $("#repo").value.trim());
     const id = $("#akid").value.trim(), sec = $("#asec").value.trim();
         const m = document.querySelector("[data-m].on"); if (m) LS.setItem("tb_mode", m.dataset.m);
-    LS.setItem("tb_akid", id); LS.setItem("tb_asec", sec); liveAt = null; liveErr = ""; data = lastLive = heavyKey = null; lastFills = []; livePts = []; phist = {}; phAt = {}; other = null; otherAt = 0;
+    LS.setItem("tb_akid", id); LS.setItem("tb_asec", sec); tbConfig(); liveAt = null; liveErr = ""; data = lastLive = heavyKey = null; lastFills = []; livePts = []; RD = WR = null; rdPx = {}; rdPxAt = rdFail = wrAt = 0; rdKey = null; phist = {}; phAt = {}; other = null; otherAt = 0;
     view = "home"; render(); load().then(live); };
 }
 
 applyTheme(); if (locked) showLock(); $("#lock").onclick = unlock;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { vib(); go(b.dataset.v); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
-if (["plan", "pos", "alerts", "stats", "trades"].includes(location.hash.slice(1))) view = location.hash.slice(1);
+tbConfig();
+if (["plan", "pos", "alerts", "stats", "trades", "watch", "radar", "why"].includes(location.hash.slice(1))) view = location.hash.slice(1);
 render(); load().then(live).then(() => loadHist("1d")); if (ctok()) loadVars(true);
 setInterval(() => { if (!editing() && document.visibilityState === "visible") load().then(live); }, 60000);
 setInterval(() => { if (!editing() && document.visibilityState === "visible") live(); }, 5000);
