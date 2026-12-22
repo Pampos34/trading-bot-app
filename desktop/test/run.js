@@ -3,7 +3,7 @@
 const { _electron } = require("playwright-core"), fs = require("fs"), os = require("os"), path = require("path"), make = require("./fake"), http = require("http"), after = [];
 const EXE = process.env.TB_EXE, SHOT = path.join(__dirname, "..", "shots"), only = process.argv[2]; fs.mkdirSync(SHOT, { recursive: true });
 const KEYS = { tb_token: "x", tb_akid: "PKTEST", tb_asec: "t", tb_ctok: "c", tb_notif: "1" }, NOW = Date.parse(process.env.TB_NOW || "2026-12-22T17:30:00Z");
-const SC = [{ n: "live" }, { n: "light", light: 1 }, { n: "small", w: 1000, h: 640 }, { n: "nokeys", nokeys: 1 }, { n: "offline", offline: 1 }, { n: "first", first: 1 }].filter(s => !only || only.split(",").includes(s.n));
+const SC = [{ n: "live" }, { n: "light", light: 1 }, { n: "small", w: 1000, h: 640 }, { n: "nokeys", nokeys: 1 }, { n: "offline", offline: 1 }, { n: "first", first: 1 }, { n: "clicks", clicks: 1 }, { n: "laptop", clicks: 1, w: 1280, h: 680 }].filter(s => !only || only.split(",").includes(s.n));
 const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\[object|could not be drawn|--\$|\+\$?-\$?\d|\+−/; let fails = 0; const fail = (...m) => { fails++; console.log("  ✕", ...m); };
 async function boot(sc) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tb-")), F = make(NOW), errs = [];
@@ -31,6 +31,7 @@ async function look(p, name, errs) {
       const code = await p.locator(".code").innerText(), text = await p.evaluate(async c => { const old = { ...{} }; DKS.setItem("tb_akid", "PKMOVED"); DKS.setItem("tb_token", "moved"); const t = await pcPack(c); DKS.removeItem("tb_akid"); DKS.removeItem("tb_token"); return t; }, code);
       if (/PKMOVED|moved/.test(Buffer.from(text.slice(4), "base64").toString("latin1"))) fail("transfer text is readable"); if (await p.evaluate(async t => { try { await pcUnpack(t, "AAAABBBBCCCC"); return true; } catch (e) { return false; } }, text)) fail("a wrong code opened the text");
       await p.fill("#imp", "Some words " + text); await p.click("#impb"); await p.waitForFunction(() => DKS.getItem("tb_akid") === "PKMOVED", null, { timeout: 15000 }).catch(() => fail("transfer did not arrive")); await p.waitForTimeout(2000); await look(p, "after transfer", errs); await app.close(); continue; }
+    if (sc.clicks) { await require("./clicks")(p, F, go, fail); if (errs.length) fail(errs.join(" | ").slice(0, 600)); await shot("end"); await app.evaluate(({ app }) => app.quit()).catch(() => {}); await app.close().catch(() => {}); after.splice(0).forEach(f => f()); continue; }
     const pages = process.env.TB_PAGES ? process.env.TB_PAGES.split(",") : ["home", "pos", "trades", "plan", "watch", "radar", "wl", "news", "co", "strat", "shadow", "league", "stats", "risk", "rel", "hist", "journal", "alerts", "tax", "gloss", "ctl", "set", "why", "shcmp", "bots", "sym:" + F.P[0].symbol, "sym:SPY", "sym:ZZTOP", "trade:" + "f0", "strategy:mom134", "shadow:" + F.daily[0], "shadow:" + F.intra[0]];
     for (const v of pages) { if (v.startsWith("trade:") && process.env.TB_STATE) continue; await go(p, v); await look(p, v, errs); await shot(v.replace(/[^\w]+/g, "_").slice(0, 24)); }
     if (sc.n === "live") {

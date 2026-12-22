@@ -26,7 +26,9 @@ const DK = (() => {
   const mono = L => { const o = []; for (const p of L) { if (typeof p.time !== "string" && !isFinite(p.time)) continue; if (o.length && p.time <= o[o.length - 1].time) { if (p.time === o[o.length - 1].time) o[o.length - 1] = p; continue; } o.push(p); } return o; };
   function chart(box, opt = {}) {
     const c = LightweightCharts.createChart(box, { autoSize: true, layout: { background: { color: "transparent" }, textColor: css("--dim"), fontFamily: '"Segoe UI",system-ui,sans-serif', fontSize: 11.5, panes: { separatorColor: css("--line"), separatorHoverColor: css("--hover") } },
-      grid: { vertLines: { color: "transparent" }, horzLines: { color: css("--line") } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4 }, crosshair: { mode: 0 }, localization: { locale: "en-GB" }, ...opt });
+      grid: { vertLines: { color: "transparent" }, horzLines: { color: css("--line") } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4 }, crosshair: { mode: 0 }, localization: { locale: "en-GB" },
+      handleScroll: { mouseWheel: false, pressedMouseMove: true }, handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true }, ...opt });      // the wheel scrolls the page here; only the big chart of one stock zooms with it
+    c.moved = false; box.addEventListener("pointermove", e => { if (e.buttons) c.moved = true; }); box.addEventListener("dblclick", () => { c.moved = false; c.timeScale().fitContent(); c.priceScale("right").applyOptions({ autoScale: true }); });
     charts.push(c); return c;
   }
   const dropCharts = () => { charts.forEach(c => { try { c.remove(); } catch (e) {} }); charts = []; };
@@ -36,7 +38,13 @@ const DK = (() => {
     if (view !== shownView) { if (shownView === null) history.replaceState({ view, depth }, ""); else if (!fromPop) { history.replaceState({ view: shownView, depth, y: scrollY }, ""); history.pushState({ view, depth: ++depth }, ""); } shownView = view; }
     fromPop = false; window.__view = view;
   }
-  const put = (box, html) => { const f = document.createElement(box.nodeName); for (const a of box.attributes) f.setAttribute(a.name, a.value); f.innerHTML = html; morph(box, f); };
+  // changes only what is different. The box keeps its own click handler (morph clears it), and a tick follows its row, not its place
+  const put = (box, html) => { const f = document.createElement(box.nodeName), h = box.onclick; for (const a of box.attributes) f.setAttribute(a.name, a.value); f.innerHTML = html; morph(box, f); box.onclick = h; box.querySelectorAll("input[type=checkbox]").forEach(x => { x.checked = x.hasAttribute("checked"); }); };
+  // nothing is redrawn between pressing and releasing the mouse, or under the mouse on one of the phone app's charts
+  let down = false, waiting = []; const PH = "#view #chartsvg:hover, #view #pcsvg:hover";
+  const release = () => setTimeout(() => { down = false; waiting.splice(0).forEach(f => f()); }, 60);
+  addEventListener("pointerdown", () => { down = true; }, true); ["pointerup", "pointercancel", "blur", "dragend"].forEach(n => addEventListener(n, release, true));
+  const idle = () => down ? new Promise(r => waiting.push(r)) : Promise.resolve();
   const phoneRender = render; let timer = null, busyUntil = 0, full = true;
   function draw() {
     timer = null; hist();
@@ -47,15 +55,16 @@ const DK = (() => {
     if (P && (data || P.nodata)) try { P.update(desk, arg); } catch (e) { fail(desk, e); }
     else if (P && !P.nodata && !desk.querySelector(".none.ld")) desk.appendChild(el("div", "none ld", "Loading your data…"));
     if (P && (data || P.nodata)) desk.querySelectorAll(".none.ld").forEach(x => x.remove());
-    if (!P || P.phone && data) { const o = liveErr, o2 = err; liveErr = ""; err = ""; try { phoneRender(!full); } finally { liveErr = o; err = o2; } v.classList.toggle("one", ["gloss", "alerts"].includes(name)); }
+    if (!full && document.querySelector(PH)) {} else if (!P || P.phone && data) { const o = liveErr, o2 = err; liveErr = ""; err = ""; try { phoneRender(!full); } finally { liveErr = o; err = o2; } v.classList.toggle("one", ["gloss", "alerts"].includes(name)); }
     else if (v.childNodes.length) { v.replaceChildren(); lastDrawn = null; }
     full = false; busyUntil = Date.now() + 120;
   }
   function fail(desk, e) { console.error(e); let x = desk.querySelector(".none.bad"); if (!x) { x = el("div", "none bad"); desk.prepend(x); } x.textContent = "This part could not be drawn (" + e.message + "). The other pages still work."; }
   render = function (gentle) {      // many small updates arrive together: they are drawn once
-    if (gentle === true) { if (hid && !POP) return; if (!timer) timer = setTimeout(draw, Math.max(40, busyUntil - Date.now())); return; }
+    if (gentle === true) { if (hid && !POP) return; if (!timer) timer = setTimeout(quiet, Math.max(40, busyUntil - Date.now())); return; }
     full = true; clearTimeout(timer); draw();
   };
+  function quiet() { if (down) timer = setTimeout(quiet, 120); else draw(); }
   const go0 = go; go = function (v) { if (v === view) { render(true); return; } go0(v); };
 
   // ---------- frame ----------
@@ -139,7 +148,7 @@ const DK = (() => {
     else if (e.altKey && k === "arrowleft") history.back(); else if (e.altKey && k === "arrowright") history.forward();
     else if (!typing && !c && !e.altKey && !document.getElementById("ov").classList.contains("on")) { if (k === "/") { e.preventDefault(); palette(); } else if (/^[1-9]$/.test(k)) nav(["home", "pos", "trades", "plan", "radar", "sym", "shadow", "stats", "risk"][k - 1]); }
   });
-  addEventListener("mouseup", e => { if (e.button === 3) history.back(); if (e.button === 4) history.forward(); });
+  addEventListener("mouseup", e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.button === 3) history.back(); else history.forward(); } });
   alert = t => { const o = document.getElementById("ov"), b = el("div", "bx", `<div style="padding:20px 20px 16px;line-height:1.5;white-space:pre-wrap"></div><div style="padding:0 20px 18px;text-align:right"><button class="b pri">OK</button></div>`); b.style.width = "440px"; b.firstChild.textContent = t; o.replaceChildren(b); o.classList.add("on"); const k = b.querySelector("button"); k.onclick = shut; k.focus(); };
 
   const wl = () => J("wl", ["SPY", "QQQ", "NVDA"]);
@@ -182,5 +191,5 @@ const DK = (() => {
     if (B.note0 && !POP) alert(B.note0);
   }
   window.DKX = { shadows: () => /^(home|shadow|shcmp|league)/.test(view), radar: () => view === "radar" };
-  return { B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav, topSym, NAMES2, dropCharts, allSyms, redraw: () => { curKey = null; render(); } };
+  return { B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, idle, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav, topSym, NAMES2, dropCharts, allSyms, redraw: () => { curKey = null; render(); } };
 })();
