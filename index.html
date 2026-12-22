@@ -93,7 +93,7 @@
   .ic.buy { background:#10331f; color:var(--up); } .ic.sell { background:#3a1717; color:var(--down); }
   .tr { display:flex; gap:10px; align-items:center; padding:9px 0; border-top:1px solid var(--line); }
   .tr:first-child { border-top:none; } .tr .mid { flex:1; min-width:0; } .tr .end { text-align:right; }
-  nav button { font-size:10px; }
+  nav button { font-size:9.5px; padding-left:0; padding-right:0; letter-spacing:-.2px; }
   body.light { --bg:#f4f6fb; --card:#ffffff; --line:#e3e7f0; --text:#151a2c; --dim:#6b7390; }
   body.light .hero { background:radial-gradient(120% 140% at 0% 0%, #dbe7ff 0%, #ffffff 60%); border-color:#cfdaf3; }
   body.light nav { background:#ffffffee; } body.light .seg, body.light input, body.light .sel, body.light .chip, body.light .meter, body.light .alloc { background:#eef1f8; }
@@ -177,6 +177,7 @@
   <button data-v="trades"><span>🔁</span>Trades</button>
   <button data-v="plan"><span>🧭</span>Plan</button>
   <button data-v="stats"><span>📊</span>Stats</button>
+  <button data-v="shadow"><span>👥</span>Shadows</button>
   <button data-v="strat"><span>🏁</span>Strategies</button>
   <button data-v="more"><span>☰</span>More</button>
 </nav>
@@ -276,7 +277,7 @@ async function live() {
       liveFees = fz.map(r => { const q = Math.abs(parseFloat(r.qty || 0)), px = parseFloat(r.price || 0), net = Math.abs(parseFloat(r.net_amount || 0));
         let sym = String(r.symbol || "").replace("/", ""); if (r.activity_type === "CFEE") sym = sym.replace(/USD$/, "");
         return { id: r.id, date: String(r.date).slice(0, 10), type: r.activity_type, symbol: sym, usd: net || q * px }; }); } catch (e) {}
-    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday();
+    liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday(); loadShadowPx();
   } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live view: Alpaca could not be reached from the browser." : e.message; }
   if (!editing()) render();
 }
@@ -1044,17 +1045,97 @@ const LEGS = {
   tom: ["Turn of the month", "Holds QQQ around month ends.", null],
 };
 function startOf(bot) { const s = data.bots[bot]; const h = s && s.history; return h && h.length ? h[0][0] : null; }
-function shadowCard() {
-  const sh = data.bots.stocks && data.bots.stocks.shadow;
-  if (!sh || !Object.keys(sh).length) return `<div class="card"><b>👥 Shadow portfolios</b><div class="dim" style="margin-top:6px">Start with the first real paper run: virtual $1,000 accounts that follow simpler structures with the same prices, without orders.</div></div>`;
-  const real = data.bots.stocks.book ? Object.values(data.bots.stocks.book).reduce((a, b) => [a[0] + (b.value || 0), a[1] + (b.start || 0)], [0, 0]) : null;
-  const rows = Object.entries(sh).map(([n, v]) => [n, v.start ? (v.value / v.start - 1) * 100 : 0, v]);
-  if (real && real[1]) rows.unshift(["Real bot (paper, real fills)", (real[0] / real[1] - 1) * 100, null]);
-  rows.sort((a, b) => b[1] - a[1]);
-  const mx = Math.max(1, ...rows.map(r => Math.abs(r[1])));
-  return `<div class="card"><b>👥 Shadow portfolios · same prices, no orders</b><div class="dim" style="margin:4px 0 8px">Virtual $1,000 each, no orders. Each one counts from its own start day, so compare only after 1–3 months.</div>`
-    + rows.map(([n, r, v]) => `<div class="row" style="font-size:13px;margin:4px 0"><span>${n.startsWith("Real") ? "<b>" + esc(n) + "</b>" : esc(n)}</span><span class="${cls(r)}">${pct(r)}${v ? ` <span class="dim">${usd(v.value, 0)}</span>` : ""}</span></div>${v && v.start_date ? `<div class="dim" style="font-size:11px;margin-top:-3px">since ${esc(v.start_date)}</div>` : ""}
-      <div class="sb" style="height:5px"><i style="width:${Math.max(2, 50 + 50 * r / mx)}%;background:${r >= 0 ? "#3fb950" : "#f85149"}"></i></div>`).join("") + `</div>`;
+// ---- Shadow portfolios: virtual $1,000 accounts, every move with its reason and the next step ----
+const SHADOW_NEW = {      // shown as "starts at the next run" until the bot has opened them
+  "Below Keltner (buys sharp dips)": "Buys stocks right after a sharp dip and sells the bounce.",
+  "Bullish engulfing": "A candle pattern: an up day that wipes out the whole previous down day.",
+  "Top 5 by 1-month return, up-trend": "Every week, the 5 stocks that rose most in a month, if they are in an up-trend.",
+  "Top 5 by 20-day return": "Every week, the 5 stocks that rose most in 20 days.",
+  "Final mix without Momentum Classic (4 x 25%)": "Your mix without Momentum Classic." };
+let shPx = {}, shAt = 0, shBusy = false;
+const shadows = () => (data && data.bots.stocks && data.bots.stocks.shadow) || {};
+async function loadShadowPx() {      // live prices of everything the shadows hold (one request, at most every 14 s)
+  if (!liveOn() || shBusy || !view.startsWith("shadow") || Date.now() - shAt < 14000) return;
+  const syms = [...new Set(Object.values(shadows()).flatMap(v => ((v.view || {}).legs || []).flatMap(l => l.holdings.map(h => h.sym))))];
+  if (!syms.length) return;
+  shBusy = true;
+  try { const j = await alpData(`/v2/stocks/trades/latest?symbols=${syms.join(",")}&feed=iex`), out = {};
+    Object.entries(j.trades || {}).forEach(([k, t]) => { out[k] = { p: t.p, t: t.t }; });
+    shPx = out; shAt = Date.now(); if (view.startsWith("shadow")) render(); }
+  catch (e) { shAt = Date.now(); } finally { shBusy = false; }
+}
+const shLive = () => shAt && Date.now() - shAt < 60000 && Object.keys(shPx).length > 0;
+function shPrice(h, v) {      // newest known price: the live trade, unless it is from before the bot's last check
+  const l = shPx[h.sym];
+  return l && nyDate(l.t) >= v.view.checked ? l.p : h.px;
+}
+function shNow(v) {
+  const legs = (v.view || {}).legs; if (!legs) return v.value;
+  return v.cash + legs.reduce((s, l) => s + l.holdings.reduce((a, h) => a + h.qty * (shPrice(h, v) || 0), 0), 0);
+}
+const shPct = v => v.start ? (shNow(v) / v.start - 1) * 100 : 0;
+function realPct() {
+  const st = data.bots.stocks, start = st && st.book ? Object.values(st.book).reduce((a, b) => a + (b.start || 0), 0) : 0;
+  return start && data.latest && data.latest.account ? (data.latest.account.equity / start - 1) * 100 : null;
+}
+const shDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+function shBanner() {
+  return shLive() ? `<div class="dim" style="font-size:12px;margin:0 6px 8px"><span class="up">● live prices</span> · every 15 s · virtual money, no orders</div>`
+    : `<div class="dim" style="font-size:12px;margin:0 6px 8px">⏸ Prices from the last bot run${data.bots.stocks ? " (" + ago(data.bots.stocks.updated) + ")" : ""} · virtual money, no orders</div>`;
+}
+function shadowsView() {
+  const sh = shadows(), real = realPct(), names = Object.keys(sh);
+  const rows = names.map(n => [n, shPct(sh[n]), sh[n]]).sort((a, b) => b[1] - a[1]);
+  const newest = names.flatMap(n => (sh[n].moves || []).map(m => ({ ...m, n }))).sort((a, b) => a.date < b.date ? 1 : -1);
+  const lastDay = newest.length ? newest[0].date : null, today = newest.filter(m => m.date === lastDay);
+  const wait = Object.keys(SHADOW_NEW).filter(n => !sh[n]);
+  return shBanner()
+    + `<div class="card"><div class="dim">Each shadow is a virtual $1,000 account that follows its own rules with real prices. Tap one to see its holdings, every move with the reason, and what it does next.</div>
+      ${real === null ? "" : `<div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><b>🤖 Your real bot (paper)</b><b class="${cls(real)}">${pct(real)}</b></div>`}</div>`
+    + rows.map(([n, r, v]) => { const legs = (v.view || {}).legs || [], held = legs.reduce((s, l) => s + l.holdings.length, 0), last = (v.moves || []).slice(-1)[0];
+      const lm = last ? (v.moves || []).filter(m => m.date === last.date) : [], b = lm.filter(m => m.side === "buy").length, s = lm.length - b;
+      return `<div class="card" data-go="shadow:${esc(n)}"><div class="row"><b style="flex:1">${esc(n)} <span class="dim">›</span></b><span style="text-align:right"><b class="${cls(r)}">${pct(r)}</b><div class="dim" style="font-size:12px">${usd(shNow(v))}</div></span></div>
+        <div class="dim" style="font-size:12px;margin-top:4px">since ${shDay(v.start_date)}${v.view ? ` · ${held} holding${held === 1 ? "" : "s"}` : ""}${last ? ` · last moves ${shDay(last.date)}: ${[b ? b + " bought" : "", s ? s + " sold" : ""].filter(Boolean).join(", ")}` : ""}</div>
+        ${legs.length === 1 ? `<div class="why" style="font-size:12px;margin-top:6px">⏭ ${esc(legs[0].next)}</div>` : ""}
+        ${v.view ? "" : `<div class="dim" style="font-size:12px;margin-top:6px">Moves and next steps appear after the next bot run.</div>`}</div>`; }).join("")
+    + wait.map(n => `<div class="card" style="opacity:.75"><div class="row"><b>${esc(n)}</b><span class="tag">starts at the next run</span></div><div class="dim" style="font-size:12px;margin-top:4px">${esc(SHADOW_NEW[n])}</div></div>`).join("")
+    + (today.length ? `<div class="sh"><b>All shadow moves on ${shDay(lastDay)}</b><span class="dim">${today.length}</span></div><div class="card">${today.slice(0, 80).map(m => shMove(m, true)).join("")}</div>` : "")
+    + `<div class="card dim" style="font-size:12px">Not every shadow started on the same day, and a few weeks say little: compare them after 1–3 months. Every virtual trade pays 0.15% for costs. If a quiet stock has no trade yet when the bot runs, its price is corrected to the real opening price at the next run.</div>`;
+}
+function shMove(m, withName) {
+  const buy = m.side === "buy";
+  return `<div class="pos"><div class="row"><span><b class="${buy ? "up" : "down"}">${buy ? "BUY" : "SELL"}</b> <span class="sym" data-sym="${esc(m.sym)}">${esc(m.sym)}</span></span>
+      <span>${usd(m.usd)}${m.pl !== undefined ? ` · <b class="${cls(m.pl)}">${m.pl >= 0 ? "+" : ""}${usd(m.pl)}</b>` : ""}</span></div>
+    <div class="dim" style="font-size:12px">${withName ? esc(m.n) + " · " : ""}${m.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} @ ${usd(m.px)}${m.pl_pct !== undefined && m.pl_pct !== null ? ` · result ${pct(m.pl_pct)} after costs` : ""}${m.old_px ? " · price to be corrected at the next run" : ""}</div>
+    ${m.why ? `<div class="why" style="font-size:13px;margin-top:3px">${esc(m.why)}</div>` : ""}</div>`;
+}
+function shadowPage(n) {
+  const v = shadows()[n]; if (!v) return `<div class="card empty">This shadow starts at the next bot run.</div>`;
+  const now = shNow(v), r = shPct(v), w = v.view, sec = (t, b) => `<div class="card"><b>${t}</b>${b}</div>`;
+  const pts = (v.history || []).map(h => h[1]); if (shLive()) pts.push(now);
+  const line = pts.length > 1 ? spark([v.start, ...pts], r >= 0) : "";
+  const M = (v.moves || []).slice().reverse(), S = M.filter(m => m.side === "sell" && m.pl !== undefined), won = S.filter(m => m.pl > 0).length;
+  const days = [...new Set(M.map(m => m.date))];
+  let out = `<div class="card"><button class="btn ghost" id="back" style="width:auto;padding:8px 14px">← Back</button></div>${shBanner()}
+    <div class="hero2"><div class="gt" style="font-size:21px">${esc(n)}</div><div style="font-size:30px;font-weight:700;margin-top:6px">${usd(now)}</div>
+      <div class="${cls(r)}">${pct(r)} since ${shDay(v.start_date)}</div>${line ? `<div style="margin-top:8px">${line}</div>` : ""}
+      ${w && w.about ? `<div class="why" style="margin-top:10px">${esc(w.about)}</div>` : ""}</div>`;
+  if (!w) return out + `<div class="card empty">The full details (holdings, moves, reasons, next steps) appear after the next bot run.</div>`;
+  out += `<div class="grid2"><div class="card stat"><div class="dim">Closed trades</div><div class="v">${S.length}</div><div class="dim">${S.length ? won + " with profit" : "none yet"}</div></div>
+    <div class="card stat"><div class="dim">Profit taken</div><div class="v ${cls(S.reduce((a, m) => a + m.pl, 0))}">${usd(S.reduce((a, m) => a + m.pl, 0))}</div><div class="dim">free cash ${usd(Math.max(0, v.cash))}</div></div></div>`;
+  out += sec("⏭ What it does next", w.legs.map(l => `<div class="why" style="margin-top:8px">${w.legs.length > 1 ? `<b>${esc(l.name)}:</b> ` : ""}${esc(l.next)}
+      ${l.switch && (l.switch.buy.length || l.switch.sell.length) ? `<div class="dim" style="font-size:12px;margin-top:3px">If it changed today: ${l.switch.sell.length ? "sell " + esc(l.switch.sell.join(", ")) : ""}${l.switch.sell.length && l.switch.buy.length ? "; " : ""}${l.switch.buy.length ? "buy " + esc(l.switch.buy.join(", ")) : ""}</div>` : ""}</div>`).join("")
+    + (w.resize ? `<div class="dim" style="font-size:12px;margin-top:8px">Its strategies are brought back to equal parts ${w.resize === "weekly" ? "once a week" : "once a month"}.</div>` : ""));
+  out += w.legs.map(l => `<div class="sh"><b>${w.legs.length > 1 ? esc(l.name) + " holds" : "Holdings"}</b><span class="dim">${l.holdings.length} of ${l.slots}</span></div>
+    <div class="card">${l.holdings.length ? l.holdings.map(h => { const px = shPrice(h, v), val = px ? h.qty * px : null, pl = val !== null && h.paid ? val - h.paid : null;
+      return `<div class="pos"><div class="row"><span class="sym" data-sym="${esc(h.sym)}">${esc(h.sym)} <span class="dim">›</span></span><span>${val === null ? "–" : usd(val)}${pl === null ? "" : ` · <b class="${cls(pl)}">${pl >= 0 ? "+" : ""}${usd(pl)} (${pct(pl / h.paid * 100)})</b>`}</span></div>
+        <div class="dim" style="font-size:12px">bought ${h.entry ? shDay(h.entry) : "–"}${h.paid ? " @ " + usd(h.paid / h.qty) : ""} · now ${px ? usd(px) : "–"}</div>
+        <div class="why" style="font-size:13px;margin-top:4px"><b>Why:</b> ${esc((h.why || [])[0] || "–")}</div>${(h.why || []).slice(1).map(x => `<div class="dim" style="font-size:12px">• ${esc(x)}</div>`).join("")}
+        <div class="why" style="font-size:13px;margin-top:4px"><b>Next:</b> ${esc(h.next || "–")}</div></div>`; }).join("") : `<div class="dim">Nothing right now. It waits for a signal.</div>`}</div>`).join("");
+  const watch = w.legs.filter(l => l.watch.length);
+  if (watch.length) out += sec("👀 What it is watching", watch.map(l => `${watch.length > 1 ? `<div class="dim" style="margin-top:8px">${esc(l.name)}</div>` : ""}${l.watch.map(x => `<div class="row" style="font-size:13px;margin-top:5px"><b data-sym="${esc(x.sym)}">${esc(x.sym)}</b><span class="dim" style="text-align:right">${esc(x.note)}</span></div>`).join("")}`).join(""));
+  out += `<div class="sh"><b>🔁 Every move</b><span class="dim">${M.length}</span></div>` + (days.length ? days.map(d => `<div class="card"><b>${shDay(d)}</b>${M.filter(m => m.date === d).map(m => shMove(m)).join("")}</div>`).join("") : `<div class="card empty">No moves yet.</div>`);
+  return out + sec("⚙️ Its rules", w.legs.map(l => `<div class="why" style="margin-top:8px"><b>${esc(l.name)}</b> (${Math.round(l.share * 100)}%): ${esc(l.how)}</div>`).join("")) + `<div class="dim" style="font-size:12px;margin:0 6px">Last checked ${shDay(w.checked)}, using prices up to the close of ${shDay(w.asof)}.</div>`;
 }
 function reportCards() {
   const st = data.bots.stocks, book = st && st.book ? Object.entries(st.book) : [];
@@ -1076,7 +1157,7 @@ function reportCards() {
       <div class="chip"><div class="dim">Slippage</div><div class="v ${cls(-(b.slip_usd || 0))}">${b.turnover ? `${usd(-(b.slip_usd || 0))} (${(100 * (b.slip_usd || 0) / b.turnover).toFixed(2)}%)` : "–"}</div></div></div>
       <div class="row dim" style="margin-top:8px"><span>${Math.round(days)} days · ${held.length} holdings</span><span>${verdict}</span></div>
       ${held.length ? `<div style="margin-top:6px">${held.map(p => `<span class="tag" data-sym="${esc(p.symbol)}">${esc(p.symbol)} <span class="${cls(p.pl)}">${pct(p.pl_pct)}</span></span>`).join("")}</div>` : ""}</div>`; }).join("")
-    + shadowCard()
+    + `<div class="card"><div class="menu" data-go="shadow"><span style="font-size:22px">👥</span><div style="flex:1"><b>Shadow portfolios</b><div class="dim">every virtual account: moves, reasons, next steps</div></div><span class="dim">›</span></div></div>`
     + `<div class="card dim">"Slippage" = how much worse the real fill was than the price the bot saw just before ordering (+ = cost). "Backtest pace" = what the backtest's median year would give after the same number of days. Backtests are optimistic (survivorship bias), so being below it is normal; a big gap for 2–3 months is a warning.</div>`;
 }
 
@@ -1421,7 +1502,8 @@ function nextRunDate() {
   const now = new Date();
   for (let i = 0; i < 10; i++) { const d = new Date(now); d.setDate(d.getDate() + i);
     const ny = d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-    const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 14, 40));
+    const at = h => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), h, 30));   // 9:30 New York, summer or winter time
+    const t = [at(13), at(14)].find(x => x.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) === "09:30");
     const wd = t.getUTCDay();
     if (t > now && wd > 0 && wd < 6 && !HOLI.includes(ny)) return t; }
   return null;
@@ -1845,7 +1927,7 @@ function taxCsv() {
 }
 
 // ======================= SWIPE BETWEEN TABS + INSTALL =======================
-const TABS = ["home", "pos", "trades", "plan", "stats", "strat", "more"];
+const TABS = ["home", "pos", "trades", "plan", "stats", "shadow", "strat", "more"];
 (() => { let x0 = null, y0 = null, ok = false;
   document.addEventListener("touchstart", e => { const t = e.target; ok = TABS.includes(view) && !t.closest("svg,.chips,.seg,.bots,input,select,textarea,.sc,.calg,#gsheet");
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -2131,7 +2213,7 @@ function render() {
   fromPop = false;
   window.__view = view;
   $("#mode").textContent = c.mode; $("#mode").className = "badge" + (c.mode === "live" ? " live" : "");
-  const navv = ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(view) ? "more" : /^(sym|trade|strategy):/.test(view) ? prev : view;
+  const navv = ["bots", "ctl", "set", "co", "alerts", "gloss", "tax"].includes(view) ? "more" : view.startsWith("shadow:") ? "shadow" : /^(sym|trade|strategy):/.test(view) ? prev : view;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v === navv));
   let html = err ? `<div class="card down">${esc(err)}</div>` : "";
   if (liveErr && view !== "set") html += `<div class="card warn">${esc(liveErr)}</div>`;
@@ -2141,6 +2223,7 @@ function render() {
   else if (view.startsWith("sym:")) html += symView(view.slice(4));
   else if (view.startsWith("trade:")) html += tradeView(view.slice(6));
   else if (view.startsWith("strategy:")) html += stratPage(view.slice(9));
+  else if (view.startsWith("shadow:")) html += shadowPage(view.slice(7));
   else if (view === "co") html += companiesView();
   else if (view === "alerts") html += alertsView();
   else if (view === "gloss") html += glossView();
@@ -2149,7 +2232,7 @@ function render() {
       ["gloss", "📖", "Glossary", "every word explained simply"], ["bots", "🤖", "Bots", "health, last runs, alerts"], ["ctl", "🎛️", "Control", "split, strategies, kill switch"],
       ["set", "⚙️", "Settings", "tokens, keys, lock, theme"]].map(([v, i, t, d]) => `<div class="menu" data-go="${v}"><span style="font-size:22px">${i}</span><div style="flex:1"><b>${t}</b><div class="dim">${d}</div></div><span class="dim">›</span></div>`).join("")}</div>`
       + (window.matchMedia("(display-mode: standalone)").matches ? `<div class="dim" style="font-size:12px;margin:0 6px">✓ Installed as an app.</div>` : `<button class="btn ghost" id="inst">📲 Install as an app (icon on the home screen, works offline)</button>`);
-  else html += { home, pos: holdings, trades: tradesView, strat: strategies, bots, plan: planView, stats: statsView }[view]();
+  else html += { home, pos: holdings, trades: tradesView, strat: strategies, shadow: shadowsView, bots, plan: planView, stats: statsView }[view]();
   window.__tqFocus = document.activeElement && document.activeElement.id === "tq";
   $("#view").innerHTML = html;
   if (view === "ctl") wireControl();
@@ -2158,6 +2241,7 @@ function render() {
   document.querySelectorAll("[data-trade]").forEach(el => el.onclick = () => { vib(); if (!/^(sym|trade|strategy):/.test(view)) prev = view; view = "trade:" + el.dataset.trade; render(); scrollTo(0, 0); });
   document.querySelectorAll("[data-use]").forEach(el => el.onclick = () => { vib(); ctlPick = el.dataset.use; view = "ctl"; render(); scrollTo(0, 0); if (ctok() && !vars) loadVars(); });
   document.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { vib(); view = el.dataset.go; render(); if (view === "ctl" && ctok() && !vars) loadVars(); });
+  if (view.startsWith("shadow")) loadShadowPx();
   if (view === "home") wireChart();
   if (view.startsWith("sym:")) wirePriceChart();
   if (view === "alerts") wireAlerts();
