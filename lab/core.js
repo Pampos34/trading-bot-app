@@ -155,7 +155,8 @@ const L = (() => {
   function long(el, n, rh, row, o = {}) {
     if (!el._v) { el.innerHTML = `<div class="v0"><div class="v1"></div></div>`; el._v = { a: -1, z: -1 }; el.addEventListener("scroll", () => el._v.draw(), { passive: true }); }
     const V = el._v, bx = el.firstChild, sc = o.page ? document.scrollingElement : el; bx.style.height = n * rh + "px";
-    V.draw = (force) => { const top = o.page ? Math.max(0, -el.getBoundingClientRect().top) : el.scrollTop, h = o.page ? innerHeight : el.clientHeight, a = Math.max(0, Math.floor(top / rh) - 6), z = Math.min(n, Math.ceil((top + h) / rh) + 6); if (!force && a === V.a && z === V.z) return; V.a = a; V.z = z; let s = ""; for (let i = a; i < z; i++) s += row(i); const k = bx.firstChild; k.style.transform = `translateY(${a * rh}px)`; if (k._h !== s) { k.innerHTML = s; k._h = s; } };
+    V.draw = (force) => { const top = o.page ? Math.max(0, -el.getBoundingClientRect().top) : el.scrollTop, h = o.page ? innerHeight : el.clientHeight, a = Math.max(0, (Math.floor(top / rh / 12) - 1) * 12), z = Math.min(n, (Math.ceil((top + h) / rh / 12) + 1) * 12);      // in blocks of 12, so that scrolling seldom draws
+      if (!force && a === V.a && z === V.z) return; V.a = a; V.z = z; let s = ""; for (let i = a; i < z; i++) s += row(i); const k = bx.firstChild; k.style.transform = `translateY(${a * rh}px)`; if (k._h !== s) { k.innerHTML = s; k._h = s; } };
     V.draw(true); void sc; return V;
   }
   const put = (n, h) => { if (n && n._h !== h) { n.innerHTML = h; n._h = h; } };
