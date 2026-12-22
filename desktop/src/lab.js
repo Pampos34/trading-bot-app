@@ -1,5 +1,5 @@
 // ANALYSIS: every strategy (the bot, its own 5 and all shadows) on one screen, judged by the same figures and the same fixed rules.
-// The past comes from state/fullpast.json (run_fullpast.py: the live rules replayed for every day since 2023), the live part from the phone app's code.
+// The past comes from fullpast.json on the branch analysis-data (run_fullpast.py: the live rules replayed for every day since 2023; apart from the bot's own files), the live part from the phone app's code.
 (() => {
   const { G, S, el, css, ic, PAGES, chart, tz, mono, put, tip, pc, bd } = DK, LC = LightweightCharts;
   const $1 = (r, s) => r.querySelector(s), $$ = (r, s) => [...r.querySelectorAll(s)];
@@ -7,7 +7,7 @@
   let FP = null, fpAt = 0, fpNone = false, U = [], key = "", sel = null, tab = "grow";
   const per = () => G("lab_p", "all"), cost = () => +G("lab_c", "1"), PER = { all: ["2023-26", "2000", "2100"], a: ["2023-24", "2000", "2024-12-31"], b: ["2025-26", "2025-01-01", "2100"] };
 
-  async function loadPast() { if (FP || Date.now() - fpAt < 6e4 || DK.POP && !cfg().token) return; fpAt = Date.now(); try { const j = await getFile("state/fullpast.json"); if (j && j.s) { FP = j; key = ""; } else fpNone = true; } catch (e) { fpNone = true; } render(true); }
+  async function loadPast() { if (FP || Date.now() - fpAt < 6e4 || DK.POP && !cfg().token) return; fpAt = Date.now(); try { const j = await getFile("fullpast.json", "analysis-data"); if (j && j.s) { FP = j; key = ""; } else fpNone = true; } catch (e) { fpNone = true; } render(true); }
 
   // ---------- figures ----------
   const mean = v => v.reduce((s, x) => s + x, 0) / (v.length || 1), erf = x => { const t = 1 / (1 + .3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x); return x < 0 ? -y : y; }, cdf = z => (1 + erf(z / Math.SQRT2)) / 2;
@@ -126,7 +126,7 @@
       put($1(r, "#lfun"), FP ? [["", U.length, "strategies"], ["", U.filter(x => x.past).length, "with a full past"], ["race", n(["race", "final"]), "in the race"], ["risk", n(["risk"]), "at risk"], ["out", n(["out"]), "out"], ["fin", n(["final"]), "finalists"]].filter((_, i) => i !== 1).map(([a, b, t]) => `<span class="${a}"><b>${b}</b>${t}</span>`).join("<em>›</em>") : `<span class="dim">${fpNone ? "The past test is not finished yet. Live results only." : "Loading the past…"}</span>`);
       put($1(r, "#lgr"), GR.map(([a, t]) => `<button data-k="${a}" class="${a === g ? "on" : ""}">${t}</button>`).join(""));
       const L = U.filter(x => (g === "all" || g === "race" ? g === "all" || ["race", "risk", "final"].includes(x.state) : x.group === g) && (!q || x.name.toLowerCase().includes(q))).sort((a, b) => (b.grade ?? -1) - (a.grade ?? -1) || (b.lt ?? -99) - (a.lt ?? -99)), all = U.slice().sort((a, b) => (b.grade ?? -1) - (a.grade ?? -1));
-      put($1(r, "#llist"), L.map(x => `<div class="lr ${x === c ? "on" : ""}" data-id="${esc(x.id)}"><em>${x.grade === undefined ? "" : all.indexOf(x) + 1}</em><i class="d ${x.state}"></i><span>${x.ic} ${esc(shShort(x.name))}${x.bot ? "" : ""}</span><b class="${x[k] ? cls(x[k].year) : cls(x.lt)}">${x[k] ? pc(x[k].year, 0) : x.lt === null ? "–" : pc(x.lt, 1)}</b><u>${x.grade ?? ""}</u></div>`).join("") || `<div class="none">Nothing fits.</div>`);
+      put($1(r, "#llist"), L.map(x => `<div class="lr ${x === c ? "on" : ""}" data-id="${esc(x.id)}"><em>${x.grade === undefined ? "" : all.indexOf(x) + 1}</em><i class="d ${x.state}"></i><span title="${esc(x.name)}"><s>${x.ic} </s>${esc(shShort(x.name))}</span><b class="${x[k] ? cls(x[k].year) : cls(x.lt)}">${x[k] ? pc(x[k].year, 0) : x.lt === null ? "–" : pc(x.lt, 1)}</b><u>${x.grade ?? ""}</u></div>`).join("") || `<div class="none">Nothing fits.</div>`);
       if (FP) map($1(r, "#lmap"), r); else put($1(r, "#lmap"), `<div class="none" style="padding-top:70px">The map needs the past test of all strategies. It appears by itself when the test is finished.</div>`);
       const alt = !["grow", "drop"].includes(tab), A = $1(r, "#lalt"); $1(r, "#lchart").style.display = alt ? "none" : ""; A.style.display = alt ? "" : "none"; $1(r, "#lleg").style.display = alt ? "none" : ""; if (alt) put(A, !c.all ? `<div class="none">No past test yet.</div>` : (tab === "team" ? "" : `<div style="font-size:12.5px;font-weight:600;margin:0 0 8px">${c.ic} ${esc(c.name)}</div>`) + { mon: months, mkt: market, cost: costs, fit, team }[tab](c)); else lines(r);
       put($1(r, "#lsheet"), sheet(c));
