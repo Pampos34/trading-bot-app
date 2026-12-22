@@ -11,7 +11,9 @@
     "page": "node build-page.js",
     "start": "node build-page.js && electron .",
     "test": "node build-page.js && node test/run.js",
-    "dist": "node build-page.js && electron-builder --win nsis --publish never"
+    "dist": "node build-page.js && electron-builder --win nsis --publish never",
+    "test-lab": "node lab/page.js && node lab/test.js",
+    "dist-lab": "node lab/page.js && electron-builder --win nsis --publish never --config lab/build.json"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

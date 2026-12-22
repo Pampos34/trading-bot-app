@@ -1,7 +1,7 @@
 // Trading Bot for Windows: the program around the page. It keeps the keys (encrypted by Windows), and gives the page
 // a tray icon, a small always-on-top window, notifications, files and updates. The page itself has no access to the PC.
 const { app, BrowserWindow, ipcMain, protocol, session, shell, Tray, Menu, nativeImage, Notification, dialog, safeStorage, screen, globalShortcut, powerMonitor } = require("electron");
-const path = require("path"), fs = require("fs");
+const path = require("path"), fs = require("fs"), net = require("net");
 
 const TEST = !app.isPackaged && process.env.TB_TEST || process.env.TB_SMOKE || "";
 if (process.env.TB_USERDATA) app.setPath("userData", process.env.TB_USERDATA);
@@ -127,6 +127,19 @@ let checkedAt = 0;
 function check(byHand) { asked = byHand; checkedAt = Date.now(); if (byHand && updater && !["loading", "ready"].includes(update.state)) setUpdate({ state: "checking" }); if (updater && update.state !== "loading" && update.state !== "ready") updater.checkForUpdates().catch(() => {}); }
 function install() { if (update.state === "ready") { quitting = true; flush(); updater.quitAndInstall(true, true); } }
 
+// ---------- the Lab, the second program on this PC ----------
+// It can ask for the connection. Nothing is given without his yes here, and both programs show the same number.
+const PIPE = process.platform === "win32" ? "\\\\.\\pipe\\tradingbot-handoff" : "/tmp/tradingbot-handoff.sock"; let asks = 0;
+function handoff() {
+  const s = net.createServer(c => { let t = ""; const say = o => { try { c.end(JSON.stringify(o) + "\n"); } catch (e) { /* the Lab was closed */ } }; c.on("error", () => {}); c.setTimeout(125000, () => c.destroy());
+    c.on("data", async d => { t += d; if (t.length > 500) return c.destroy(); if (!t.includes("\n")) return; let q; try { q = JSON.parse(t); } catch (e) { return c.destroy(); } t = ""; if (q.ask !== "settings" || !/^\d{4}$/.test(q.no)) return c.destroy(); if (asks) return say({ ok: false, why: "the question is already open in the Trading Bot program" });
+      if (!store.tb_token) return say({ ok: false, why: "the Trading Bot program has no connection yet" }); asks = 1; openMain();
+      const ans = TEST ? { response: process.env.TB_HAND === "no" ? 0 : 1 } : await dialog.showMessageBox(main, { type: "question", title: "Trading Bot", message: "Connect the Lab program on this PC?", detail: `The Lab shows the number ${q.no}. Say yes only if you see the same number there.\n\nIt gets the read-only GitHub access and the paper keys. The Lab only reads. It cannot place an order.`, buttons: ["No", "Yes, connect"], defaultId: 0, cancelId: 0, noLink: true }).catch(() => ({ response: 0 })); asks = 0;
+      if (ans.response !== 1) return say({ ok: false, why: "you said no in the Trading Bot program" }); const o = {}; ["tb_token", "tb_repo", "tb_akid", "tb_asec"].forEach(k => { if (store[k]) o[k] = store[k]; }); if (o.tb_akid && !o.tb_akid.startsWith("PK")) { delete o.tb_akid; delete o.tb_asec; } say({ ok: true, o }); }); });
+  s.on("error", () => {}); if (process.platform !== "win32") try { fs.unlinkSync(PIPE); } catch (e) { /* none left over */ } s.listen(PIPE); app.on("will-quit", () => s.close());
+}
+function openLab() { if (app.getApplicationNameForProtocol("tradinglab://open")) shell.openExternal("tradinglab://open"); else shell.openExternal("https://github.com/Pampos34/trading-bot-app/releases/latest/download/Lab-Setup.exe"); }
+
 // ---------- what the page may ask for ----------
 const ours = e => e.senderFrame && e.senderFrame.url.startsWith(HOME);
 const on = (ch, f) => ipcMain.on(ch, (e, ...a) => { if (ours(e)) f(e, ...a); });
@@ -142,6 +155,7 @@ on("theme", (e, light) => BrowserWindow.getAllWindows().forEach(w => { try { w.s
 on("full", () => main && main.setFullScreen(!main.isFullScreen()));
 on("ontop", (e, v) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setAlwaysOnTop(!!v); });
 on("update-check", () => check(true)); on("update-install", install);
+on("lab", openLab); handle("haslab", () => !!app.getApplicationNameForProtocol("tradinglab://open"));
 handle("update", () => update);
 handle("autostart", (e, v) => { if (process.platform !== "win32" || !app.isPackaged) return false; if (typeof v === "boolean") app.setLoginItemSettings({ openAtLogin: v, args: ["--hidden"] }); return app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin; });
 const clean = n => String(n).replace(/[^\w .-]/g, "_").slice(0, 80);
@@ -182,5 +196,5 @@ app.whenReady().then(() => {
   openMain(!hiddenStart); if (store.dk_widget === "1") toggleWidget(true);
   try { globalShortcut.register("Control+Alt+T", () => { if (main && main.isVisible() && main.isFocused()) main.hide(); else openMain(); }); } catch (e) {}
   powerMonitor.on("resume", () => main && main.webContents.send("wake"));
-  startUpdates();
+  startUpdates(); handoff();
 });

@@ -1,9 +1,9 @@
-# Builds the Windows program from the phone app's page and the files in desktop/, installs it on a real Windows machine
+# Builds the two Windows programs (Trading Bot and Lab). Trading Bot: made from the phone app's page and the files in desktop/, installs it on a real Windows machine
 # and tests it there with made-up data. Only a version that passes is published for download; installed programs update themselves.
 name: windows-app
 on:
   push:
-    paths: ["desktop/**", "index.html", ".github/workflows/windows.yml"]
+    paths: ["desktop/**", "lab/**", "index.html", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm version "1.0.${{ github.run_number }}" --no-git-tag-version --allow-same-version
       - name: Build the installer
-        run: npm run dist
+        run: npm run dist && npm run dist-lab
       - name: Install it like a user does
         shell: pwsh
         run: |
@@ -36,6 +36,16 @@ jobs:
           if (-not $exe) { throw "the program was not installed" }
           if (-not (Test-Path (Join-Path $exe.DirectoryName "resources\app-update.yml"))) { throw "updates are not set up" }
           "TB_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          Start-Process -Wait -FilePath "dist-lab\Lab-Setup.exe" -ArgumentList "/S"
+          Start-Sleep 5; Get-Process "Lab" -ErrorAction SilentlyContinue | Stop-Process -Force
+          $lab = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Lab.exe" | Select-Object -First 1
+          if (-not $lab) { throw "the Lab was not installed" }
+          if (-not (Test-Path (Join-Path $lab.DirectoryName "resources\app-update.yml"))) { throw "updates of the Lab are not set up" }
+          Get-Content (Join-Path $lab.DirectoryName "resources\app-update.yml"); if (-not (Test-Path "dist-lab\lab.yml")) { throw "lab.yml is missing" }
+          "LAB_EXE=$($lab.FullName)" >> $env:GITHUB_ENV
+      - name: Test the installed Lab
+        timeout-minutes: 5
+        run: node lab/test.js
       - name: Test the installed program
         timeout-minutes: 14
         run: |
@@ -61,6 +71,8 @@ jobs:
             desktop/dist/TradingBot-Setup.exe
             desktop/dist/TradingBot-Setup.exe.blockmap
             desktop/dist/latest.yml
+            desktop/dist-lab/Lab-Setup.exe
+            desktop/dist-lab/lab.yml
             desktop/shots
   publish:
     needs: build
@@ -82,5 +94,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd out/dist
-          gh release create "v1.0.${{ github.run_number }}" TradingBot-Setup.exe TradingBot-Setup.exe.blockmap latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Trading Bot for Windows 1.0.${{ github.run_number }}" --notes "Download TradingBot-Setup.exe and open it. Installed programs update themselves."
+          cp out/dist-lab/Lab-Setup.exe out/dist-lab/lab.yml out/dist/; cd out/dist
+          gh release create "v1.0.${{ github.run_number }}" TradingBot-Setup.exe TradingBot-Setup.exe.blockmap latest.yml Lab-Setup.exe lab.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Trading Bot for Windows 1.0.${{ github.run_number }}" --notes "TradingBot-Setup.exe is the Trading Bot program, Lab-Setup.exe is the Lab. Installed programs update themselves."
