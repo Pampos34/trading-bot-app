@@ -95,3 +95,4 @@ html.m #lock[style*="flex"] { display:flex !important; z-index:90; background:va
 .chg .dim { margin-right:8px; } .sec > header h3:has(+ .lk) { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } @media (max-width:400px) { .pd.p1 .s2 { top:64px; right:14px; } .pd.p1 .t span { max-width:none; } }
 .m #lmap .hint { display:none; } .m #lmap .lb { stroke:var(--bg); } .m #lmap circle { stroke:var(--bg); } .m #lmap circle.bot { stroke:var(--text); } .m .lab .t td { padding-top:9px; padding-bottom:9px; } .m .lab .tg { white-space:normal; }
 .bn .dot { flex:none !important; } .pg > div:first-child > .sec:first-child, #g1 > .sec:first-child { margin-top:14px; }
+.m label.toggle { color:var(--text) !important; font-size:15px; margin:0; } .p-set .two0:first-child > div:first-child > .sec:first-child { margin-top:14px; }
