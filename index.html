@@ -1100,13 +1100,13 @@ function shadowsView() {
         ${v.view ? "" : `<div class="dim" style="font-size:12px;margin-top:6px">Moves and next steps appear after the next bot run.</div>`}</div>`; }).join("")
     + wait.map(n => `<div class="card" style="opacity:.75"><div class="row"><b>${esc(n)}</b><span class="tag">starts at the next run</span></div><div class="dim" style="font-size:12px;margin-top:4px">${esc(SHADOW_NEW[n])}</div></div>`).join("")
     + (today.length ? `<div class="sh"><b>All shadow moves on ${shDay(lastDay)}</b><span class="dim">${today.length}</span></div><div class="card">${today.slice(0, 80).map(m => shMove(m, true)).join("")}</div>` : "")
-    + `<div class="card dim" style="font-size:12px">Not every shadow started on the same day, and a few weeks say little: compare them after 1–3 months. Every virtual trade pays 0.15% for costs. If a quiet stock has no trade yet when the bot runs, its price is corrected to the real opening price at the next run.</div>`;
+    + `<div class="card dim" style="font-size:12px">Not every shadow started on the same day, and a few weeks say little: compare them after 1–3 months. Every virtual trade pays 0.15% for costs. Trades are first noted at the live price, then set to the real opening price at the next run, the same price the tests used.</div>`;
 }
 function shMove(m, withName) {
   const buy = m.side === "buy";
   return `<div class="pos"><div class="row"><span><b class="${buy ? "up" : "down"}">${buy ? "BUY" : "SELL"}</b> <span class="sym" data-sym="${esc(m.sym)}">${esc(m.sym)}</span></span>
       <span>${usd(m.usd)}${m.pl !== undefined ? ` · <b class="${cls(m.pl)}">${m.pl >= 0 ? "+" : ""}${usd(m.pl)}</b>` : ""}</span></div>
-    <div class="dim" style="font-size:12px">${withName ? esc(m.n) + " · " : ""}${m.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} @ ${usd(m.px)}${m.pl_pct !== undefined && m.pl_pct !== null ? ` · result ${pct(m.pl_pct)} after costs` : ""}${m.old_px ? " · price to be corrected at the next run" : ""}</div>
+    <div class="dim" style="font-size:12px">${withName ? esc(m.n) + " · " : ""}${m.qty.toLocaleString("en-US", { maximumFractionDigits: 3 })} @ ${usd(m.px)}${m.pl_pct !== undefined && m.pl_pct !== null ? ` · result ${pct(m.pl_pct)} after costs` : ""}${m.live_px ? " · set to the real opening price at the next run" : ""}</div>
     ${m.why ? `<div class="why" style="font-size:13px;margin-top:3px">${esc(m.why)}</div>` : ""}</div>`;
 }
 function shadowPage(n) {
