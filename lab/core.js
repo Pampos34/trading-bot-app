@@ -60,16 +60,18 @@ const L = (() => {
   }
   const sum = (id, A) => { if (!A.length) return null; const t = { id, sid: id, kind: "team", since: A[0].since, start: 0, v: 0, cash: 0, prev: 0, up: 0, down: 0, n: 0, w: 0, fills: 0, pos: [], days: A[0].days, ok: 1, parts: A }; for (const a of A) { ["start", "v", "cash", "prev", "up", "down", "n", "fills"].forEach(k => t[k] += a[k]); t.w += (a.win || 0) * a.n / 100; t.pos.push(...a.pos); if (!a.ok) t.ok = 0; } const beg = t.days || t.fills; t.tot = beg ? 100 * (t.v / t.start - 1) : null; t.usd = t.v - t.start; t.day = !beg ? null : t.prev ? 100 * (t.v / t.prev - 1) : 0; t.dusd = t.v - t.prev; t.win = t.n ? 100 * t.w / t.n : null; t.pf = t.down < 0 ? t.up / -t.down : t.up > 0 ? 99 : null; const e = curve(t); t.dd = e.length > 1 ? drop(e.map(q => q[1])) : 0; return t; };
   const drop = v => { let m = -1e9, d = 0; for (const x of v) { m = Math.max(m, x); d = Math.min(d, 100 * (x / m - 1)); } return d; };
+  // what the research found stands in the same list as the 1,000: discoveries and ideas on trial, each with its own account
+  const found = (B, A, T) => !B ? [] : [...B.rows.filter(q => !q.live), ...(B.trials || [])].map(q => { const id = "D" + q.id; return { id, v: 1, name: q.name, family: "new", kind: q.size ? "mix" : q.kind === "momentum" ? "ranking" : q.kind === "min" ? "day" : "signal", frame: q.tf || "Daily", status: "history", y: q.y, d: q.d, s: q.s, ey: q.ey, ed: q.ed, es: q.es, n: q.n, win: q.win, pf: q.pf, luck: q.luck, score: q.score, used: q.used, line: q.sp, market: q.in || "", method: "found by the research", found: 1, a: A[id] || (T[id] || {}).a || null }; });
   function model() {
     if (M && mv === ver) return M; mv = ver; const s = F.shadow, u = F.universe, A = {}, T = {}, old = M && M.u === u ? M : null; const parts = {};
     if (s) for (const r of s.rows) { const a = A[r[0]] = one(r), k = r[0].indexOf("/"); if (k > 0) (parts[r[0].slice(0, k)] ||= []).push(a); }
-    let S = old ? old.S : [];
+    let S = old ? old.S0 : [];
     if (u && !old) S = u.rows.map(r => Object.fromEntries(u.cols.map((k, i) => [k, r[i]])));
-    const by = old ? old.by : Object.fromEntries(S.map(x => [x.id, x]));
-    for (const x of S) x.a = x.kind === "mix" ? sum(x.id, parts[x.id] || []) : A[x.id] || null;
+    const S0 = S; for (const x of S0) x.a = x.kind === "mix" ? sum(x.id, parts[x.id] || []) : A[x.id] || null;
     if (s) for (const [t, z] of Object.entries(s.teams || {})) T[t] = { id: t, ...z, a: sum(t, parts[t] || []) };
+    if (u) S = S0.concat(found(F.board, A, T)); const by = Object.fromEntries(S.map(x => [x.id, x]));
     const spy = !S.some(x => x.a && (x.a.days || x.a.fills)) ? null : spySince(s && s.last ? (Object.values(A)[0] || {}).since : null);
-    return M = { u, s, S, by, A, T, spy, on: S.filter(x => x.a && x.a.since && (x.a.days || x.a.fills)), t: s ? s.t : 0 };
+    return M = { u, s, S, S0, by, A, T, spy, on: S.filter(x => x.a && x.a.since && (x.a.days || x.a.fills)), t: s ? s.t : 0 };
   }
   // the S&P 500 since a day's morning (from the close before it)
   function spySince(day) { const e = F.equity; if (!e || !e.spy || !e.spy.length) return null; const S = e.spy; let b = null; for (const [d, p] of S) if (!day || d < day) b = p; b = b || S[0][1]; const n = px("SPY") || S[S.length - 1][1]; return { tot: 100 * (n / b - 1), day: px0("SPY") ? 100 * (n / px0("SPY") - 1) : 0 }; }
@@ -105,7 +107,7 @@ const L = (() => {
   function rank(k, set) { const R = RANKS.find(r => r.k === k); const L0 = (set || model().S).filter(R.min).map(x => ({ x, v: R.v(x) })).filter(q => !no(q.v)); L0.sort((a, b) => b.v - a.v); return { R, L: L0, wait: (set || model().S).length - L0.length }; }
 
   // ---------- drawing ----------
-  const FAM = { rebound: "Rebound", trend: "Trend", momentum: "Momentum", bands: "Bands", volume: "Volume", breakout: "Breakout", pattern: "Candle patterns", statistical: "Statistics", intraday: "Day trading", volatility: "Calm and storm", funds: "Funds", regime: "Market states", timeframes: "Several time frames", gap: "Opening gaps", system: "Systems", risk: "Risk", season: "Calendar", relative: "Relative strength", mix: "Mixes" };
+  const FAM = { rebound: "Rebound", trend: "Trend", momentum: "Momentum", bands: "Bands", volume: "Volume", breakout: "Breakout", pattern: "Candle patterns", statistical: "Statistics", intraday: "Day trading", volatility: "Calm and storm", funds: "Funds", regime: "Market states", timeframes: "Several time frames", gap: "Opening gaps", system: "Systems", risk: "Risk", season: "Calendar", relative: "Relative strength", mix: "Mixes", new: "New from the Lab" };
   const spark = (v, w = 72, h = 18, col) => { if (!v || v.length < 2) return ""; const lo = Math.min(...v), hi = Math.max(...v), k = hi - lo || 1; return `<svg class="sp" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${v.map((x, i) => (i ? "L" : "M") + (1 + i / (v.length - 1) * (w - 2)).toFixed(1) + " " + (h - 2 - (x - lo) / k * (h - 4)).toFixed(1)).join("")}" fill="none" stroke="${col || (v[v.length - 1] >= v[0] ? "var(--up)" : "var(--dn)")}" stroke-width="1.4" stroke-linejoin="round"/></svg>`; };
   // lines with a cross under the finger or mouse. S: [{ n, v, col, w, dash }], X: labels of the points, o: { h, log, f, base }
   function lines(el, S, X, o = {}) {

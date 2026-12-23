@@ -30,7 +30,7 @@ const PC = document.documentElement.classList.contains("pc") && (() => {
 
   // ---------- the sheet of one strategy ----------
   function sheet(root, id, tab, set) {
-    const m = model(), T = m.T[id], fd = /^D/.test(id) && !T ? PT.any(id) : null, x = m.by[id], a = x ? x.a : T ? T.a : m.A[id], d = x ? L.sheet(id) : null;
+    const m = model(), T = m.T[id], fd = /^D/.test(id) && !T ? PT.any(id) : null, x = (m.by[id] || {}).found ? null : m.by[id], a = x ? x.a : T ? T.a : m.A[id], d = x ? L.sheet(id) : null;
     const tabs = x ? [["live", "Account"], ["rule", "Rule"], ["check", "Checks"], ["past", "Past test"]] : T ? [["team", "Team"]] : fd ? [["exp", "Experiment"], ["live", "Account"]] : [["live", "Account"]]; if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
     const nm = x ? x.name : name(id), key = [id, tab, a ? a.fills : 0, a ? a.days : 0, d ? 1 : 0, L.books && a && !a.parts && F[partOf(id)] ? 1 : 0, F.equity ? F.equity.days.length : 0, fd ? !!L.exp(fd.id) : 0].join();
     const body = () => tab === "live" ? PT.account(a, id) : tab === "team" ? PT.team(T) : tab === "exp" ? PT.experiment(L.exp(fd.id), fd.id) : !d ? mt("Reading the sheet…") : tab === "rule" ? PT.rule(d) : tab === "check" ? PT.checks(d) : PT.past(d);
