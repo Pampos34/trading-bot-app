@@ -56,7 +56,7 @@ const PC = document.documentElement.classList.contains("pc") && (() => {
   const lead = (A, f, n = 8) => A.slice(0, n).map((q, i) => `<div class="ld" data-go="uni:${q.x.id}"><i>${i + 1}</i><b>${esc(q.x.name)}</b><span>${f(q)}</span></div>`).join("");
   const S = {
     over: {
-      draw(r) { DK.open(r, { col: () => U.col, set: k => { U.col = k; SJ("lab_ui", U); }, open: id => go("uni:" + id), strategy: (id, find) => `data-go="${find ? "disc" : "uni"}:${id}"`, family: k => { FLT.fam = k; go("uni"); }, link: { lead: 'data-go="lead"', exp: 'data-go="exp"', disc: 'data-go="disc"', live: 'data-go="live"' } }); },
+      draw(r) { DK.open(r, { col: () => U.col, set: k => { U.col = k; SJ("lab_ui", U); }, open: id => go("uni:" + id), strategy: (id, find) => `data-go="${find ? "disc" : "uni"}:${id}"`, exp: id => `data-go="exp:${id}"`, family: k => { FLT.fam = k; go("uni"); }, link: { lead: 'data-go="lead"', exp: 'data-go="exp"', disc: 'data-go="disc"', live: 'data-go="live"' } }); },
       tick(r) { DK.tick(r); }
     },
     uni: split("uni", "all", "rule"), acc: split("acc", "live", "live"),
