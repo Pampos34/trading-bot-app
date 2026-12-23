@@ -54,7 +54,7 @@ const PT = (() => {
     else if (m) { const a = +m[1].replace(/,/g, ""), b = +m[2].replace(/,/g, ""), f = cut(a / b), sec = (s.last || {}).sec; o.push({ k: "Shadow accounts", t: `Deciding, ${it(a)} of ${it(b)} rules`, f, l: sec ? `about ${min((1 - f) * sec)} left` : "" }); }
     else if (s.mode === "none") o.push({ k: "Shadow accounts", t: s.fault || "No live prices: nothing is traded", bad: 1 });
     else if (open) { const z = at(q.next_close); o.push({ k: "Shadow accounts", t: `Trading live, ${few((s.n || {}).today || 0, "order")} today`, f: cut(1 - (z - t) / 23400), l: `closes in ${min(z - t)}` }); }
-    else { const n = Object.keys(s.wait || {}).length, z = q ? at(q.next_open) - t : 0; o.push({ k: "Shadow accounts", t: n ? `${it(n)} accounts ready to trade` : "Waiting for the next evening", l: z > 0 ? `opens in ${z > 86400 ? few(Math.round(z / 86400), "day") : min(z)}` : "" }); }
+    else { const n = new Set(Object.keys(s.wait || {}).map(k => k.split("/")[0])).size, z = q ? at(q.next_open) - t : 0; o.push({ k: "Shadow accounts", t: n ? `${it(n)} accounts ready to trade` : "Waiting for the next evening", l: z > 0 ? `opens in ${z > 86400 ? few(Math.round(z / 86400), "day") : min(z)}` : "" }); }
     if (!r) o.push({ k: "Research", t: "Not connected yet" }); else if (quietR) o.push({ k: "Research", t: `No sign of life for ${age(r.t)}`, bad: 1 });
     else { const e = r.running[0]; o.push(e ? { k: "Research", t: esc(e.title), e } : { k: "Research", t: r.state === "resting" ? "Done for today" : r.other && r.other.length ? cap(esc(r.other[0].text)) : "Choosing the next experiment" }); }
     const d = (r || {}).data || {}, a = d.facts, b = d.backup;
