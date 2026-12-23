@@ -26,14 +26,16 @@ const L = (() => {
     if (F[k] === undefined) { const v = await kept(k); if (v) { F[k] = v; tell(k); } }
     try {
       calls.github++;
-      const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k}.json?ref=lab-data`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
+      const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k.replace(/^day\//, "")}.json?ref=${k.startsWith("day/") ? "lab-day" : "lab-data"}`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
       if (r.status === 304) { at[k] = Date.now(); fault = ""; }
       else if (r.ok) { F[k] = await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k]); tell(k); }
-      else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
+      else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; if (k === "day/day") at[k] = Date.now() + 6e4; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
-  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); };
+  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); };
+  // the day trading page wants its news at once: an unchanged file costs nothing at GitHub (304)
+  let hotAt = 0; const hot = () => Date.now() - hotAt < 3000 && open(); setInterval(() => { if (!quiet() && hot()) need("day/day", 2); }, 2500);
 
   // ---------- live prices ----------
   const P = {}; let liveAt = 0, liveErr = "", fast = [];
@@ -45,7 +47,7 @@ const L = (() => {
   let wide = 0, near = 0, run = 0;
   async function tick() {      // all held stocks every 15 seconds, the ones on the screen every 2
     if (run || quiet() || !keys() || !open() || !F.shadow) return; run = 1; const n = Date.now();
-    try { if (n - wide > 15000) { wide = n; near = n; await prices(["SPY", ...F.shadow.rows.flatMap(r => r[15].map(p => p[0]))]); } else if (fast.length && n - near > 2000) { near = n; await prices(fast.slice(0, 60)); } } catch (e) { liveErr = e.message; wide = Date.now() + 15000; }
+    try { if (n - wide > 15000) { wide = n; near = n; await prices(["SPY", ...F.shadow.rows.flatMap(r => r[15].map(p => p[0])), ...(hot() ? fast : [])]); } else if (fast.length && n - near > 2000) { near = n; await prices(fast.slice(0, hot() ? 400 : 60)); } } catch (e) { liveErr = e.message; wide = Date.now() + 15000; }
     run = 0;
   }
   let acc0 = null, accAt = 0; async function real() { if (!keys() || Date.now() - accAt < (open() ? 20000 : 6e5)) return acc0; accAt = Date.now(); try { const a = await ask("https://paper-api.alpaca.markets/v2/account"); acc0 = { v: +a.equity, d: +a.equity - +a.last_equity, p: 100 * (a.equity / a.last_equity - 1) }; ver++; } catch (e) {} return acc0; }
@@ -175,6 +177,6 @@ const L = (() => {
   const forget = async () => { KEYS.forEach(k => LS.removeItem(k)); const d = await db; if (d) d.transaction("f", "readwrite").objectStore("f").clear(); location.reload(); };
 
   const start = () => { pull(); setInterval(() => { if (!quiet()) pull(); }, 5000); setInterval(tick, 1000); document.addEventListener("visibilitychange", () => { if (!quiet()) { pull(); wide = 0; tick(); } }); };
-  return { LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, calls, at, bad, drop, spySince,
+  return { LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
     get ver() { return ver; }, get fault() { return fault; }, get live() { return { at: liveAt, err: liveErr, on: keys() && open() }; } };
 })();
