@@ -19,7 +19,7 @@ const DK = (() => {
 
   // ---------- where everything is: five places, each with its own pages ----------
   const NAV = [["home", "Home", [["home", "Home"]]],
-    ["auto", "Trading", [["auto", "Engine"], ["all", "Strategies"], ["labx", "The Lab"], ["feed", "Live trades"]]],
+    ["auto", "Trading", [["auto", "Engine"], ["odesk", "Order desk"], ["all", "Strategies"], ["labx", "The Lab"], ["feed", "Live trades"]]],
     ["port", "Portfolio", [["pos", "Holdings"], ["trades", "Orders"], ["plan", "Plan"], ["why", "Why today"]]],
     ["mark", "Markets", [["radar", "Market map"], ["wl", "My stocks"], ["news", "News"], ["co", "Companies"]]],
     ["an", "Analysis", [["stats", "Performance"], ["risk", "Risk"], ["lab", "Test results"], ["league", "League"], ["rel", "Reliability"], ["hist", "Time machine"]]],

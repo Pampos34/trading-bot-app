@@ -2108,6 +2108,11 @@ function wireTb() {
 let WR = null, wrAt = 0, wrBusy = false, wrOrd = {}, wrOrdAt = 0, wrErr = false, wrSeen = "";
 const RUN_STEPS = [["start", "The bot starts"], ["account", "Checking the account"], ["prices", "Downloading prices"], ["panel", "Preparing the numbers"], ["decide", "The strategies choose their stocks"], ["orders", "The orders are ready"],
   ["sell", "Selling"], ["buy", "Buying"], ["save", "Saving the records"], ["end", "Finished"]];
+function runShape() {      // since the price limits, selling and buying are one step; the bot on the PC also has a step before the start
+  const has = k => WR.steps.some(s => s.k === k), at = k => RUN_STEPS.findIndex(s => s[0] === k);
+  if (has("trade") && at("sell") >= 0) RUN_STEPS.splice(at("sell"), 2, ["trade", "Buying and selling"]); else if (has("sell") && at("trade") >= 0) RUN_STEPS.splice(at("trade"), 1, ["sell", "Selling"], ["buy", "Buying"]);
+  if (has("recover") && at("recover") < 0) RUN_STEPS.splice(at("save"), 0, ["recover", "Finishing an interrupted run"]); else if (!has("recover") && at("recover") >= 0) RUN_STEPS.splice(at("recover"), 1);
+}
 const runWindow = () => { const n = new Date(), d = nyDate(n); return tradingDay(d) && n >= nyAt(d, "09:15") && n < nyAt(d, "10:45"); };
 const runNow = () => WR && !WR.done && Date.now() - new Date(WR.updated) < 15 * 60000;                       // a run that says nothing for 15 min is over or broken
 const runToday = () => WR && nyDate(WR.updated) === nyDate(Date.now());
@@ -2116,7 +2121,7 @@ async function loadRun() {
   if (!cfg().token || cfg().mode !== "paper" && cfg().mode !== "live" || wrBusy || document.visibilityState !== "visible" || Date.now() - wrAt < every || !on && view !== "home" && view !== "plan") return;
   wrBusy = true; wrAt = Date.now();
   try { const j = await getFile("live_run.json", "live-view"); wrErr = false;
-    if (j && (!WR || j.updated !== WR.updated)) { const ended = j.done && WR && !WR.done; if (!WR || j.started !== WR.started) wrOrd = {}; WR = j; if (ended) setTimeout(() => load().then(live), 25000); soft(); } }
+    if (j && (!WR || j.updated !== WR.updated)) { const ended = j.done && WR && !WR.done; if (!WR || j.started !== WR.started) wrOrd = {}; WR = j; runShape(); if (ended) setTimeout(() => load().then(live), 25000); soft(); } }
   catch (e) { wrErr = true; }
   wrBusy = false;
 }
@@ -2152,7 +2157,7 @@ function runBody() {
   const S = WR.steps.filter(s => s.k !== "ready"), done = WR.done, on = runNow(), keys = new Set(S.map(s => s.k)), last = S.length ? RUN_STEPS.findIndex(([k]) => k === S[S.length - 1].k) : -1;
   const t0 = new Date(S.length ? S[0].at : WR.started), end = done ? new Date(WR.updated) : Date.now(), O = WR.orders || [], fin = O.filter(o => ["filled", "part"].includes(o.status) || (wrOrd[o.sym + o.side] || {}).filled > 0);
   const slips = O.filter(o => typeof o.slip === "number" && o.price), usdSlip = slips.reduce((s, o) => s + o.slip / 100 * (o.filled || o.qty) * o.price, 0), tot = slips.reduce((s, o) => s + (o.filled || o.qty) * o.price, 0);
-  const stepsLeft = done ? [] : RUN_STEPS.slice(last + 1).filter(([k]) => !keys.has(k) && !(["sell", "buy"].includes(k) && (keys.has("orders") && !O.some(o => o.side === k) || WR.dry_run)) && !(k === "shadows" && WR.dry_run));
+  const stepsLeft = done ? [] : RUN_STEPS.slice(last + 1).filter(([k]) => !keys.has(k) && !(["sell", "buy"].includes(k) && (keys.has("orders") && !O.some(o => o.side === k) || WR.dry_run)) && !(k === "trade" && (keys.has("orders") && !O.length || WR.dry_run)) && !(k === "shadows" && WR.dry_run));
   const n = S.length, p = done ? 100 : Math.round(n / Math.max(1, n + stepsLeft.length) * 100);
   return `<div class="hero2 ${done && WR.ok === false ? "neg" : ""}"><div class="row"><b>${done ? (WR.ok === false ? "⚠️ The run stopped" : "✓ Finished") : on ? `<span class="recdot"></span> Live` : "No news for a while"}${WR.dry_run ? " · practice run, no orders" : ""}</b><span class="dim">${done ? "took" : "running for"} ${secTxt((end - t0) / 1000)}</span></div>
       <div class="meter"><div style="width:${p}%;background:${done && WR.ok === false ? "var(--down)" : "var(--acc)"};transition:width .5s"></div></div>
@@ -3045,6 +3050,6 @@ setInterval(() => { if (!editing() && document.visibilityState === "visible") li
 setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => { if (!editing() && document.visibilityState === "visible") load().then(live); });
 </script>
-<!--m--><script src="m/charts.js"></script><script src="m/frame.js"></script><script src="desktop/src/pages.js"></script><script src="desktop/src/lab.js"></script><script src="desktop/src/live.js"></script><script src="desktop/src/thelab.js"></script><script src="desktop/src/views.js"></script><script src="desktop/src/views2.js"></script><script src="desktop/src/views3.js"></script><script src="desktop/src/research.js"></script><script src="m/screens.js"></script><script src="m/screens2.js"></script><script>DK.start();</script><!--/m-->
+<!--m--><script src="m/charts.js"></script><script src="m/frame.js"></script><script src="desktop/src/pages.js"></script><script src="desktop/src/lab.js"></script><script src="desktop/src/live.js"></script><script src="desktop/src/thelab.js"></script><script src="desktop/src/views.js"></script><script src="desktop/src/views2.js"></script><script src="desktop/src/views3.js"></script><script src="desktop/src/research.js"></script><script src="desktop/src/orderdesk.js"></script><script src="m/screens.js"></script><script src="m/screens2.js"></script><script>DK.start();</script><!--/m-->
 </body>
 </html>
