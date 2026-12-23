@@ -1,0 +1,43 @@
+// LAB: the big test that Engine 2.0 comes out of. How far it is, what it earned year by year beside the others, what went in, and what it taught.
+const E2 = (() => {
+  const { esc, no, pc, nf, it, c, few, F, need, put } = L, { mt, sec } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
+  const U = { tab: "res", open: "" }, TABS = [["res", "Result"], ["in", "What went in"], ["ask", "Answers"], ["back", "Looking back"]];
+  const NM = { two: "Engine 2.0", today: "Today's engine", spy: "S&P 500", mom: "Simple momentum" }, avg = A => { const v = A.filter(x => !no(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const dur = s => s < 5400 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} hours` : `${nf(s / 86400, 1)} days`;
+  const STEP = [["proof", "Proof"], ["practice", "Practice 2019 to 2023"], ["exam", "Exam 2024 to today"], ["done", "Decision"]];
+
+  function head(z) {
+    const x = z.exam, i = z.stage === "failed" ? 0 : STEP.findIndex(s => s[0] === z.stage);
+    const h = z.stage === "failed" ? "The proof failed" : x ? x.pass ? "Engine 2.0 won" : "Today's engine stays" : z.stage === "proof" ? "First: can it see the future?" : z.stage === "practice" ? "Practising on 2019 to 2023" : "The exam is running";
+    const p = z.stage === "failed" ? "Its choices changed when later prices were scrambled. Nothing here counts until that is repaired." : x ? `In the exam it made ${pc(x.two, 1)} a year, today's engine ${pc(x.today, 1)} and the S&P 500 ${pc(x.spy, 1)}. It was better in ${x.won} of ${x.of} runs.` : z.stage === "proof" ? "All prices after a date are scrambled. It has to make exactly the same choices as before." : z.stage === "practice" ? "Both engines go back to January 2019 and choose anew every year, knowing only the prices before. What helps goes into Engine 2.0." : "Its rules are fixed now. These years are looked at only once.";
+    return `<div class="hl"><h1 class="${z.stage === "failed" ? "dn" : ""}">${h}</h1><p>${p}</p></div><ol class="e2s">${STEP.map(([k, t], n) => `<li class="${x || n < i ? "ok" : n === i ? "on" : ""}"><i></i>${t}</li>`).join("")}</ol>`
+      + (x || z.stage === "failed" ? "" : `<div class="e2b"><u><i style="width:${(100 * z.share).toFixed(1)}%"></i></u><span><b>${nf(100 * z.share, 1)}%</b>${z.left ? ` about ${dur(z.left)} of work left` : ""}</span><em>${esc(z.now)}${z.tried ? `, ${it(z.tried)} strategies tried` : ""}</em></div>`);
+  }
+  const lanes = z => { const G = {}; for (const [e, kind, d, st, v] of z.lanes || []) (G[st] ||= {})[e] = [...(G[st][e] || []), v]; const T = { practice: "Practice", exam: "Exam", shown: "With the 1,000 strategies of the live accounts" };
+    return Object.entries(G).map(([st, E]) => `<div class="e2l"><h4>${T[st]}</h4>${Object.entries(E).map(([e, V]) => `<div><span>${NM[e]}</span><p>${V.map((v, i) => `<u data-tip="Run ${i + 1}: ${nf(100 * v, 0)}%"><i style="width:${100 * v}%"></i></u>`).join("")}</p></div>`).join("")}</div>`).join(""); };
+  function table(z, runs, cap) {
+    const Y = [...new Set(runs.flatMap(r => Object.keys(r.two)))].sort(), K = ["two", "today", "spy", "mom"], val = (k, y) => k === "spy" || k === "mom" ? (z[k] || {})[y] : avg(runs.map(r => (r[k] || {})[y]));
+    const row = (t, V, cls = "") => { const b = Math.max(...V.filter(v => !no(v))); return `<div class="e2r ${cls}"><span>${t}</span>${V.map(v => `<span class="${!no(v) && v === b ? "bs" : ""}">${no(v) ? "–" : c(v, pc(v, 1))}</span>`).join("")}</div>`; };
+    const g = V => { const v = V.filter(x => !no(x)); return v.length ? 100 * (Math.exp(v.reduce((a, x) => a + Math.log1p(x / 100), 0) / v.length) - 1) : null; }, grow = (k, L) => k === "two" || k === "today" ? avg(runs.map(r => g(L.map(y => (r[k] || {})[y])))) : g(L.map(y => (z[k] || {})[y])), A = Y.filter(y => y < "2024"), B = Y.filter(y => y >= "2024");
+    return `<div class="e2t"><div class="e2r hd"><span>${cap}</span>${K.map(k => `<span>${NM[k]}</span>`).join("")}</div>` + A.map(y => row(y, K.map(k => val(k, y)))).join("") + (A.length ? row("Practice, a year", K.map(k => grow(k, A)), "sum") : "") + B.map(y => row(y, K.map(k => val(k, y)))).join("") + (B.length ? row("Exam, a year", K.map(k => grow(k, B)), "sum") : "") + `</div>`;
+  }
+  function res(z) {
+    const run = z.runs ? table(z, z.runs, "Year") + `<p class="mt">$1,000 in one account, all costs included, the average of ${few(z.runs.length, "run")}. ${z.exam ? "" : "The practice years formed its rules, so they flatter it. The exam decides."}</p>` : mt("The first figures come when all practice runs are finished. Showing them earlier would mean judging by half a result.");
+    return run + (z.names ? sec("The last group it chose", `<ul class="e2n">${z.names[Object.keys(z.names).sort().pop()].map(n => `<li>${esc(L.cap(n))}</li>`).join("")}</ul>`) : "") + (z.shown ? sec("With the 1,000 strategies from the beginning", table(z, [z.shown], "Year") + mt("These strategies were written in 2026 by people who knew the years before, so these figures are too good. They prove nothing.")) : "") + (z.exam ? "" : sec("The runs", lanes(z))) + ((z.feed || []).length ? sec(z.exam ? "Its last steps" : "Newest steps", `<div class="e2e">${z.feed.slice(0, PH ? 12 : 20).map(([t, w, d, n]) => `<div><time>${L.when(t)}</time><span>${esc(L.cap(w))}</span><b>${no(n) ? "" : `${it(n)} tried`}</b></div>`).join("")}</div>`) : "");
+  }
+  const into = z => !z.rules ? mt("Every part has to show in the practice years that it helps. What went in and what stayed out appears here afterwards.") : `<div class="e2i">${[...z.rules].sort((a, b) => b.in - a.in).map(r => `<div class="${r.in ? "ok" : "no"}"><i></i><h4>${esc(r.name)}</h4><b>${r.in ? "In" : "Out"}</b><p>${esc(r.text.replace(/ It (goes into Engine 2\.0|stays out)\.$/, ""))}</p></div>`).join("")}</div>`;
+  const PART = { trust: "What to trust", search: "How to search", build: "What to build with", trade: "How to trade", choose: "How to choose" };
+  const line = r => { const v = !no(r.after) ? c(r.after, `${pc(r.after, 1)}`) : !no(r.worth) ? nf(r.worth, 2) : !no(r.better) ? `${it(r.better)}%` : !no(r.part) ? `${it(r.part)}%` : !no(r.more) ? r.how : ""; return `<div><span>${esc(r.name)}</span><small>${r.n ? it(r.n) : ""}</small><b>${v}</b></div>`; };
+  const unit = R => { const r = R[0]; return !no(r.after) ? "Ahead of the S&P 500 afterwards, % a year" : !no(r.worth) ? "Agreement with the time after, 1 = perfect" : !no(r.better) ? "Child better than its original" : !no(r.part) ? "Part" : "Than the others"; };
+  const ask = z => !z.answers ? mt("The answers to all questions of the test appear here when the practice years are finished.") : Object.entries(PART).map(([k, t]) => { const A = z.answers.filter(a => a.part === k); return A.length ? sec(t, A.map(a => `<details class="e2q" data-k="${a.q}"${U.open === a.q ? " open" : ""}><summary><h4>${esc(a.name)}</h4><p>${esc(a.text)}</p></summary>${a.rows.length ? `<div class="e2w"><div class="hd"><span></span><small>Examples</small><b>${unit(a.rows)}</b></div>${a.rows.map(line).join("")}</div>` : ""}${a.families ? `<div class="e2f">${Object.entries(a.families).map(([f, T]) => `<div><span>${esc(L.cap(f))}</span><p>${T.map(t => `${esc(t.name)} <b>${it(t.better)}%</b>`).join(", ")}</p></div>`).join("")}</div>` : ""}</details>`).join("")) : ""; }).join("");
+  const back = z => !z.review ? mt("Every January it writes down what it learned, what it changed and whether that helped.") : Object.entries(z.review).reverse().map(([y, T]) => sec(`January ${y}`, T.map(t => `<p class="e2p">${esc(t)}</p>`).join(""))).join("");
+  const BODY = { res, in: into, ask, back };
+
+  function tick(r) {
+    need("years", 120); const z = F.years, e = $(".e2", r); if (!e) return;
+    if (!z) return put(e, `<div class="hl"><h1>Engine 2.0</h1><p>The test starts by itself on the test PC, after the replay of the past days and only while the market is closed. Its progress appears here.</p></div><ol class="e2s">${STEP.map(([, t]) => `<li><i></i>${t}</li>`).join("")}</ol>`);
+    put(e, head(z) + `<div class="sg e2g">${TABS.map(([k, t]) => `<button data-e2="${k}" class="${U.tab === k ? "on" : ""}">${t}</button>`).join("")}</div><div class="e2d">${BODY[U.tab](z)}</div>`);
+  }
+  function draw(r) { r.innerHTML = `<div class="e2"></div>`; const e = $(".e2", r); e.onclick = v => { const b = v.target.closest("[data-e2]"), s = v.target.closest("summary"); if (b) { U.tab = b.dataset.e2; tick(r); } else if (s) { v.preventDefault(); const k = s.parentNode.dataset.k; U.open = U.open === k ? "" : k; tick(r); } }; tick(r); }
+  return { page: { draw, tick } };
+})();
