@@ -87,5 +87,5 @@ const RS = (() => {
   const keepOpen = (el, h) => { if (el && !$("details[open]", el)) L.put(el, h); };
   function overTick(r) { const h = said(), P = (id, x) => L.put($(id, r), x); P("#xh", `<h1>${h[0]}</h1><p>${h[1]}</p>`); P("#xn", nums()); L.put($("#xr", r), run()); P("#xb", hero()); chart($("#bfc", r), PH ? 190 : 176); map($("#xm", r), PH ? 300 : 316); P("#xt", trials(PH ? 6 : 5)); P("#xtn", PT.trials().length > (PH ? 6 : 5) ? `best of ${PT.trials().length}` : ""); keepOpen($("#xq", r), queue(PH ? 4 : 5)); P("#xw", learn(9)); P("#xl", all("res").filter(e => !e.day).slice(0, PH ? 6 : 8).map(line).join("") || mt("Nothing is finished yet.")); P("#xs", hours()); P("#xk", machine()); prog(r); }
   const FLT = [["", "All"], ["res", "Experiments"], ["finds", "Finds and trials"], ["live", "Shadow accounts"], ["faults", "Faults"]];
-  return { team3, over, overTick, all, line, run, queue, hours, machine, learn, trials, trial, prog, keepOpen, map, FLT, off };
+  return { part, left, team3, over, overTick, all, line, run, queue, hours, machine, learn, trials, trial, prog, keepOpen, map, FLT, off };
 })();
