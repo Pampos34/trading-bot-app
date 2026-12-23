@@ -36,6 +36,7 @@
     },
     "files": [
       "main.js",
+      "lab/when.js",
       "preload.js",
       "icon.ico",
       "icon.png",

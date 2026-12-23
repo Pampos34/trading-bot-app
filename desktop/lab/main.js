@@ -1,6 +1,6 @@
 // The Lab for Windows: a window for the pages in lab/. It only reads: every request that is not a plain question (GET) is stopped here,
 // and only two services can be reached at all. The connection is kept encrypted by the Windows account.
-const { app, BrowserWindow, ipcMain, protocol, session, shell, Menu, safeStorage, screen } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, session, shell, Menu, safeStorage, screen, powerMonitor } = require("electron");
 const path = require("path"), fs = require("fs"), net = require("net");
 
 const PLAIN = !!process.env.LAB_TEST && !app.isPackaged, QUIET = !!process.env.LAB_TEST, HOME = "app://lab/", PAGE = path.join(__dirname, "..", "labpage"), PIPE = process.platform === "win32" ? "\\\\.\\pipe\\tradingbot-handoff" : "/tmp/tradingbot-handoff.sock";
@@ -31,7 +31,7 @@ function open() {
   win.webContents.on("context-menu", (e, p) => { if (p.isEditable) Menu.buildFromTemplate([{ role: "cut" }, { role: "copy" }, { role: "paste" }]).popup(); else if (p.selectionText) Menu.buildFromTemplate([{ role: "copy" }]).popup(); });
   win.webContents.on("render-process-gone", (e, d) => { if (d.reason !== "clean-exit" && win) win.reload(); });
   const keep = () => { if (win && !win.isMinimized()) set("lab_win", JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })); }; ["resized", "moved", "maximize", "unmaximize"].forEach(e => win.on(e, keep));
-  win.once("ready-to-show", () => win.show()); win.on("closed", () => { win = null; }); win.on("focus", () => { if (Date.now() - looked > 6e5) look(); });
+  const hid = store.lab_hid; set("lab_hid", null); win.once("ready-to-show", () => { if (hid) win.minimize(); else win.show(); }); win.on("closed", () => { win = null; }); win.on("focus", () => { if (Date.now() - looked > 6e4) look(); });
   if (QUIET) setTimeout(() => win && win.loadURL(HOME), 1000); else win.loadURL(HOME);
 }
 
@@ -45,9 +45,10 @@ function fromBot() {
   });
 }
 
-// ---------- updates: loaded quietly, installed when he says so or when the program closes ----------
+// ---------- updates: looked for every five minutes, loaded quietly, installed by itself when nobody touched the PC for two minutes (or at once with the button) ----------
 let updater = null, update = { state: "none" }, looked = 0; const tell = u => { update = u; if (win) win.webContents.send("update", u); }, look = () => { looked = Date.now(); if (updater && update.state !== "ready" && update.state !== "loading") updater.checkForUpdates().catch(() => {}); };
-function updates() { if (!app.isPackaged || QUIET) return; updater = require("electron-updater").autoUpdater; updater.autoInstallOnAppQuit = true; updater.disableDifferentialDownload = true; updater.on("update-available", i => tell({ state: "loading", version: i.version })); updater.on("update-downloaded", i => tell({ state: "ready", version: i.version })); updater.on("update-not-available", () => tell({ state: "newest" })); updater.on("error", () => tell({ state: "none" })); setTimeout(look, 8000); setInterval(look, 36e5); }
+function updates() { if (!app.isPackaged || QUIET) return; updater = require("electron-updater").autoUpdater; updater.autoInstallOnAppQuit = true; updater.disableDifferentialDownload = true; updater.on("update-available", i => tell({ state: "loading", version: i.version })); updater.on("update-downloaded", i => tell({ state: "ready", version: i.version })); updater.on("update-not-available", () => tell({ state: "newest" })); updater.on("error", () => tell({ state: "none" })); setTimeout(look, 8000); setInterval(look, 3e5); setInterval(idle, 2e4); }
+function idle() { if (update.state !== "ready" || store.lab_tried === update.version || !require("./when.js")(powerMonitor.getSystemIdleTime(), win && win.isVisible() && !win.isMinimized(), win && win.isFocused())) return; set("lab_tried", update.version); set("lab_hid", win && win.isMinimized() ? "1" : null); write(); updater.quitAndInstall(true, true); }
 
 const ours = e => e.senderFrame && e.senderFrame.url.startsWith(HOME);
 ipcMain.on("boot", e => { e.returnValue = ours(e) || !e.senderFrame.url || e.senderFrame.url === "about:blank" ? { store, version: app.getVersion(), update } : null; }); ipcMain.on("set", (e, k, v) => { if (ours(e)) set(k, v); }); ipcMain.handle("frombot", e => { if (!ours(e)) throw new Error("not allowed"); return fromBot(); }); ipcMain.on("install", e => { if (ours(e) && update.state === "ready") { write(); updater.quitAndInstall(true, true); } });
