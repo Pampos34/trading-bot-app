@@ -178,7 +178,7 @@
   .cutl { border-top:1px dashed var(--dim); margin:4px 0; text-align:center; height:14px; } .cutl span { position:relative; top:-1px; font-size:10px; color:var(--dim); }
   body.light .cday { background:#eef1f8; } body.light .cday.run { background:rgba(59,130,246,.12); }
 </style>
-<!--m--><script>document.documentElement.classList.add("m");</script><link rel="stylesheet" href="desktop/src/desktop.css"><link rel="stylesheet" href="desktop/src/thelab.css"><link rel="stylesheet" href="desktop/src/look.css"><link rel="stylesheet" href="m/app.css"><link rel="stylesheet" href="desktop/src/research.css"><!--/m-->
+<!--m--><script>document.documentElement.classList.add("m");</script><link rel="stylesheet" href="desktop/src/desktop.css"><link rel="stylesheet" href="desktop/src/thelab.css"><link rel="stylesheet" href="desktop/src/look.css"><link rel="stylesheet" href="m/app.css"><link rel="stylesheet" href="desktop/src/research.css"><link rel="stylesheet" href="desktop/src/trade.css"><!--/m-->
 </head>
 <body>
 <header><h1 id="title">Trading Bot</h1><span id="mode" class="badge">paper</span></header>
@@ -3050,6 +3050,6 @@ setInterval(() => { if (!editing() && document.visibilityState === "visible") li
 setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => { if (!editing() && document.visibilityState === "visible") load().then(live); });
 </script>
-<!--m--><script src="m/charts.js"></script><script src="m/frame.js"></script><script src="desktop/src/pages.js"></script><script src="desktop/src/lab.js"></script><script src="desktop/src/live.js"></script><script src="desktop/src/thelab.js"></script><script src="desktop/src/views.js"></script><script src="desktop/src/views2.js"></script><script src="desktop/src/views3.js"></script><script src="desktop/src/research.js"></script><script src="desktop/src/orderdesk.js"></script><script src="m/screens.js"></script><script src="m/screens2.js"></script><script>DK.start();</script><!--/m-->
+<!--m--><script src="m/charts.js"></script><script src="m/frame.js"></script><script src="desktop/src/pages.js"></script><script src="desktop/src/lab.js"></script><script src="desktop/src/live.js"></script><script src="desktop/src/thelab.js"></script><script src="desktop/src/views.js"></script><script src="desktop/src/views2.js"></script><script src="desktop/src/views3.js"></script><script src="desktop/src/orderdesk.js"></script><script src="desktop/src/trade.js"></script><script src="m/screens.js"></script><script src="m/screens2.js"></script><script>DK.start();</script><!--/m-->
 </body>
 </html>

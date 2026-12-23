@@ -13,12 +13,17 @@ const DK = (() => {
     rel: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M8 12l3 3 5-6", watch: "M5 4l14 8-14 8z", journal: "M6 3h12v18H6zM10 3v18M13 8h3M13 12h3", alerts: "M6 17V11a6 6 0 0 1 12 0v6l2 1H4zM10 21h4", tax: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", ctl: "M5 4v7M5 15v5M12 4v3M12 11v9M19 4v10M19 18v2M3 13h4M10 9h4M17 16h4", set: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v4M12 18v4M4.500 4.500l3 3M16.500 16.500l3 3M2 12h4M18 12h4M4.500 19.500l3-3M16.500 7.500l3-3",
     search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M16 16l5 5", back: "M15 5l-7 7 7 7", fwd: "M9 5l7 7-7 7", pop: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6", side: "M4 4h16v16H4zM9 4v16", wid: "M4 5h16v14H4zM12 12h8v7h-8z", moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z", co: "M4 21V5l8-2v18M12 9l8 2v10M7 8v.1M7 12v.1M7 16v.1M16 14v.1M16 17v.1M3 21h18", gloss: "M4 5a3 3 0 0 1 3-2h13v16H7a3 3 0 0 0-3 2zM8 8h8", pin: "M9 3h6l-1 7 4 4H6l4-4zM12 14v7", file: "M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6" };
   const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P2[n] || P2.home}"/></svg>`;
-  const MENU = [["Laboratory", [["labx", "The Lab"], ["exp", "Experiments"]]], ["Today", [["home", "Overview"], ["pos", "Holdings"], ["trades", "Trades"], ["plan", "Plan"], ["odesk", "Order desk"], ["watch", "Watch the bot"]]],
-    ["Market", [["radar", "Market map"], ["sym", "Charts"], ["wl", "My stocks"], ["news", "News"], ["co", "Companies"]]],
-    ["Strategies", [["strat", "My strategies"], ["shadow", "Shadow accounts"], ["league", "League"]]],
-    ["Analysis", [["lab", "All strategies"], ["stats", "Performance"], ["risk", "Risk"], ["rel", "Reliability"], ["hist", "Time machine"]]],
-    ["You", [["journal", "Journal"], ["alerts", "Price alerts"], ["tax", "Tax report"], ["gloss", "Glossary"], ["ctl", "Control"], ["set", "Settings"]]]];
-  const NAMES2 = Object.fromEntries(MENU.flatMap(m => m[1]));
+  const MENU = [["Today", [["home", "Overview"], ["pos", "Holdings"], ["trades", "Trades"], ["plan", "Plan"], ["odesk", "Order desk"], ["watch", "Watch the bot"]]],
+    ["Market", [["radar", "Market"], ["sym", "Charts"], ["wl", "My stocks"]]],
+    ["My bot", [["strat", "Strategies"], ["stats", "Performance and risk"], ["rel", "Reliability"]]],
+    ["Lab", [["labx", "The Lab"]]],
+    ["You", [["tax", "Tax report"], ["set", "Settings"]]]];
+  // pages that belong together share one place in the menu: their names stand side by side in the title
+  const GROUPS = [[["radar", "Market map"], ["news", "News"]], [["wl", "My stocks"], ["alerts", "Price alerts"]], [["stats", "Performance"], ["risk", "Risk"]], [["labx", "The Lab"], ["x100", "The 100"], ["league", "League"]], [["set", "Settings"], ["ctl", "Bot controls"]]];
+  const PARENT = Object.fromEntries(GROUPS.flatMap(g => g.map(([v]) => [v, g[0][0]]))), NAMES2 = { ...Object.fromEntries(MENU.flatMap(m => m[1])), ...Object.fromEntries(GROUPS.flat()) };
+  const title = t => { const b = view.split(":")[0], g = GROUPS.find(q => q.some(([v]) => v === b)); return g ? `<h2 class="tt2">${g.map(([v, n]) => v === b ? `<span>${n}</span>` : `<button data-go="${v}">${n}</button>`).join("")}</h2>` : `<h2>${t}</h2>`; };
+  // names of pages that moved to the Lab app or are gone: old links, messages and windows still open something useful
+  const ALIAS = { shcmp: "x100", lab: "x100", hist: "stats", journal: "home", gloss: "home", co: "pos" }, alias = v => { const b = v.split(":")[0]; return v === "shadow" ? "x100" : b === "co" && v.includes(":") ? "sym:" + v.slice(3) : /^ex/.test(b) ? "labx" : ALIAS[b] || v; };
   const PAGES = {};                                  // pages.js fills this: {mount(el, arg), update(el, arg), phone: also show the phone app's page below}
   let cur = null, curKey = null, charts = [], hid = false, ro = null;
 
@@ -48,7 +53,7 @@ const DK = (() => {
   const idle = () => down ? new Promise(r => waiting.push(r)) : Promise.resolve();
   const phoneRender = render; let timer = null, busyUntil = 0, full = true;
   function draw() {
-    timer = null; hist();
+    timer = null; if (alias(view) !== view) view = alias(view); hist();
     if (!cfg().token && view !== "set") { view = "set"; hist(); }
     const name = view.split(":")[0], arg = view.includes(":") ? view.slice(name.length + 1) : "", P = name === "shadow" && arg ? PAGES.one : PAGES[name], desk = document.getElementById("desk"), v = document.getElementById("view");
     if (curKey !== view && P && P === cur && P.stay) curKey = view; if (curKey !== view) { if (cur && cur.leave) cur.leave(); dropCharts(); desk.replaceChildren(); desk.onclick = null; cur = P || null; curKey = view; desk.className = P && P.fit ? "fit" : ""; if (P) try { P.mount(desk, arg); } catch (e) { fail(desk, e); } }
@@ -66,7 +71,7 @@ const DK = (() => {
     full = true; clearTimeout(timer); draw();
   };
   function quiet() { if (down) timer = setTimeout(quiet, 120); else draw(); }
-  const go0 = go; go = function (v) { if (v === view) { render(true); return; } go0(v); };
+  const go0 = go; go = function (v) { v = alias(v); if (v === view) { render(true); return; } go0(v); };
 
   // ---------- frame ----------
   function build() {
@@ -104,13 +109,13 @@ const DK = (() => {
   let upd = { state: "none" };
   function frame() {
     const T = document.getElementById("top"), q = s => document.getElementById(s); if (!T) return;
-    const name = view.split(":")[0], on = name === "trade" ? "trades" : name === "strategy" ? "strat" : name === "shcmp" ? "shadow" : name === "why" ? "home" : name === "bots" ? "rel" : /^ex/.test(name) ? "exp" : name;
+    const name = view.split(":")[0], on = name === "trade" ? "trades" : name === "strategy" ? "strat" : name === "shadow" ? "labx" : name === "why" ? "home" : name === "bots" ? "rel" : PARENT[name] || name;
     document.querySelectorAll("#side [data-nav]").forEach(b => { const o = b.dataset.nav === on; b.classList.toggle("on", o); if (o) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     const E = q("dkerr"), msg = [err, liveErr].filter(Boolean).join(" ").replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, "").replace("from the browser", "").replace(/ \./g, "."); document.body.classList.toggle("warned", !!msg && view !== "set"); E.style.display = msg && view !== "set" ? "block" : "none"; if (E.textContent !== msg) E.textContent = msg;
     if (POP) { document.title = "Trading Bot · " + (view.includes(":") ? view.split(":").slice(1).join(":") : NAMES2[name] || name); T.querySelector(".logo b").textContent = document.title.split(" · ")[1]; return; }
     if (!data) return;
     const a = data.latest.account, d = dayMoney(), sp = typeof spyDay === "number" ? spyDay : null, R = DK.runs && DK.runs();
-    put(T.querySelector(".tick"), `<span><span>Balance</span><b>${usd(a.equity)}</b></span><span><span>Today</span>${bd(d, x => plus(x))}</span><span><span>S&P 500</span>${bd(sp)}</span>`);
+    put(T.querySelector(".tick"), `${DK.tr ? DK.tr.badge() : ""}<span><span>Balance</span><b>${usd(a.equity)}</b></span><span><span>Today</span>${bd(d, x => plus(x))}</span><span><span>S&P 500</span>${bd(sp)}</span>`);
     const ms = marketStatus(), late = data.bots.stocks && botLate(data.bots.stocks), nr = nextRunDate();
     put(q("sl"), `<i class="dot ${fresh() ? "g" : liveOn() ? "y" : ""}"></i>${fresh() ? "Prices " + liveTxt() : liveOn() ? "Connecting…" : "Report of " + ago(data.bots.stocks.updated)}`);
     put(q("sm"), `<i class="dot ${ms.open ? "g" : ""}"></i>${esc(ms.txt)}`);
@@ -119,7 +124,7 @@ const DK = (() => {
     put(q("su"), upd.state === "ready" ? `<button id="upgo" style="color:var(--acc)">Restart to update to ${esc(upd.version)}</button>` : upd.state === "loading" ? `Downloading update ${upd.pct || 0}%` : `<button id="upck" title="Check for updates">Version ${esc(B.version)} · ${upd.state === "checking" ? "checking…" : upd.state === "error" ? "update check failed, try again" : upd.state === "newest" ? "up to date" : "check for updates"}</button>`);
     const g = q("upgo"); if (g) g.onclick = () => B.updateInstall(); const k = q("upck"); if (k) k.onclick = () => B.updateCheck();
     const bad = alerts().filter(x => x.bad).length, badge = (v, n, c) => { const b = document.querySelector(`#side [data-nav="${v}"] .n`); b.hidden = !n; b.textContent = n || ""; b.classList.toggle("bad", !!c); };
-    badge("rel", bad, 1); badge("pos", (data.latest.positions || []).length); badge("alerts", palerts().length); badge("shadow", Object.keys(allShadows()).length);
+    badge("rel", bad, 1); badge("pos", (data.latest.positions || []).length); badge("wl", palerts().length);
   }
 
   // ---------- search ----------
@@ -132,14 +137,14 @@ const DK = (() => {
     const list = q => { const u = q.trim().toUpperCase(), w = q.trim().toLowerCase(), out = [], hit = t => t.toLowerCase().includes(w);
       if (u) { const s = Object.keys(sy).filter(k => k.startsWith(u) || (COS[k] && (COS[k].legal_name || COS[k].name || "").toUpperCase().includes(u))).sort((a, b) => (b === u) - (a === u) || (sy[b] ? 1 : 0) - (sy[a] ? 1 : 0) || a.length - b.length).slice(0, 7); s.forEach(k => out.push([k, () => go("sym:" + k), "sym", COS[k] ? titleCase(COS[k].legal_name || COS[k].name) : sy[k] || "chart"])); }
       Object.entries(NAMES2).filter(([, t]) => !w || hit(t)).forEach(([v, t]) => out.push([t, () => nav(v), v, "page"]));
-      if (w) { Object.entries(LIB).filter(([, x]) => hit(x.name)).slice(0, 5).forEach(([k, x]) => out.push([x.name, () => go("strategy:" + k), "strat", "strategy"])); if (data) Object.keys(allShadows()).filter(hit).slice(0, 7).forEach(k => out.push([k, () => go("shadow:" + k), "shadow", "shadow"])); }
+      if (w) { Object.entries(LIB).filter(([, x]) => hit(x.name)).slice(0, 5).forEach(([k, x]) => out.push([x.name, () => go("strategy:" + k), "strat", "strategy"])); if (data) Object.keys(allShadows()).filter(hit).slice(0, 7).forEach(k => out.push([k, () => go("shadow:" + k), "labx", "test account"])); }
       acts.filter(([t]) => !w || hit(t)).forEach(([t, f, c]) => out.push([t, f, c, "action"])); if (/^[A-Z.]{1,6}$/.test(u) && !sy[u]) out.push([u, () => go("sym:" + u), "sym", "open the chart of this symbol"]); return out.slice(0, 40); };
     const show = () => { ls.innerHTML = L.length ? L.map(([t, , c, h], k) => `<div class="it ${k === n ? "on" : ""}" data-k="${k}">${ic(c)}<span>${esc(t)}</span><span class="note">${esc(h || "")}</span></div>`).join("") : `<div class="none">Nothing found. Try a stock symbol such as NVDA.</div>`; const e = ls.querySelector(".on"); if (e) e.scrollIntoView({ block: "nearest" }); };
     const run = (k, pop) => { const x = L[k]; if (!x) return; shut(); if (pop && x[2] === "sym") B.pop("sym:" + x[0]); else x[1](); };
     i.oninput = () => { L = list(i.value); n = 0; show(); }; i.onkeydown = e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); n = (n + (e.key === "ArrowDown" ? 1 : -1) + L.length) % (L.length || 1); show(); } else if (e.key === "Enter") run(n, e.ctrlKey); else if (e.key === "Escape") shut(); };
     ls.onclick = e => { const h = e.target.closest("[data-k]"); if (h) run(+h.dataset.k, e.ctrlKey); }; i.value = start; i.oninput(); i.focus();
   }
-  const KEYS = [["Ctrl K or /", "Find anything"], ["0", "The Lab"], ["1 … 9", "Overview, Holdings, Trades, Plan, Market map, Charts, Shadow accounts, Performance, Risk"], ["Alt ← / Alt →", "Back and forward"], ["Ctrl O", "This page in its own window"], ["Ctrl W", "Small window on top, on or off"], ["Ctrl B", "Keep the menu open or closed"], ["Ctrl P", "PDF report"], ["Ctrl R", "Load the newest data"], ["F11", "Full screen"], ["Ctrl Alt T", "Show or hide the program, from anywhere in Windows"], ["Ctrl + click", "Open a stock or shadow in its own window"]];
+  const KEYS = [["Ctrl K or /", "Find anything"], ["0", "The Lab"], ["1 … 9", "Overview, Holdings, Trades, Plan, Market map, Charts, Strategies, Performance, Risk"], ["Alt ← / Alt →", "Back and forward"], ["Ctrl O", "This page in its own window"], ["Ctrl W", "Small window on top, on or off"], ["Ctrl B", "Keep the menu open or closed"], ["Ctrl P", "PDF report"], ["Ctrl R", "Load the newest data"], ["F11", "Full screen"], ["Ctrl Alt T", "Show or hide the program, from anywhere in Windows"], ["Ctrl + click", "Open a stock or strategy in its own window"]];
   function help() { const o = document.getElementById("ov"); o.replaceChildren(el("div", "bx", `<div class="hd" style="padding:15px 18px 6px;font-weight:650;font-size:16px">Keyboard shortcuts</div><div class="ls" style="padding:4px 18px 16px">${KEYS.map(([k, t]) => `<div class="ln"><span style="white-space:nowrap">${k.split(" ").map(x => /^(or|\/|…|\+|click)$/.test(x) && k !== "Ctrl K or /" ? x : x === "or" ? x : `<kbd>${x}</kbd>`).join(" ")}</span><span>${t}</span></div>`).join("")}</div>`)); o.classList.add("on"); }
   addEventListener("keydown", e => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).nodeName), c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -147,7 +152,7 @@ const DK = (() => {
     if (c && k === "k") { e.preventDefault(); palette(); } else if (c && k === "o") { e.preventDefault(); B.pop(view); } else if (c && k === "w") { e.preventDefault(); if (POP) window.close(); else B.widget(undefined); } else if (c && k === "b" && !POP) { e.preventDefault(); document.querySelector('[data-f="side"]').click(); }
     else if (c && k === "p") { e.preventDefault(); DK.report(); } else if (c && k === "r" || k === "f5") { e.preventDefault(); slowAt = 0; load().then(live); toast("Loading the newest data"); } else if (k === "f11") { e.preventDefault(); B.full(); }
     else if (e.altKey && k === "arrowleft") history.back(); else if (e.altKey && k === "arrowright") history.forward();
-    else if (!typing && !c && !e.altKey && !document.getElementById("ov").classList.contains("on")) { if (k === "/") { e.preventDefault(); palette(); } else if (/^[0-9]$/.test(k)) nav(["labx", "home", "pos", "trades", "plan", "radar", "sym", "shadow", "stats", "risk"][+k]); }
+    else if (!typing && !c && !e.altKey && !document.getElementById("ov").classList.contains("on")) { if (k === "/") { e.preventDefault(); palette(); } else if (/^[0-9]$/.test(k)) nav(["labx", "home", "pos", "trades", "plan", "radar", "sym", "strat", "stats", "risk"][+k]); }
   });
   addEventListener("mouseup", e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.button === 3) history.back(); else history.forward(); } });
   alert = t => { const o = document.getElementById("ov"), b = el("div", "bx", `<div style="padding:20px 20px 16px;line-height:1.5;white-space:pre-wrap"></div><div style="padding:0 20px 18px;text-align:right"><button class="b pri">OK</button></div>`); b.style.width = "440px"; b.firstChild.textContent = t; o.replaceChildren(b); o.classList.add("on"); const k = b.querySelector("button"); k.onclick = shut; k.focus(); };
@@ -194,5 +199,5 @@ const DK = (() => {
     if (B.note0 && !POP) alert(B.note0);
   }
   window.DKX = { shadows: () => /^(home|shadow|shcmp|league|lab|strat)/.test(view), radar: () => view === "radar", second: () => view === "labx" && shLive() };
-  return { ask, B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, idle, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav, topSym, NAMES2, dropCharts, allSyms, redraw: () => { curKey = null; render(); } };
+  return { ask, B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, idle, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav, topSym, NAMES2, dropCharts, allSyms, title, alias, redraw: () => { curKey = null; render(); } };
 })();

@@ -10,7 +10,7 @@
   async function need(k, every) {
     if (busy[k] || !cfg().token || at[k] && Date.now() - at[k] < every * 1000) return; busy[k] = 1;
     try { const v = await getFile(...F[k]); miss[k] = v ? 0 : 1; if (v) D[k] = v; ver++; } catch (e) { miss[k] = D[k] ? 0 : 2; }
-    at[k] = Date.now(); busy[k] = 0; if (view === "odesk") render(true);
+    at[k] = Date.now(); busy[k] = 0; if (/^(odesk|home|rel|auto|plan)$/.test(view)) render(true);
   }
   const box = (h, body, cl = "w12", more = "") => `<section class="rsc ${cl}"><header><h3>${h}</h3>${more ? `<span class="dim">${more}</span>` : ""}</header>${body}</section>`, rr = L => L.filter(Boolean).map(([a, b]) => `<div class="rr"><span>${a}</span><span>${b}</span></div>`).join(""), mm = L => `<div class="mm0${L.filter(Boolean).length === 4 ? " q4" : ""}">${L.filter(Boolean).map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join("")}</div>`, p = t => `<p class="rsn">${t}</p>`;
   const quiet = () => !D.desk || now() - D.desk.t > 1200, near = () => D.desk && Math.abs(D.desk.next.send - now()) < 3600;
@@ -52,6 +52,7 @@
       ${c ? box("What trading really costs", costs(c), "w6") : miss.cost === 1 ? box("What trading really costs", p("After each trading day the price of every order is compared with the whole market at that second. The first figures come with the next orders."), "w6") : ""}${c && dear(c) ? box("The dearest orders", dear(c), "w6") : ""}
       ${d && d.practice && d.practice.length ? box("Practice days beside GitHub", practice(d.practice), "w6") : ""}${v && (v.checks || []).length ? box("Checked before trading", checks(v), "w6", ago(now() - v.t)) : ""}${d && d.log.length ? box("Diary of the PC", diary(d), "w6") : ""}</div>`;
   }
+  DK.desk = { need, D };      // the overview and the checklist read the same two files
   PAGES.odesk = { mine: 1, nodata: 1, sec: 1,
     mount(r) { r.innerHTML = `<div class="rs">${PH ? "" : `<div class="rsh"><h2>Order desk</h2></div>`}<div class="r-b"></div></div>`; this.k = null; },
     update(r) { need("desk", near() ? 15 : 60); need("cost", 600); const b = r.querySelector(".r-b"); if (!D.desk && !miss.desk) { put(b, `<div class="none ld">Loading…</div>`); return; } const k = ver + "|" + quiet() + Math.floor(now() / 60) + b.clientWidth + document.body.className; if (k !== this.k) { put(b, html()); this.k = k; } tick(b); }, leave() {} };

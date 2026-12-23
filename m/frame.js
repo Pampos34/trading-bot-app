@@ -19,16 +19,17 @@ const DK = (() => {
 
   // ---------- where everything is: five places, each with its own pages ----------
   const NAV = [["home", "Home", [["home", "Home"]]],
-    ["auto", "Trading", [["auto", "Engine"], ["odesk", "Order desk"], ["all", "Strategies"], ["labx", "The Lab"], ["feed", "Live trades"]]],
-    ["port", "Portfolio", [["pos", "Holdings"], ["trades", "Orders"], ["plan", "Plan"], ["why", "Why today"]]],
-    ["mark", "Markets", [["radar", "Market map"], ["wl", "My stocks"], ["news", "News"], ["co", "Companies"]]],
-    ["an", "Analysis", [["stats", "Performance"], ["risk", "Risk"], ["lab", "Test results"], ["league", "League"], ["rel", "Reliability"], ["hist", "Time machine"]]],
-    ["exp", "Research", [["exp", "Overview"], ["expa", "Activity"], ["expd", "Discoveries"], ["expl", "Leaderboard"], ["expt", "Combinations"], ["exps", "Strategies"], ["exph", "Archive"], ["expr", "Reports"]]]];
-  const MORE = [["Tools", [["watch", "Watch the bot", "every step of a run, live"], ["cmp", "Compare strategies", "up to four on one chart"], ["strat", "My strategies", "the five in your bot and the library"], ["alerts", "Price alerts", "a message when a stock reaches your price"], ["journal", "Journal", "your own notes"], ["tax", "Tax report", "gains in euro, for the accountant"], ["gloss", "Glossary", "every word explained simply"]]], ["Bot and app", [["ctl", "Control", "strategy mix, money, emergency stop"], ["set", "Settings", "keys, lock, messages, look, PC copy"]]]];
-  const NAMES2 = Object.fromEntries([...NAV.flatMap(n => n[2]), ...MORE.flatMap(m => m[1])].map(x => [x[0], x[1]])); Object.assign(NAMES2, { exp: "Experiments", ex1: "Experiment", exs1: "Strategy", exc: "Compare", sym: "Chart", trade: "Order", one: "Strategy", menu: "Menu", shadow: "Strategies", shcmp: "Compare strategies", bots: "Reliability" });
-  const ALIAS = { shcmp: "cmp", shadow: "all", more: "menu" };      // names from older notifications, links and shared pages
+    ["auto", "Trading", [["auto", "Engine"], ["odesk", "Order desk"], ["plan", "Plan"], ["watch", "Watch the bot"]]],
+    ["port", "Portfolio", [["pos", "Holdings"], ["trades", "Orders"], ["why", "Why today"]]],
+    ["mark", "Markets", [["radar", "Market map"], ["wl", "My stocks"], ["news", "News"], ["alerts", "Alerts"]]],
+    ["an", "My bot", [["strat", "Strategies"], ["stats", "Performance"], ["risk", "Risk"], ["rel", "Reliability"]]],
+    ["labx", "Lab", [["labx", "The Lab"], ["x100", "The 100"], ["league", "League"]]]];
+  const MORE = [["Bot and app", [["ctl", "Control", "strategy mix, money, emergency stop"], ["tax", "Tax report", "gains in euro, for the accountant"], ["set", "Settings", "keys, lock, messages, look, PC copy"]]]];
+  const NAMES2 = Object.fromEntries([...NAV.flatMap(n => n[2]), ...MORE.flatMap(m => m[1])].map(x => [x[0], x[1]])); Object.assign(NAMES2, { sym: "Chart", trade: "Order", one: "Strategy", menu: "Menu", shadow: "Strategies", bots: "Reliability" });
+  // names of pages that moved to the Lab app or are gone: old notifications, links and shared pages still open something useful
+  const OLD = { shcmp: "x100", cmp: "x100", shadow: "x100", all: "x100", feed: "x100", lab: "x100", ptest: "x100", hist: "stats", journal: "home", gloss: "home", co: "pos", more: "menu" }, alias = v => { const b = v.split(":")[0]; return b === "co" && v.includes(":") ? "sym:" + v.slice(3) : b === "shadow" && v !== b ? v : /^ex/.test(b) ? "labx" : OLD[b] || v; };
   const base = v => v.split(":")[0], argOf = v => v.includes(":") ? v.slice(v.indexOf(":") + 1) : "";
-  let lastTab = "home"; const tabOf2 = v => { const b = { ptest: "lab", trade: "trades", ex1: "exph", exs1: "exps", exc: "expl" }[base(v)] || base(v), n = NAV.find(x => x[2].some(p => p[0] === b)); if (n) lastTab = n[0]; return n ? n[0] : lastTab; };
+  let lastTab = "home"; const tabOf2 = v => { const b = { trade: "trades" }[base(v)] || base(v), n = NAV.find(x => x[2].some(p => p[0] === b)); if (n) lastTab = n[0]; return n ? n[0] : lastTab; };
 
   // ---------- numbers ----------
   const no = v => v === null || v === undefined || !isFinite(v), plus = (v, f = usd) => { if (no(v)) return "–"; if (Math.abs(v) < .005) v = 0; return (v > 0 ? "+" : "") + f(v).replace("-", "−"); }, pc = (v, d = 2) => { if (no(v)) return "–"; if (Math.abs(v) < .5 / 10 ** d) v = 0; return (v > 0 ? "+" : "") + v.toFixed(d).replace("-", "−") + "%"; };
@@ -50,7 +51,7 @@ const DK = (() => {
   const pageOf = v => { const n = base(v); return n === "shadow" || n === "strategy" ? PAGES.one : PAGES[n]; };
   function draw() {
     timer = null; if (!document.getElementById("desk")) return;      // the frame is not built yet: starting draws again
-    if (ALIAS[view]) view = ALIAS[view]; if (!pageOf(view)) view = "home"; if (!cfg().token && view !== "set") view = "set"; hist();
+    view = alias(view); if (!pageOf(view)) view = "home"; if (!cfg().token && view !== "set") view = "set"; hist();
     const P = pageOf(view), arg = base(view) === "strategy" ? "leg:" + argOf(view) : argOf(view), desk = document.getElementById("desk");
     if (curKey !== view && P === cur && P.stay) curKey = view;
     if (curKey !== view) { if (cur && cur.leave) cur.leave(); dropCharts(); desk.replaceChildren(); desk.onclick = null; cur = P; curKey = view; document.body.dataset.page = base(view); desk.className = (P.fit ? "fit " : "") + "p-" + base(view) + (P.mine ? " mine" : " shared"); if (data || P.nodata) mount(P, desk, arg); else skeleton(desk); desk.style.animation = "none"; void desk.offsetWidth; desk.style.animation = ""; desk.dataset.in = dir; dir = ""; }
@@ -63,7 +64,7 @@ const DK = (() => {
   function fail(desk, e) { console.error(e); let x = $1(desk, ".none.bad"); if (!x) { x = el("div", "none bad"); desk.prepend(x); } x.textContent = "This part could not be drawn (" + e.message + "). The other pages still work."; }
   render = function (gentle) { if (gentle === true) { if (document.visibilityState === "hidden") return; if (!timer) timer = setTimeout(quiet, Math.max(40, busyUntil - Date.now())); return; } clearTimeout(timer); draw(); };
   function quiet() { if (down || scrub) timer = setTimeout(quiet, 120); else draw(); }
-  const go0 = go; go = function (v) { if (ALIAS[v]) v = ALIAS[v]; shut(); if (v === "sym") v = "sym:" + (G("sym") || topSym()); if (v === view) { scrollTo({ top: 0, behavior: "smooth" }); render(true); return; } go0(v); };
+  const go0 = go; go = function (v) { v = alias(v); shut(); if (v === "sym") v = "sym:" + (G("sym") || topSym()); if (v === view) { scrollTo({ top: 0, behavior: "smooth" }); render(true); return; } go0(v); };
   const clean = t => String(t).replace(/(TypeError: )?(Failed to fetch|NetworkError.*|Load failed)/, "No connection. Trying again by itself.").replace(/\p{Extended_Pictographic}\uFE0F?\s*|✓\s*/gu, "").replace("from the browser", "").replace(/More → /g, "").replace(/ \./g, ".").trim();
 
   // ---------- frame ----------
@@ -91,7 +92,7 @@ const DK = (() => {
     const b = base(view), k = tabOf2(view), N = NAV.find(n => n[2].some(p => p[0] === b)), P = pageOf(view), first = !cfg().token; root.classList.toggle("first", first);
     document.querySelectorAll("#bar [data-tab]").forEach(q => { const o = q.dataset.tab === k && b !== "menu"; q.classList.toggle("on", o); if (o) q.setAttribute("aria-current", "page"); else q.removeAttribute("aria-current"); });
     const ti = document.getElementById("tt"), ms = data ? marketStatus() : null, name = P.title ? P.title(argOf(view)) : N ? N[1] : NAMES2[b] || "";
-    document.getElementById("tbk").hidden = !!N || first; put(ti, `<b>${name}</b>` + (data && N ? `<span class="lv"><i class="dot ${fresh() ? "g" : liveOn() ? "y" : ""}"></i>${fresh() ? ms.open ? "Live" : "Market closed" : liveOn() ? "Connecting" : "Report " + ago(data.latest.updated)}</span>` : ""));
+    document.getElementById("tbk").hidden = !!N || first; put(ti, `<b>${name}</b>${data && N && DK.tr ? DK.tr.badge() : ""}` + (data && N ? `<span class="lv"><i class="dot ${fresh() ? "g" : liveOn() ? "y" : ""}"></i>${fresh() ? ms.open ? "Live" : "Market closed" : liveOn() ? "Connecting" : "Report " + ago(data.latest.updated)}</span>` : ""));
     const s = document.getElementById("sub"), show = N && N[2].length > 1; s.hidden = !show; document.body.classList.toggle("nosub", !show); if (show) { S("tab_" + k, b); const was = $1(s, ".on"); put(s, N[2].map(([v, t]) => `<button data-v="${v}" class="${v === b ? "on" : ""}">${t}</button>`).join("")); const on = $1(s, ".on"); if (on && on !== was) s.scrollTo({ left: on.offsetLeft - s.clientWidth / 2 + on.clientWidth / 2, behavior: "smooth" }); }
     const E = document.getElementById("dkerr"), off = !navigator.onLine, msg = off ? "No internet. You see the last saved numbers." : clean([err, liveErr].filter(Boolean).join(" ")); E.hidden = !msg || b === "set"; if (E.textContent !== msg) E.textContent = msg;
   }
@@ -187,6 +188,6 @@ const DK = (() => {
     build(); applyTheme(); if (cfg().token && !data && fromCache()) err = ""; const h = location.hash.slice(1); if (h && pageOf(h) && base(h) !== "set") view = h; shownView = null; render(); root.classList.add("ready");
     let tk = 0; setInterval(() => { if (data && document.visibilityState === "visible" && (tickAt !== tk || PAGES[base(view)] && PAGES[base(view)].sec)) { tk = tickAt; render(true); } }, 1000); setInterval(() => { if (data && document.visibilityState === "visible") { loadSpyDay(); frame(); } }, 15000);
     ["online", "offline"].forEach(n => addEventListener(n, () => { frame(); if (n === "online") load().then(live); })); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(true); }); }
-  window.DKX = { shadows: () => /^(home|auto|all|labx|feed|cmp|shadow|league|lab|strat|one)/.test(view), radar: () => view === "radar" || view === "home", second: () => false };
-  return { ask, B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, idle, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav: go, topSym, NAMES2, dropCharts, allSyms, redraw: () => { curKey = null; render(); }, phone: true, mtable, sheet, choose, lines, full, cover, uncover, spark, seg, chips, wire, buzz, star, stamp, legend, no, clean, MORE, NAV, step, $1, $$, second: () => /^(home|auto|all|feed|labx|cmp|shadow|strategy|one)/.test(view) };
+  window.DKX = { shadows: () => /^(home|auto|x100|shadow|league|strat|one)/.test(view), radar: () => view === "radar" || view === "home", second: () => false };
+  return { ask, B, POP, G, S, J, SJ, el, css, ic, PAGES, chart, tz, mono, put, idle, tip, toast, plus, pc, bd, fresh, dayMoney, wl, start, palette, shut, theme, retheme, nav: go, topSym, NAMES2, dropCharts, allSyms, redraw: () => { curKey = null; render(); }, phone: true, mtable, sheet, choose, lines, full, cover, uncover, spark, seg, chips, wire, buzz, star, stamp, legend, no, clean, MORE, NAV, step, $1, $$, second: () => /^(home|auto|x100|shadow|strategy|one)/.test(view) };
 })();
