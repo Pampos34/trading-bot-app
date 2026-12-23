@@ -33,7 +33,7 @@ const L = (() => {
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
-  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); };
+  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); };
 
   // ---------- live prices ----------
   const P = {}; let liveAt = 0, liveErr = "", fast = [];
