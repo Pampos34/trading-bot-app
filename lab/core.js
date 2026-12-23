@@ -6,8 +6,8 @@ const L = (() => {
   const cfg = () => ({ token: LS.getItem("tb_token") || "", repo: LS.getItem("tb_repo") || "Pampos34/trading-bot", id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const no = v => v === null || v === undefined || !isFinite(v), mi = t => String(t).replace("-", "−");
-  const pc = (v, d = 1) => no(v) ? "–" : (v > 0 ? "+" : "") + mi(Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(d)) + "%";
-  const p0 = v => no(v) ? "–" : pc(Math.round(v) || 0, 0), dn = v => no(v) ? "–" : mi((+v).toFixed(0)) + "%", nf = (v, d = 2) => no(v) ? "–" : mi((+v).toFixed(d)), it = v => no(v) ? "–" : mi(Math.round(v).toLocaleString("en-US"));
+  const pc = (v, d = 1) => no(v) ? "–" : !+(+v).toFixed(d) ? (0).toFixed(d) + "%" : (v > 0 ? "+" : "") + mi(Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(d)) + "%";
+  const p0 = v => no(v) ? "–" : pc(Math.round(v) || 0, 0), dn = v => no(v) ? "–" : mi((+v).toFixed(0)) + "%", nf = (v, d = 2) => no(v) ? "–" : mi((+(+v).toFixed(d) || 0).toFixed(d)), it = v => no(v) ? "–" : mi(Math.round(v).toLocaleString("en-US"));
   const us = (v, d = 2) => no(v) ? "–" : (v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }), ud = (v, d = 2) => no(v) ? "–" : (v > 0 ? "+" : "") + us(v, d);
   const cl = v => no(v) || Math.abs(v) < 5e-3 ? "" : v > 0 ? "up" : "dn", c = (v, t) => `<b class="${cl(v)}">${t}</b>`, few = (n, w) => `${it(n)} ${w}${n === 1 ? "" : "s"}`;
   const hm = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), hms = t => new Date(t * 1000).toLocaleTimeString("en-GB"), dm = d => new Date(typeof d === "string" ? d.slice(0, 10) + "T12:00Z" : d * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), dy = d => new Date(typeof d === "string" ? d.slice(0, 10) + "T12:00Z" : d * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
