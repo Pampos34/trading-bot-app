@@ -27,7 +27,7 @@ const CH = (() => {
 
   // ---------- the text beside the space ----------
   const own = q => { const k = [...q.m].sort().join(); return Object.values(model().T).find(t => t.by === "chem" && t.members.map(m => m[0]).sort().join() === k) || null; };
-  function live(q) { const T = own(q); if (T) return T.a && T.a.since && T.a.days ? T.a.tot : null; const A = q.m.map(id => (model().by[id] || {}).a).filter(a => a && a.since && a.days); return A.length === q.m.length ? A.reduce((s, a) => s + a.tot, 0) / A.length : null; }
+  function live(q) { const T = own(q); if (T) return T.a && T.a.run ? T.a.tot : null; const A = q.m.map(id => (model().by[id] || {}).a).filter(a => a && a.run); return A.length === q.m.length ? A.reduce((s, a) => s + a.tot, 0) / A.length : null; }
   const big = n => n >= 1e6 ? `${Math.round(n / 1e6)} million` : it(n);
   function panel(force) {
     const q = rows()[now]; if (!q || !root) return; const v = live(q), T = own(q), key = [now, T ? T.id : "", no(v) ? "" : v.toFixed(2), D.f.until].join(); if (!force && root._pk === key) return; root._pk = key;
