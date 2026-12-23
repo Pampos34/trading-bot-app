@@ -23,8 +23,8 @@ const RS = (() => {
   const best = () => PT.finds().slice().sort((a, b) => b.stage - a.stage || (b.rank || 0) - (a.rank || 0))[0];
   const ba = (a, b, f, col) => `${no(a) ? "" : `<s>${f(a)}</s>`}${col ? c(b, f(b)) : f(b)}`;
   const hero = () => { const q = best(); if (!q) return mt("The first ideas are being judged against the S&P 500 and simple momentum. The promising ones are in the workshop below."); const o = old(q), py = no(q.py) ? o && o.y : q.py, pd = no(q.pd) ? o && o.d : q.pd;
-    return `<div class="bf" ${toD(q.id)}><div class="bf1"><h4>${esc(q.name)}</h4>${res("supported", q.stage)}</div>${fg([["Profit a year", ba(py, q.y, v => pc(v, 0), 1), "before and after"], ["Deepest drop", ba(pd, q.d, dn), "before and after"], ["Lead over the S&P 500", PT.pts((q.fair || {}).lead), "a year"]])}</div><div id="bfc"></div>`; };
-  const trial = q => { return `<div class="tr0" ${toD(q.head || q.id)}><div><b>${esc(q.now || q.name)}</b><span>${PT.pts((q.fair || {}).lead)}</span></div><div class="ru2"><span>${esc(PT.shopOf(q.id))}</span><span>${q.n && !no(q.up) ? `${it(q.up)} of ${it(q.n)} helped` : ""}</span></div></div>`; };
+    return `<div class="bf" ${toD(q.id)}><div class="bf1"><h4>${esc(q.name)}</h4>${res("supported", q.stage)}</div>${fg([["Profit a year", ba(py, q.y, v => pc(v, 0), 1), "before and after"], ["Deepest drop", ba(pd, q.d, dn), "before and after"], ["Lead over the S&P 500", PT.pts((q.fair || {}).lead, "spy"), "a year"]])}</div><div id="bfc"></div>`; };
+  const trial = q => { return `<div class="tr0" ${toD(q.head || q.id)}><div><b>${esc(q.now || q.name)}</b><span>${PT.pts((q.fair || {}).lead, "spy")}</span></div><div class="ru2"><span>${esc(PT.shopOf(q.id))}</span><span>${q.n && !no(q.up) ? `${it(q.up)} of ${it(q.n)} helped` : ""}</span></div></div>`; };
   const trials = n => { const A = PT.shop().length ? PT.shop() : PT.trials(); return A.length ? A.slice(0, n).map(trial).join("") : mt("The workshop is empty. Every idea that beats its original comes here and is twisted again and again."); };
 
   // ---------- one list of everything: every finished experiment, and what the accounts did ----------
