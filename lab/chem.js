@@ -26,13 +26,14 @@ const CH = (() => {
   const clock = () => performance.now() / 1000 - t0, play = i => { now = i; t0 = performance.now() / 1000; if (root) panel(true); };
 
   // ---------- the text beside the space ----------
-  function live(q) { const A = q.m.map(id => (model().by[id] || {}).a).filter(a => a && a.since && a.days); return A.length === q.m.length ? A.reduce((s, a) => s + a.tot, 0) / A.length : null; }
+  const own = q => { const k = [...q.m].sort().join(); return Object.values(model().T).find(t => t.by === "chem" && t.members.map(m => m[0]).sort().join() === k) || null; };
+  function live(q) { const T = own(q); if (T) return T.a && T.a.since && T.a.days ? T.a.tot : null; const A = q.m.map(id => (model().by[id] || {}).a).filter(a => a && a.since && a.days); return A.length === q.m.length ? A.reduce((s, a) => s + a.tot, 0) / A.length : null; }
   const big = n => n >= 1e6 ? `${Math.round(n / 1e6)} million` : it(n);
   function panel(force) {
-    const q = rows()[now]; if (!q || !root) return; const v = live(q), key = [now, no(v) ? "" : v.toFixed(2), D.f.until].join(); if (!force && root._pk === key) return; root._pk = key;
+    const q = rows()[now]; if (!q || !root) return; const v = live(q), T = own(q), key = [now, T ? T.id : "", no(v) ? "" : v.toFixed(2), D.f.until].join(); if (!force && root._pk === key) return; root._pk = key;
     L.put($(".chq", root), `<header><h3>Reaction ${now + 1} of ${rows().length}</h3><span class="wd w-past" data-tip="The real past, once. Single strategies show the average of ten tests elsewhere, so their figures can differ.">Past test</span></header><ul class="chn">${q.m.map(id => `<li data-s="${id}"><i></i>${esc(nm(id))}</li>`).join("")}</ul>
       <div class="chv"><div><span>Together</span><b>${c(q.y, pc(q.y))}</b><small>a year until 2024</small></div><div><span>Best part alone</span><b>${pc(q.best)}</b><small>a year</small></div><div><span>Deepest drop</span><b>${dn(q.d)}</b><small>best part ${dn(q.bd)}</small></div></div>
-      <div class="chg"></div><p class="che ${again(q) ? "yes" : "nay"}"><b>${again(q) ? "It happened again" : "It did not happen again"}</b> in the exam years: ${pc(q.ey)} a year together, ${pc(q.ebest)} for the best part.${no(v) ? "" : ` Live so far: ${c(v, pc(v, 2))}.`}</p>`);
+      <div class="chg"></div><p class="che ${again(q) ? "yes" : "nay"}"><b>${again(q) ? "It happened again" : "It did not happen again"}</b> in the exam years: ${pc(q.ey)} a year together, ${pc(q.ebest)} for the best part.${no(v) ? "" : ` Live so far: ${c(v, pc(v, 2))}.`}${T ? ` <button class="mr" data-s="${T.id}">Its shadow account</button>` : ""}</p>`);
     root.querySelectorAll(".chl [data-r]").forEach((e, i) => { e.classList.toggle("on", i === now); if (i === now && force && e.parentNode.scrollHeight > e.parentNode.clientHeight) e.parentNode.scrollTop = Math.max(0, e.offsetTop - e.parentNode.clientHeight / 2); }); graph(1e9);
   }
   const list = () => rows().map((q, i) => `<button data-r="${i}"><span>${q.m.map(id => esc(nm(id))).join(" + ")}</span><b>${pc(q.y)}</b><i class="${again(q) ? "yes" : "nay"}" data-tip="${again(q) ? "Happened again in 2025–26" : "Did not happen again in 2025–26"}"></i></button>`).join("");
