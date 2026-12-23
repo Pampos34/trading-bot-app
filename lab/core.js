@@ -33,7 +33,7 @@ const L = (() => {
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
-  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); };
+  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); need("god", 300); };
   // the day trading page wants its news at once: an unchanged file costs nothing at GitHub (304)
   let hotAt = 0; const hot = () => Date.now() - hotAt < 3000 && open(); setInterval(() => { if (!quiet() && hot()) need("day/day", 2); }, 2500);
 
@@ -64,6 +64,8 @@ const L = (() => {
   const drop = v => { let m = -1e9, d = 0; for (const x of v) { m = Math.max(m, x); d = Math.min(d, 100 * (x / m - 1)); } return d; };
   // what the research found stands in the same list as the 1,000: discoveries and ideas on trial, each with its own account
   const found = (B, A, T) => !B ? [] : [...B.rows.filter(q => !q.live), ...(B.trials || [])].map(q => { const id = "D" + q.id; return { id, v: 1, name: q.name, family: "new", kind: q.size ? "mix" : q.kind === "momentum" ? "ranking" : q.kind === "min" ? "day" : "signal", frame: q.tf || "Daily", status: "history", y: q.y, d: q.d, s: q.s, ey: q.ey, ed: q.ed, es: q.es, n: q.n, win: q.win, pf: q.pf, luck: q.luck, score: q.score, used: q.used, line: q.sp, market: q.in || "", method: "found by the research", found: 1, a: A[id] || (T[id] || {}).a || null }; });
+  // the strategies of Engine 2.0 (god.json) too
+  const two = (g, A) => !g ? [] : Object.entries(g.strategies).map(([id, x]) => { const p = x.past || {}; return { id, v: 1, name: x.name, family: "new", kind: x.kind || "signal", frame: "Daily", status: "history", y: p.y20, d: p.d20, s: p.s20, ey: p.y25, line: p.c, market: "", method: "made by Engine 2.0", found: 1, a: A[id] || null }; });
   function model() {
     if (M && mv === ver) return M; mv = ver; const s = F.shadow, u = F.universe, A = {}, T = {}, old = M && M.u === u ? M : null; const parts = {};
     if (s) for (const r of s.rows) { const a = A[r[0]] = one(r), k = r[0].indexOf("/"); if (k > 0) (parts[r[0].slice(0, k)] ||= []).push(a); }
@@ -71,7 +73,7 @@ const L = (() => {
     if (u && !old) S = u.rows.map(r => Object.fromEntries(u.cols.map((k, i) => [k, r[i]])));
     const S0 = S; for (const x of S0) x.a = x.kind === "mix" ? sum(x.id, parts[x.id] || []) : A[x.id] || null;
     if (s) for (const [t, z] of Object.entries(s.teams || {})) T[t] = { id: t, ...z, a: sum(t, parts[t] || []) };
-    if (u) S = S0.concat(found(F.board, A, T)); const by = Object.fromEntries(S.map(x => [x.id, x]));
+    if (u) S = S0.concat(found(F.board, A, T), two(F.god, A)); const by = Object.fromEntries(S.map(x => [x.id, x]));
     const spy = !S.some(x => x.a && (x.a.days || x.a.fills)) ? null : spySince(s && s.last ? (Object.values(A)[0] || {}).since : null);
     return M = { u, s, S, S0, by, A, T, spy, on: S.filter(x => x.a && x.a.since && (x.a.days || x.a.fills)), t: s ? s.t : 0 };
   }
@@ -82,9 +84,9 @@ const L = (() => {
     if (out.length || a.since) out.unshift(["start", a.start]); if (F.shadow && F.shadow.mode === "open" && out.length) out.push(["now", a.v]); return out; };
   const rets = a => { const v = curve(a).map(q => q[1]), r = []; for (let i = 1; i < v.length; i++) r.push(v[i] / v[i - 1] - 1); return r; };
   const sharpe = r => { if (r.length < 2) return null; const m = r.reduce((a, b) => a + b, 0) / r.length, s = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / (r.length - 1)); return s ? m / s * Math.sqrt(252) : null; };
-  const name = id => { const m = model(); if (m.by[id]) return m.by[id].name; if (m.T[id]) return m.T[id].name; if (/^D\d+$/.test(id)) { const b = ((F.board || {}).rows || []).find(r => r.ref === "e" + id.slice(1)); return b ? b.name : "Discovery " + id.slice(1); } const k = id.indexOf("/"); if (k > 0) return `${name(id.slice(k + 1))}, in ${name(id.slice(0, k))}`; if (id[0] === "G" && ((F.shadow || {}).groups || {})[id]) return F.shadow.groups[id].name; return LEG[id] || id; };
+  const name = id => { const m = model(); if (m.by[id]) return m.by[id].name; if (m.T[id]) return m.T[id].name; if (/^D\d+$/.test(id)) { const b = ((F.board || {}).rows || []).find(r => r.ref === "e" + id.slice(1)); return b ? b.name : "Discovery " + id.slice(1); } const k = id.indexOf("/"); if (k > 0) return `${name(id.slice(k + 1))}, in ${name(id.slice(0, k))}`; if (/^[GY]/.test(id) && ((F.shadow || {}).groups || {})[id]) return F.shadow.groups[id].name; if (/^X\d+$/.test(id) && ((F.god || {}).strategies || {})[id]) return F.god.strategies[id].name; return LEG[id] || id; };
   const LEG = { mom134: "Momentum Leaders", rev62: "Dip Buyer", maxmom: "Steady Climbers", mom50: "Momentum Classic", frog: "Smooth Trend Riders", cash: "Cash" };
-  const part = id => { if (id[0] === "G") return "acct/g"; const k = id.indexOf("/"), t = k > 0 ? id.slice(0, k) : null; return t ? "acct/t" + (t[0] === "L" ? Math.floor((+t.slice(1) - 1) / 25) : t) : id[0] === "L" ? "acct/" + Math.floor((+id.slice(1) - 1) / 25) : "acct/d" + Math.floor(+id.slice(1) / 25); };
+  const part = id => { if (/^[GY]/.test(id)) return "acct/" + id[0].toLowerCase(); if (/^X\d+$/.test(id)) return "acct/x" + Math.floor(+id.slice(1) / 25); const k = id.indexOf("/"), t = k > 0 ? id.slice(0, k) : null; return t ? "acct/t" + (t[0] === "L" ? Math.floor((+t.slice(1) - 1) / 25) : t) : id[0] === "L" ? "acct/" + Math.floor((+id.slice(1) - 1) / 25) : "acct/d" + Math.floor(+id.slice(1) / 25); };
   const sheet = id => { const k = "strat/" + Math.floor((+id.slice(1) - 1) / 25); need(k, 1800); return F[k] && F[k][id]; }, books = id => { const k = part(id); need(k, 120); return F[k] && F[k][id]; };
   const exp = id => { const k = "more/" + Math.floor(id / 25); need(k, 1800); return F[k] && F[k][id]; };
 

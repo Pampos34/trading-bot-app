@@ -9,7 +9,7 @@ const MD = (() => {
   function count() {
     const s = F.shadow, d = F["day/day"], away = L.bad["day/day"] === 404; if (!s || !d && !away) return null;
     const id = new Set([...s.rows.map(r => r[0].split("/")[0]), ...Object.keys(s.teams || {})]), dy = d ? d.rows.map(r => r[0]) : [], n = { base: 0, day: 0, made: 0, team: 0 };
-    for (const k of id) k[0] === "L" ? n.base++ : D.test(k) ? n.made++ : n.team++; for (const k of dy) D.test(k) ? n.made++ : n.day++;
+    for (const k of id) k[0] === "L" ? n.base++ : /^[DX]\d+$/.test(k) ? n.made++ : n.team++; for (const k of dy) D.test(k) ? n.made++ : n.day++;
     return { ...n, all: n.base + n.day + n.made, t: Math.min(s.t, d ? d.t : s.t) };
   }
   const go = { base: PH ? 'data-nav="str"' : 'data-go="uni"', day: PH ? 'data-nav="day"' : 'data-go="day"', made: (PH ? 'data-ch2="made"' : 'data-go="made"') + ' data-mdt="str"', team: (PH ? 'data-ch2="made"' : 'data-go="made"') + ' data-mdt="port"' };
@@ -63,5 +63,5 @@ const MD = (() => {
     draw(r) { r.innerHTML = `<div class="wx mdx"><div class="wk0"><div class="hl" id="dh"></div><div id="dn"></div></div><div class="cps two mdt0" id="dt0"></div>${PH ? `<div class="cps" id="dc"></div>` : ""}<div class="lg mdk" id="dk"></div><div id="dl"></div></div>`;
       r.onclick = e => { const b = e.target.closest("[data-by]"), t = e.target.closest("[data-mdt]"); if (t) { e.stopPropagation(); made.tick(r); return; } if (!b) return; e.stopPropagation(); const k = b.dataset.by; U.dir = U.by === k && !PH ? -U.dir : -1; U.by = k; LS.setItem(KEY, JSON.stringify(U)); made.tick(r); }; },
     tick(r) { if (!$("#dh", r)) return; const A = list(), h = top(); put($("#dt0", r), [["str", "Strategies", rows().filter(q => q.a).length], ["port", "Portfolios", ports().filter(q => q.a).length]].map(([k, n, x]) => `<button data-mdt="${k}" class="${U.tab === k ? "on" : ""}">${n} ${it(x)}</button>`).join("")); put($("#dk", r), key()); L.need("day/rules", 1800); put($("#dh", r), h[0]); put($("#dn", r), h[1]); if (PH) put($("#dc", r), ["tot", "today", "vo", "vs", "y"].map(k => `<button data-by="${k}" class="${U.by === k ? "on" : ""}">${head(k)[0]}</button>`).join("")); put($("#dl", r), A.length ? PH ? phone() : table() : mt("When an experiment beats its original it gets its own account and stands here.")); L.watch(A.flatMap(q => q.a ? q.a.pos.map(p => p.s) : [])); } };
-  return { count, number, rows, ports, tab, made };
+  return { since, count, number, rows, ports, tab, made };
 })();
