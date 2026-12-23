@@ -52,7 +52,7 @@ jobs:
           # independent parts at the same time; every part must pass
           # two halves, so the small test computer is not overloaded and clicks arrive in time
           bad=0
-          for half in "live light small,nokeys clicks" "offline,first laptop cook cook2,cook3"; do
+          for half in "live light,closed small,nokeys clicks" "offline,first laptop cook cook2,cook3"; do
             pids=(); names=()
             for part in $half; do
               node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")

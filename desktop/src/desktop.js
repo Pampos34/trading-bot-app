@@ -25,7 +25,7 @@ const DK = (() => {
   // names of pages that moved to the Lab app or are gone: old links, messages and windows still open something useful
   const ALIAS = { shcmp: "x100", lab: "x100", hist: "stats", journal: "home", gloss: "home", co: "pos" }, alias = v => { const b = v.split(":")[0]; return v === "shadow" ? "x100" : b === "co" && v.includes(":") ? "sym:" + v.slice(3) : /^ex/.test(b) ? "labx" : ALIAS[b] || v; };
   const PAGES = {};                                  // pages.js fills this: {mount(el, arg), update(el, arg), phone: also show the phone app's page below}
-  let cur = null, curKey = null, charts = [], hid = false, ro = null;
+  let cur = null, curKey = null, dayKey = null, charts = [], hid = false, ro = null;
 
   // ---------- charts ----------
   const tz = t => Math.floor(t / 1000) - new Date(t).getTimezoneOffset() * 60;      // the chart library shows UTC, so times are moved to the PC's own clock
@@ -56,6 +56,7 @@ const DK = (() => {
     timer = null; if (alias(view) !== view) view = alias(view); hist();
     if (!cfg().token && view !== "set") { view = "set"; hist(); }
     const name = view.split(":")[0], arg = view.includes(":") ? view.slice(name.length + 1) : "", P = name === "shadow" && arg ? PAGES.one : PAGES[name], desk = document.getElementById("desk"), v = document.getElementById("view");
+    if (dayKey !== shRef()) { dayKey = shRef(); curKey = null; }      // the exchange has opened: every "Tue 22 Dec" becomes "Today"
     if (curKey !== view && P && P === cur && P.stay) curKey = view; if (curKey !== view) { if (cur && cur.leave) cur.leave(); dropCharts(); desk.replaceChildren(); desk.onclick = null; cur = P || null; curKey = view; desk.className = P && P.fit ? "fit" : ""; if (P) try { P.mount(desk, arg); } catch (e) { fail(desk, e); } }
     frame();
     if (P && (data || P.nodata)) try { P.update(desk, arg); } catch (e) { fail(desk, e); }
@@ -115,7 +116,7 @@ const DK = (() => {
     if (POP) { document.title = "Trading Bot · " + (view.includes(":") ? view.split(":").slice(1).join(":") : NAMES2[name] || name); T.querySelector(".logo b").textContent = document.title.split(" · ")[1]; return; }
     if (!data) return;
     const a = data.latest.account, d = dayMoney(), sp = typeof spyDay === "number" ? spyDay : null, R = DK.runs && DK.runs();
-    put(T.querySelector(".tick"), `${DK.tr ? DK.tr.badge() : ""}<span><span>Balance</span><b>${usd(a.equity)}</b></span><span><span>Today</span>${bd(d, x => plus(x))}</span><span><span>S&P 500</span>${bd(sp)}</span>`);
+    put(T.querySelector(".tick"), `${DK.tr ? DK.tr.badge() : ""}<span><span>Balance</span><b>${usd(a.equity)}</b></span><span><span>${sinceH()}</span>${bd(d, x => plus(x))}</span><span><span>S&P 500</span>${bd(sp)}</span>`);
     const ms = marketStatus(), late = data.bots.stocks && botLate(data.bots.stocks), nr = nextRunDate();
     put(q("sl"), `<i class="dot ${fresh() ? "g" : liveOn() ? "y" : ""}"></i>${fresh() ? "Prices " + liveTxt() : liveOn() ? "Connecting…" : "Report of " + ago(data.bots.stocks.updated)}`);
     put(q("sm"), `<i class="dot ${ms.open ? "g" : ""}"></i>${esc(ms.txt)}`);

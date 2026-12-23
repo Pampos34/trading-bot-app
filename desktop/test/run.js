@@ -2,11 +2,12 @@
 // node test/run.js [scenario] ; TB_EXE=<path to the installed program> tests that one instead
 const { _electron } = require("playwright-core"), fs = require("fs"), os = require("os"), path = require("path"), make = require("./fake"), http = require("http"), after = [];
 const EXE = process.env.TB_EXE, SHOT = path.join(__dirname, "..", "shots"), only = process.argv[2]; fs.mkdirSync(SHOT, { recursive: true });
-const KEYS = { tb_token: "x", tb_akid: "PKTEST", tb_asec: "t", tb_ctok: "c", tb_notif: "1" }, NOW = Date.parse(process.env.TB_NOW || "2026-12-22T17:30:00Z");
-const SC = [{ n: "live" }, { n: "light", light: 1 }, { n: "dark" }, { n: "small", w: 1000, h: 640 }, { n: "nokeys", nokeys: 1, nopast: 1 }, { n: "offline", offline: 1 }, { n: "first", first: 1 }, { n: "clicks", clicks: 1 }, { n: "laptop", clicks: 1, w: 1280, h: 680 }, { n: "cook" }, { n: "cook2", w: 1280, h: 680 }, { n: "cook3", w: 1920, h: 1000, light: 1 }].filter(s => !only || only.split(",").includes(s.n));
-const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\[object|could not be drawn|--\$|\+\$?-\$?\d|\+−/; let fails = 0; const fail = (...m) => { fails++; console.log("  ✕", ...m); };
+const KEYS = { tb_token: "x", tb_akid: "PKTEST", tb_asec: "t", tb_ctok: "c", tb_notif: "1" }, NOW0 = Date.parse(process.env.TB_NOW || "2026-12-22T17:30:00Z");
+const SC = [{ n: "live" }, { n: "light", light: 1 }, { n: "dark" }, { n: "closed", now: "2026-12-23T13:15:00Z" }, { n: "small", w: 1000, h: 640 }, { n: "nokeys", nokeys: 1, nopast: 1 }, { n: "offline", offline: 1 }, { n: "first", first: 1 }, { n: "clicks", clicks: 1 }, { n: "laptop", clicks: 1, w: 1280, h: 680 }, { n: "cook" }, { n: "cook2", w: 1280, h: 680 }, { n: "cook3", w: 1920, h: 1000, light: 1 }].filter(s => !only || only.split(",").includes(s.n));
+const BAD = /\bNaN\b|\bundefined\b|\bInfinity\b|\[object|could not be drawn|--\$|\+\$?-\$?\d|\+−/; const TODAY = /test, 2020 to today|switch were today|changed today|today.s (?:list|amounts|prices)|orders today\s+\d|today's (?:practice|orders|result, over)|hold today|of today$/gim;      // words that may stay when the exchange is closed
+let fails = 0; const fail = (...m) => { fails++; console.log("  ✕", ...m); };
 async function boot(sc) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tb-")), F = make(NOW), errs = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tb-")), NOW = sc.now ? Date.parse(sc.now) : NOW0, F = make(NOW), errs = [];
   const app = await _electron.launch({ ...(EXE ? { executablePath: EXE, args: [] } : { args: [path.join(__dirname, ".."), ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }), env: { ...process.env, TB_USERDATA: dir, TB_TEST: "1", TB_SMOKE: EXE ? "1" : "", TZ: "Europe/Athens" } });
   // every https address answers from the made-up data: nothing in this test reaches the internet
   const srv = http.createServer((q, res) => { const late = process.env.TB_LATE ? 1500 : 0, u = new URLSearchParams(q.url.slice(2)).get("u"), a = F.answer(u, q.method, sc); if (!a) { res.writeHead(599); return res.end(); } setTimeout(() => { res.writeHead(a.status, { ...a.headers, ...(a.contentType ? { "content-type": a.contentType } : {}) }); res.end(a.body); }, late); });
@@ -22,7 +23,8 @@ async function boot(sc) {
 }
 const go = async (p, v) => { await p.evaluate(v => go(v), v); await p.waitForTimeout(900); };
 async function look(p, name, errs) {
-  const t = await p.evaluate(() => ({ t: document.getElementById("desk").innerText + "\n" + document.getElementById("view").innerText + "\n" + document.getElementById("stat").innerText, w: document.documentElement.scrollWidth, vw: innerWidth, out: [...document.querySelectorAll("#desk *")].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 2 && !e.closest(".bd,canvas,svg,.pn"); }).slice(0, 3).map(e => e.className + ":" + (e.innerText || "").slice(0, 30)) }));
+  const t = await p.evaluate(() => ({ day: dayOn(), t: document.getElementById("desk").innerText + "\n" + document.getElementById("view").innerText + "\n" + document.getElementById("stat").innerText, w: document.documentElement.scrollWidth, vw: innerWidth, out: [...document.querySelectorAll("#desk *")].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 2 && !e.closest(".bd,canvas,svg,.pn"); }).slice(0, 3).map(e => e.className + ":" + (e.innerText || "").slice(0, 30)) }));
+  const td = t.day ? null : t.t.replace(TODAY, "").match(/.{0,40}\btoday\b.{0,30}/i); if (td) fail(name, "says today before the exchange has opened:", td[0]);
   const m = t.t.match(new RegExp(".{0,40}(" + BAD.source + ").{0,30}")); if (m) fail(name, "bad text:", m[0]); if (t.w > t.vw + 1) fail(name, "too wide", t.w, t.vw, t.out.join(" | ")); if (t.t.trim().length < 60) fail(name, "looks empty"); if (errs.length) { fail(name, errs.splice(0).join(" | ").slice(0, 400)); } return t.t;
 }
 (async () => {

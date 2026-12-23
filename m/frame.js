@@ -40,7 +40,7 @@ const DK = (() => {
 
   // ---------- drawing ----------
   const put = (box, html) => { const f = document.createElement(box.nodeName), h = box.onclick; for (const a of box.attributes) f.setAttribute(a.name, a.value); f.innerHTML = html; morph(box, f); box.onclick = h; box.querySelectorAll("input[type=checkbox]").forEach(x => { x.checked = x.hasAttribute("checked"); }); };
-  let down = false, waiting = [], cur = null, curKey = null, charts = [], timer = null, busyUntil = 0, dir = "";
+  let down = false, waiting = [], cur = null, curKey = null, dayKey = null, charts = [], timer = null, busyUntil = 0, dir = "";
   const release = () => setTimeout(() => { down = false; waiting.splice(0).forEach(f => f()); }, 60);
   addEventListener("pointerdown", () => { down = true; }, true); ["pointerup", "pointercancel", "blur"].forEach(n => addEventListener(n, release, true));
   const idle = () => down ? new Promise(r => waiting.push(r)) : Promise.resolve(), dropCharts = () => { charts.forEach(c => { try { c.remove(); } catch (e) {} }); charts = []; };
@@ -54,6 +54,7 @@ const DK = (() => {
     view = alias(view); if (!pageOf(view)) view = "home"; if (!cfg().token && view !== "set") view = "set"; hist();
     const P = pageOf(view), arg = base(view) === "strategy" ? "leg:" + argOf(view) : argOf(view), desk = document.getElementById("desk");
     if (curKey !== view && P === cur && P.stay) curKey = view;
+    if (dayKey !== shRef()) { dayKey = shRef(); curKey = null; }      // the exchange has opened: every "Tue 22 Dec" becomes "Today"
     if (curKey !== view) { if (cur && cur.leave) cur.leave(); dropCharts(); desk.replaceChildren(); desk.onclick = null; cur = P; curKey = view; document.body.dataset.page = base(view); desk.className = (P.fit ? "fit " : "") + "p-" + base(view) + (P.mine ? " mine" : " shared"); if (data || P.nodata) mount(P, desk, arg); else skeleton(desk); desk.style.animation = "none"; void desk.offsetWidth; desk.style.animation = ""; desk.dataset.in = dir; dir = ""; }
     else if ((data || P.nodata) && $1(desk, ".skel")) { desk.replaceChildren(); mount(P, desk, arg); }
     else if (!data && !P.nodata && err && $1(desk, ".skel")) skeleton(desk);

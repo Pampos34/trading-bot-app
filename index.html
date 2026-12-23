@@ -226,7 +226,8 @@ async function getFile(path, ref) {
   if (r.status === 404) return null;
   if (r.status === 401 || r.status === 403) throw new Error("GitHub refused the token (check it in Settings).");
   if (!r.ok) throw new Error("GitHub error " + r.status);
-  return r.json();
+  if (!path.startsWith("state/")) return r.json();
+  return JSON.parse((await r.text()).replace(/in today's ranking/g, "in the ranking").replace(/([Tt])oday it (ranks|would rank)/g, (_, t, v) => (t === "T" ? "It " : "it ") + v));      // the bot wrote these words on the day of its run; read a day later "today" would be wrong
 }
 
 async function load() {
@@ -1042,7 +1043,7 @@ function alerts() {
   if (dd < -killFrac() * .6) out.push({ t: new Date().toISOString(), ic: "📉", msg: `${(dd * 100).toFixed(1)}% from peak (kill switch at -${(killFrac() * 100).toFixed(0)}%)`, id: "dd" + Math.round(dd * 100), bad: 1 });
   const dayFlow = flowSum(nextDay(nyDate(Date.now()), -1));
   if (a.last_equity > 0 && Math.abs((a.equity - dayFlow) / a.last_equity - 1) > .03)
-    out.push({ t: new Date().toISOString(), ic: "⚡", msg: `Big move today: ${pct(((a.equity - dayFlow) / a.last_equity - 1) * 100)}`, id: "mv" + new Date().toDateString(), bad: 1 });
+    out.push({ t: new Date().toISOString(), ic: "⚡", msg: `Big move ${sinceW()}: ${pct(((a.equity - dayFlow) / a.last_equity - 1) * 100)}`, id: "mv" + new Date().toDateString(), bad: 1 });
   return out.sort((x, y) => x.t < y.t ? 1 : -1);
 }
 function notifyNew() {
@@ -1208,7 +1209,9 @@ function shRef() {      // the session that "today" means: today from 9:30 New Y
   let d = nyDate(Date.now()); if (tradingDay(d) && Date.now() >= nyAt(d, "09:30")) return d;
   for (let i = 0; i < 12; i++) { d = new Date(Date.parse(d + "T12:00:00Z") - 864e5).toISOString().slice(0, 10); if (tradingDay(d)) break; } return d;
 }
-const shToday = () => shRef() === nyDate(Date.now()) ? "today" : "on " + shDay(shRef());
+const dayOn = () => shRef() === nyDate(Date.now());      // false before the opening, at weekends and on holidays: then nothing may say "today"
+const shToday = () => dayOn() ? "today" : "on " + shDay(shRef()), shHead = () => dayOn() ? "Today" : shDay(shRef());      // the test accounts: their last session
+const sinceW = () => dayOn() ? "today" : "since the close", sinceH = () => dayOn() ? "Today" : "Since close";      // own account and prices: the change since the last close
 const shPrev = s => { const x = shDayPx[s]; return !x ? null : x.d === shRef() ? x.pc : x.d < shRef() ? x.c : null; };      // the close before that session
 function shPrice(h, v) {      // newest known price: the live trade, unless it is from before the bot's last check
   const l = shPx[h.sym];
