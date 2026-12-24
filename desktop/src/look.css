@@ -1,5 +1,5 @@
 /* One design for every page, taken from the Lab: a title line with the key figures, few boxes, thin lines, numbers first */
-:root { --c5:#9887ef; --mut:color-mix(in srgb, var(--line) 58%, transparent); } body.light { --c5:#7a5fd6; }
+:root { --c5:#9887ef; --c6:#ec6fae; --c7:#8fcf4f; --c8:#5fd4e6; --mut:color-mix(in srgb, var(--line) 58%, transparent); } body.light { --c5:#7a5fd6; --c6:#b8327a; --c7:#4c7a12; --c8:#0b7285; }
 body { --sb:60px; overflow-y:auto; font-variant-numeric:tabular-nums; } body.wide:not(.inlab) { --sb:212px; } body.pop { --sb:0px; }
 ::-webkit-scrollbar { width:9px; height:9px; } ::-webkit-scrollbar-thumb { background-color:transparent; } :hover::-webkit-scrollbar-thumb { background-color:var(--line); }
 /* menu: a narrow rail that opens its names under the mouse */

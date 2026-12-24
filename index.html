@@ -254,7 +254,8 @@ async function load() {
     snaps.forEach(s => (s.history || []).forEach(([t, e]) => { pts[t.slice(0, 13)] = [t, e]; }));
     const history = Object.values(pts).sort((a, b) => a[0] < b[0] ? -1 : 1);
     const peak = Math.max(...snaps.map(s => s.peak || 0), ...history.map(h => h[1]));
-    data = { latest, history, peak, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) };
+    const own = snaps.find(s => s.bot === "stocks"), open0 = opening(own); if (open0) history.unshift(open0.point);
+    data = { latest, history, peak, open0, bots: Object.fromEntries(snaps.map(s => [s.bot, s])) }; applyCloses();
     if (liveOn() && lastFills.length) data.bots.__live = { bot: "live", fills: lastFills, positions: [] };
     if (liveOn() && lastLive && Date.now() - new Date(lastLive.updated) < 120000) {
       data.latest = { ...latest, ...lastLive };
@@ -279,19 +280,65 @@ async function alp(path) {
   return r.json();
 }
 
+// ---- the books of the real account: every figure comes from the same records, so all pages agree ----
+// The bot's first record is written after its first purchases. The money that arrived before it is the true start,
+// so costs of that first day (Alpaca's currency fee, the first price differences) count as well.
+function opening(S) {
+  if (!S || S.mode !== "live" || !(S.history || []).length) return null;
+  const d0 = nyDate(S.history[0][0]), F = (S.flows || []).filter(f => f.amount && f.date && f.date <= d0), put = F.reduce((s, f) => s + f.amount, 0);
+  if (!(put > 0) || Math.abs(S.history[0][1] / put - 1) > .2) return null;      // the account is older than its records: they start with the first one
+  let d = nextDay(d0, -1); while (!tradingDay(d)) d = nextDay(d, -1);
+  return { put, from: d0, ids: F.map(f => f.id), point: [closeAt(d).toISOString(), put] };
+}
+let CLOSES = {}, closesAt = 0, closesKey = "";      // {symbol: {day: official closing price}}
+async function loadCloses(S) {
+  const syms = [...new Set(["SPY", ...(S.fills || []).map(f => f.symbol), ...(S.positions || []).map(p => p.symbol)])].sort(), key = syms.join() + S.updated; if (key === closesKey && Date.now() - closesAt < 3e5) return;
+  closesKey = key; closesAt = Date.now(); const from = nextDay(nyDate(S.history[0][0]), -8), end = new Date(Date.now() - 16 * 6e4).toISOString(), out = {}; let tok = "";
+  try { do { const j = await alpData(`/v2/stocks/bars?symbols=${syms.map(encodeURIComponent).join(",")}&timeframe=1Day&adjustment=raw&limit=10000&feed=sip&start=${from}&end=${end}${tok ? "&page_token=" + encodeURIComponent(tok) : ""}`);
+    Object.entries(j.bars || {}).forEach(([s, L]) => (L || []).forEach(b => { (out[s] = out[s] || {})[nyDate(b.t)] = b.c; })); tok = j.next_page_token || ""; } while (tok);
+    CLOSES = out; } catch (e) { closesAt = Date.now() - 24e4; }
+}
+const dayDone = d => Date.now() >= +closeAt(d) + 17 * 6e4;      // that day's official closing prices exist
+function closeOf(s, d) { const x = CLOSES[s]; if (!x) return null; if (x[d]) return x[d]; const k = Object.keys(x).filter(q => q <= d).sort().pop(); return k ? x[k] : null; }
+function applyCloses() {      // the account at the end of every finished day, worked out from the bot's orders, deposits and fees and the closing prices
+  const S = data && data.bots.stocks, o = data && data.open0; if (!o || !Object.keys(CLOSES).length) return;
+  const Q = {}, sgn = f => f.side === "buy" ? 1 : -1; (S.fills || []).forEach(f => { Q[f.symbol] = (Q[f.symbol] || 0) + sgn(f) * f.qty; });
+  const P = Object.fromEntries((S.positions || []).map(p => [p.symbol, p.qty])), off = [...new Set([...Object.keys(Q), ...Object.keys(P)])].some(s => Math.abs((Q[s] || 0) - (P[s] || 0)) > Math.max(.002, .002 * (P[s] || 0)));
+  if (off) return;                                            // the orders do not explain the holdings (a split, a sale by hand): keep the bot's own records
+  const cashAt = d => (S.flows || []).filter(f => f.date <= d).reduce((s, f) => s + f.amount, 0) - (S.fees || []).filter(f => f.date <= d).reduce((s, f) => s + f.usd, 0) - S.fills.filter(f => nyDate(f.time) <= d).reduce((s, f) => s + sgn(f) * f.qty * f.price, 0);
+  const seen = nyDate(S.updated), miss = +S.account.cash - cashAt(seen), pts = [];      // rounding, dividends and interest: in the newest records
+  if (Math.abs(miss) > Math.max(1, .01 * S.account.equity)) return;
+  for (let d = o.from; d <= nyDate(Date.now()); d = nextDay(d)) {
+    if (!tradingDay(d) || !dayDone(d)) continue;
+    const q = {}; S.fills.filter(f => nyDate(f.time) <= d).forEach(f => { q[f.symbol] = (q[f.symbol] || 0) + sgn(f) * f.qty; }); let v = cashAt(d) + (d >= seen ? miss : 0), ok = true;
+    Object.entries(q).forEach(([s, n]) => { if (Math.abs(n) < 1e-6) return; const c = closeOf(s, d); if (!c) ok = false; else v += n * c; }); if (ok) pts.push([closeAt(d).toISOString(), v]); }
+  const ends = new Set(pts.map(p => p[0])); data.history = data.history.filter(h => !ends.has(h[0])).concat(pts).sort((a, b) => new Date(a[0]) - new Date(b[0]));
+}
+// where the profit comes from. The parts always add up to the total
+function profitParts() {
+  const t = trueProfit(); if (!t) return null; const F = trades().filter(f => f.bot === "stocks"), open = (data.latest.positions || []).reduce((s, p) => s + (p.pl || 0), 0), sold = F.reduce((s, f) => s + (f.gross || 0), 0);
+  const L = realOn() ? allFees() : allFees().filter(x => !x.symbol || F.some(f => f.symbol === x.symbol)), fees = -L.reduce((s, x) => s + x.usd, 0), conv = -L.filter(x => /conversion/i.test(x.desc || "")).reduce((s, x) => s + x.usd, 0);
+  return { total: t.usd, pct: t.pct, put: t.put, eq: t.eq, open, sold, fees, conv, other: t.usd - open - sold - fees, t };
+}
+
 // real money: the holdings and the cash of the bot's last report, at the prices of this moment
 async function liveReal() {
   const S = data.bots.stocks; if (!S || S.mode !== "live") return;
   const own = (S.positions || []).filter(p => p.kind === "stock"), px = {}, today = nyDate(Date.now()), n = v => parseFloat(v || 0);
-  if (own.length) { const j = await alpData(`/v2/stocks/snapshots?symbols=${own.map(p => encodeURIComponent(p.symbol)).join(",")}&feed=iex`); Object.assign(px, j.snapshots || j); }
+  const T = (S.fills || []).filter(f => nyDate(f.time) === today), gone = [...new Set(T.map(f => f.symbol))].filter(s => !own.some(p => p.symbol === s)), ask = [...own.map(p => p.symbol), ...gone];
+  if (ask.length) { const j = await alpData(`/v2/stocks/snapshots?symbols=${ask.map(encodeURIComponent).join(",")}&feed=iex`); Object.assign(px, j.snapshots || j); }
+  await loadCloses(S);
   if (!realOn() || !data || data.bots.stocks !== S) return;                  // a newer report arrived meanwhile
-  const lastBuy = {}; (S.fills || []).forEach(f => { if (f.side === "buy") lastBuy[f.symbol] = nyDate(f.time); });
-  const positions = own.map(p => { const s = px[p.symbol], q = s && n((s.latestTrade || {}).p); if (!q) return p;
-    const D = s.dailyBar && String(s.dailyBar.t).slice(0, 10) === today, prev = n(((D ? s.prevDailyBar : s.dailyBar) || {}).c) || q;
-    const base = lastBuy[p.symbol] === today ? p.entry : prev, value = p.qty * q, pl = (q - p.entry) * p.qty, t = (q - base) * p.qty;
-    return { ...p, price: q, value, pl, pl_pct: p.entry ? (q / p.entry - 1) * 100 : 0, today_usd: t, today_pct: base ? (q / base - 1) * 100 : 0, stock_today_pct: (q / prev - 1) * 100 }; });
-  const cash = n(S.account.cash), equity = cash + positions.reduce((a, p) => a + p.value, 0), now = new Date().toISOString(), before = (S.history || []).filter(h => nyDate(h[0]) < today).pop();
-  data.latest = { ...data.latest, account: { equity, cash, last_equity: before ? before[1] : undefined }, positions, updated: now };
+  const ref = shRef(), after = !marketStatus().open && dayDone(ref);      // the exchange has closed: its official closing prices count
+  const prevOf = s => { const x = px[s] || {}, b = [x.dailyBar, x.prevDailyBar].filter(Boolean).find(q => nyDate(q.t) < today) || {}; return (closeOf(s, nextDay(today, -1))) || n(b.c) || null; };
+  // the change of a day: what was held before it against its last close, what was bought or sold that day against its own price
+  const moved = (s, q, qty) => { const L = T.filter(f => f.symbol === s), b = L.filter(f => f.side === "buy"), x = L.filter(f => f.side === "sell"), sum = (A, g) => A.reduce((t, f) => t + g(f), 0), old = qty - sum(b, f => f.qty) + sum(x, f => f.qty), prev = prevOf(s); if (Math.abs(old) > 1e-6 && !prev) return null;
+    const base = (Math.abs(old) > 1e-6 ? old * prev : 0) + sum(b, f => f.qty * f.price); return { usd: qty * q + sum(x, f => f.qty * f.price) - base, base }; };
+  const positions = own.map(p => { const s = px[p.symbol], q = after && closeOf(p.symbol, ref) || s && n((s.latestTrade || {}).p) || p.price, prev = prevOf(p.symbol) || q, m = moved(p.symbol, q, p.qty) || { usd: 0, base: 0 };
+    return { ...p, price: q, value: p.qty * q, pl: (q - p.entry) * p.qty, pl_pct: p.entry ? (q / p.entry - 1) * 100 : 0, today_usd: m.usd, today_pct: m.base ? m.usd / m.base * 100 : 0, stock_today_pct: (q / prev - 1) * 100 }; });
+  const cash = n(S.account.cash), equity = cash + positions.reduce((a, p) => a + p.value, 0), now = new Date().toISOString();
+  const day = positions.reduce((a, p) => a + p.today_usd, 0) + gone.reduce((a, s) => a + ((moved(s, 0, 0) || {}).usd || 0), 0) - (S.fees || []).filter(f => f.date === today).reduce((a, f) => a + f.usd, 0);
+  data.latest = { ...data.latest, account: { equity, cash, last_equity: equity - day - flowSum(nextDay(today, -1)) }, positions, updated: now }; applyCloses();
   lastLive = { account: data.latest.account, positions, updated: now };
   data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]); data.peak = Math.max(data.peak || 0, equity);
   if (!livePts.length || Date.now() - new Date(livePts[livePts.length - 1][0]) > 14000) livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
@@ -917,7 +964,8 @@ function stratInfo(key) {
       ...(key === "mix5_equal_weekly" ? { name: "Final mix: 5 strategies, 20% each", sub: `Mix of 5 · ${legs.map(l => l.icon).join("")} · Dip Buyer best 2 · back to 20% each week` } : {}) }; }
   if (key === "momentum_134_top3") return { ...stratInfo("momentum_134"), name: "Momentum Leaders (top 3)", sub: "Stocks · monthly · only 3 stocks, even bigger swings", med: null, dd: null };
   const lk = Object.keys(LIB).find(k => LIB[k].key === key), s = lk && LIB[lk];
-  if (!s) return { icon: "❔", name: key, sub: "", dd: null, med: null, lk: null };
+  if (!s) { const x = ((data && data.bots.stocks) || {}).extra || {}, L = x.strategy === key && x.explain ? Object.values(x.explain.legs || {}).filter(l => l.share > 0) : [];      // a mix this app does not know yet: the bot says what is in it
+    return { icon: "❔", name: L.length ? L.map(l => l.name).join(" + ") : key, sub: L.length ? `Mix of ${L.length}` : "", dd: null, med: null, lk: null }; }
   return { icon: s.icon, name: s.name, sub: s.type, med: s.bt ? s.bt.med : null, dd: s.bt ? s.bt.dd : null, lk };
 }
 const ctlEq = () => { const a = data && data.latest && data.latest.account; return a ? +a.equity : null; };
@@ -1271,11 +1319,12 @@ function shDayPl(v) {      // the whole account today: what it still holds, plus
 const shDayPct = v => { const d = shDayPl(v), b = shNow(v) - (d || 0); return d === null || !b ? null : d / b * 100; };
 const spyMove = () => { const p = shPx.SPY, c = shPrev("SPY"); return p && c ? (p.p / c - 1) * 100 : null; };
 function realPct() {
+  if (data.open0) { const t = trueProfit(); return t ? t.pct : null; }      // the real account: the same figure as everywhere else
   const st = data.bots.stocks, start = st && st.book ? Object.values(st.book).reduce((a, b) => a + (b.start || 0), 0) : 0;
   const t0 = startOf(), f = t0 ? flowSum(nyDate(t0)) : 0;
   return start && data.latest && data.latest.account ? (data.latest.account.equity - f) / start * 100 - 100 : null;
 }
-const realDay = () => { const P = (data.latest.positions || []).filter(p => p.kind === "stock"), t = P.reduce((s, p) => s + (p.today_usd || 0), 0), e = data.latest.account.equity; return liveAt && P.length ? t / (e - t) * 100 : null; };
+const realDay = () => { if (data.open0) { const a = data.latest.account; return a.last_equity > 0 ? (a.equity - flowSum(nextDay(nyDate(Date.now()), -1)) - a.last_equity) / a.last_equity * 100 : null; } const P = (data.latest.positions || []).filter(p => p.kind === "stock"), t = P.reduce((s, p) => s + (p.today_usd || 0), 0), e = data.latest.account.equity; return liveAt && P.length ? t / (e - t) * 100 : null; };
 const shDay = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
 // ---- the 5 intraday shadows, live: the same rules as bot/live/intraday.py, on the candles of today ----
@@ -1910,7 +1959,11 @@ const HOLI = ["2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-2
 const HALF = ["2026-12-24", "2027-11-26"];      // the market closes at 13:00 New York
 const PALETTE = ["#60a5fa", "#34d399", "#f472b6", "#fbbf24", "#a78bfa", "#22d3ee", "#fb923c"];
 const killFrac = () => parseFloat((vars && vars.MAX_DRAWDOWN) || LS.getItem("tb_killv")) || .8;   // the bot's own setting; .8 until it has been read once
-function pxOf(sym) { return PX && PX.px && PX.px[sym] ? PX.px[sym] : null; }
+const pxNew = new Map();      // the bot's prices plus the closing prices of the days after them
+function pxOf(sym) {
+  const L = PX && PX.px && PX.px[sym]; if (!L) return null; const c = CLOSES[sym]; if (!c || !L.length) return L;
+  const k = pxNew.get(sym); if (k && k.L === L && k.c === c) return k.v; const end = L[L.length - 1][0], v = L.concat(Object.keys(c).filter(d => d > end).sort().map(d => [d, c[d]])); pxNew.set(sym, { L, c, v }); return v;
+}
 function lastPx(sym) {
   const p = (data.latest.positions || []).find(x => x.symbol === sym); if (p) return p.price;
   const a = ALR && ALR.prices && ALR.prices[sym]; if (a) return a;
@@ -2687,13 +2740,13 @@ function fromCache() { try { const c = JSON.parse(LS.getItem("tb_cache") || "nul
 
 // ---- STATS ----
 let liveFlows = [];                                      // deposits the bot has not seen yet
-function flows() { return ((data && data.bots.stocks && data.bots.stocks.flows) || []).concat(liveFlows).filter(f => f.date && f.amount); }
+function flows() { const o = data && data.open0; return ((data && data.bots.stocks && data.bots.stocks.flows) || []).concat(liveFlows).filter(f => f.date && f.amount && !(o && o.ids.includes(f.id))); }      // later deposits; the first one is the start itself
 const flowSum = (from, to = "9999") => flows().filter(f => f.date > from && f.date <= to).reduce((s, f) => s + f.amount, 0);   // after `from`, up to `to`
 const usdEur = d => fxOn(+d.slice(0, 4), d);
 function trueProfit() {
   const h = data.history; if (!h.length) return null;
-  const d0 = nyDate(h[0][0]), start = h[0][1], F = flows().filter(f => f.date > d0), put = start + F.reduce((s, f) => s + f.amount, 0), eq = data.latest.account.equity, today = nyDate(Date.now());
-  const out = { d0, start, n: F.length, added: put - start, put, eq, usd: eq - put, pct: put > 0 ? (eq / put - 1) * 100 : 0 };
+  const o = data.open0, d0 = nyDate(h[0][0]), start = h[0][1], F = flows().filter(f => f.date > d0), put = start + F.reduce((s, f) => s + f.amount, 0), eq = data.latest.account.equity, today = nyDate(Date.now());
+  const out = { d0, since: o ? o.from : d0, start, n: F.length, added: put - start, put, eq, usd: eq - put, pct: put > 0 ? (eq / put - 1) * 100 : 0 };
   [...new Set([d0, today, ...F.map(f => f.date)].map(d => +d.slice(0, 4)))].forEach(loadFx);
   const r = d => usdEur(d), now = r(today), days = [d0, ...F.map(f => f.date)];
   if (now && days.every(r)) { out.rate = now; out.putE = start * r(d0) + F.reduce((s, f) => s + f.amount * r(f.date), 0); out.eqE = eq * now; out.eur = out.eqE - out.putE; out.stocksE = out.usd * now; out.fxE = out.eur - out.stocksE; }
@@ -2703,7 +2756,7 @@ const eur = v => (v < 0 ? "-€" : "€") + Math.abs(v).toLocaleString("en-US", 
 function profitCard() {
   const t = trueProfit(); if (!t) return "";
   const line = (k, v, c = "") => `<div class="row srow"><span class="dim">${k}</span><b class="${c}">${v}</b></div>`;
-  return `<div class="card"><div class="row"><b>💶 True profit</b><span class="dim">since ${fmtD(t.d0 + "T12:00:00")}</span></div>
+  return `<div class="card"><div class="row"><b>💶 True profit</b><span class="dim">since ${fmtD(t.since + "T12:00:00")}</span></div>
     <div class="hv ${cls(t.eur ?? t.usd)}" style="font-size:30px;margin:6px 0 2px">${t.eur !== undefined ? sg(t.eur, eur) : sg(t.usd, usd)}</div>
     <div class="dim" style="margin-bottom:6px">${pct(t.eur !== undefined ? (t.eqE / t.putE - 1) * 100 : t.pct)} on the money you put in. Deposits are never counted as profit.</div>
     ${t.eur !== undefined ? line("You put in", eur(t.putE)) + line("Worth now", eur(t.eqE)) + line("From your stocks", sg(t.stocksE, eur), cls(t.stocksE)) + line("From the euro/dollar rate", sg(t.fxE, eur), cls(t.fxE))
@@ -2711,9 +2764,9 @@ function profitCard() {
     <div class="dim" style="font-size:11px;margin-top:6px">${t.n ? `${t.n} deposit${t.n > 1 ? "s" : ""} or withdrawal${t.n > 1 ? "s" : ""} since the start: ${sg(t.added, usd)}. ` : "No deposits since the start. "}${t.eur !== undefined ? `€1 = $${(1 / t.rate).toFixed(4)}, European Central Bank.` : "The euro amounts appear when the exchange rate has loaded."}</div></div>`;
 }
 function rawDaily() {
-  const src = liveOn() && phist.all && phist.all.length > 5 ? phist.all : data.history.map(p => [p[0], p[1]]);
+  const src = liveOn() && phist.all && phist.all.length > 5 ? phist.all : data.history.filter(p => !p[2]).map(p => [p[0], p[1]]);
   const m = {}; src.forEach(([t, v]) => m[nyDate(t)] = v);
-  if (data.latest && data.latest.account) m[nyDate(Date.now())] = data.latest.account.equity;
+  if (data.latest && data.latest.account) { const t = nyDate(Date.now()), r = shRef(); m[r < t && !flowSum(r) && m[r] !== undefined ? r : t] = data.latest.account.equity; }      // a day without trading is not a day of its own
   return Object.entries(m).sort((a, b) => a[0] < b[0] ? -1 : 1);
 }
 function dailySeries() {      // the same days without the effect of deposits: only what the strategies did
