@@ -29,10 +29,17 @@
     return { put, total, cash, stocks: total - cash, result: total - put, pct: p(total - put), lines: [["conv", conv], ["fees", trade], ["sold", sold], ["open", open], ["rest", rest]].map(([k, v]) => ({ k, v, pct: p(v) })) };
   }
 
+  // Today's change of what is or was held: shares from before today count from yesterday's close, shares bought today from the price paid.
+  // T: today's orders of this stock (and strategy). Returns null when yesterday's close is needed and missing.
+  function moved(qty, price, prev, T = []) {
+    const B = T.filter(f => f.side === "buy"), S = T.filter(f => f.side !== "buy"), q = L => sum(L, f => f.qty), usd = L => sum(L, f => f.qty * f.price), old = qty - q(B) + q(S);
+    if (old > 1e-6 && !(prev > 0)) return null;
+    const base = (old > 1e-6 ? old * prev : 0) + usd(B); return { usd: qty * price + usd(S) - base, base };
+  }
   // Every stock with its result, its share of the money and its distance to the sale.
-  function stock(p, total) {
-    const worth = c(p.qty * p.price), res = c(p.qty * (p.price - p.entry)), day = p.prev ? c(p.qty * (p.price - p.prev)) : null;
-    return { ...p, worth, res, resPct: pct(p.price - p.entry, p.entry), day, dayPct: p.prev ? pct(p.price - p.prev, p.prev) : null, share: pct(worth, total), togo: togo(p) };
+  function stock(p, total, T = []) {
+    const worth = c(p.qty * p.price), res = c(p.qty * (p.price - p.entry)), m = moved(p.qty, p.price, p.prev, T);
+    return { ...p, worth, res, resPct: pct(p.price - p.entry, p.entry), day: m && c(m.usd), dayPct: m && pct(m.usd, m.base), share: pct(worth, total), togo: togo(p) };
   }
   // sale: { at, dir } is the price of the selling rule. Reached = 0 to go, never a negative distance.
   function togo(p) { const s = p.sale; if (!s || !(s.at > 0) || !(p.price > 0)) return null; const g = s.dir === "below" ? (p.price - s.at) / p.price * 100 : (s.at - p.price) / p.price * 100; return g > 0 ? g : 0; }
@@ -62,13 +69,14 @@
   // Today = now against the last finished day, without money that came in since.
   function today(total, last, added = 0) { if (!last || last.eq === null) return null; const from = c(last.eq) + c(added); return { usd: total - from, pct: pct(total - from, from) }; }
 
-  // Each strategy: what it started with, what it has now, and how many places are free. Results use the strategy's own orders.
-  function strategies({ legs, positions, fills, book }) {
-    const L = lots(fills, f => f.leg + "|" + f.symbol);
+  // Each strategy: what it was given, what it has now, its change today and how many places are free. Results use the strategy's own orders.
+  // day: today's date, prev: { symbol: yesterday's close }
+  function strategies({ legs, positions, fills, book, day, prev = {} }) {
+    const key = f => f.leg + "|" + f.symbol, L = lots(fills, key), T = by(fills.filter(f => f.day === day), key);
     return legs.map(l => {
-      const P = positions.filter(p => p.leg === l.id), open = c(sum(P, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.entries(L).filter(([k]) => k.startsWith(l.id + "|")), ([, p]) => p.sold)), start = c(book[l.id].start), worth = c(sum(P, p => p.qty * p.price));
-      const day = P.every(p => p.prev) ? c(sum(P, p => p.qty * (p.price - p.prev))) : null, near = P.map(togo).filter(x => x !== null);
-      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, start), stocks: worth, cash: c(book[l.id].cash), worth: worth + c(book[l.id].cash), day, near: near.length ? Math.min(...near) : null };
+      const P = positions.filter(p => p.leg === l.id), mine = k => k.startsWith(l.id + "|"), open = c(sum(P, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.entries(L).filter(([k]) => mine(k)), ([, p]) => p.sold)), start = c(book[l.id].start), stocks = c(sum(P, p => p.qty * p.price)), cash = c(book[l.id].cash), worth = stocks + cash;
+      const M = [...P.map(p => moved(p.qty, p.price, p.prev, T[key(p)])), ...Object.keys(T).filter(k => mine(k) && !P.some(p => key(p) === k)).map(k => moved(0, 0, prev[k.split("|")[1]], T[k]))], dayUsd = M.includes(null) ? null : c(sum(M, m => m.usd)), near = P.map(togo).filter(x => x !== null);
+      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, start), stocks, cash, worth, day: dayUsd, dayPct: dayUsd === null ? null : pct(dayUsd, worth - dayUsd), near: near.length ? Math.min(...near) : null };
     });
   }
 
@@ -80,6 +88,6 @@
     return bad;
   }
 
-  const API = { cents: c, pct, lots, money, stock, togo, ORDER, curve, today, strategies, check };
+  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);

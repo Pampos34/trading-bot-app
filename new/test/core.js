@@ -42,6 +42,21 @@ t("the control finds a wrong number of shares and a wrong total", () => {
   const f = [{ time: "1", symbol: "A", side: "buy", qty: 2, price: 10 }];
   assert.strictEqual(K.check({ account: { cash: 0, equity: 20 }, positions: [{ symbol: "A", qty: 1, price: 10 }], fills: f }).length, 2);
 });
+t("today: bought today counts from the price paid, sold today counts too", () => {
+  near(K.moved(2, 11, 8, [{ side: "buy", qty: 2, price: 10 }]).usd, 2);                      // yesterday's close is not ours
+  near(K.moved(0, 0, 8, [{ side: "sell", qty: 3, price: 9 }]).usd, 3);
+  near(K.moved(3, 12, 10, [{ side: "buy", qty: 1, price: 11 }]).usd, 5); assert.strictEqual(K.moved(1, 5, null), null);
+});
+t("today's change of all strategies = today's change of the account, over 500 random days", () => {
+  for (let k = 0; k < 500; k++) {
+    const legs = ["a", "b"].map(id => ({ id, places: 5 })), S = ["A", "B", "C"], prev = {}, now = {}, fills = [], book = { a: { start: 500, cash: 500 }, b: { start: 500, cash: 500 } }, held = {}; S.forEach(s => { prev[s] = 5 + rnd() * 50; now[s] = prev[s] * (.8 + rnd() * .4); });
+    const deal = (day, i) => { const leg = pick(legs).id, s = pick(S), q = held[leg + "|" + s] || 0, price = day === "1" ? prev[s] : prev[s] * (.9 + rnd() * .2), sell = q && rnd() < .5, qty = sell ? q : 30 / price; if (!sell && book[leg].cash < 30) return; fills.push({ leg, symbol: s, side: sell ? "sell" : "buy", qty, price, day, time: day + String(100 + i) }); held[leg + "|" + s] = sell ? 0 : q + qty; book[leg].cash += (sell ? 1 : -1) * qty * price; };
+    for (let i = 0; i < 12; i++) deal("1", i); const cash = book.a.cash + book.b.cash, before = cash + Object.entries(held).reduce((s, [x, q]) => s + q * prev[x.split("|")[1]], 0); for (let i = 0; i < 12; i++) deal("2", i);
+    const L = K.lots(fills, f => f.leg + "|" + f.symbol), positions = Object.entries(L).filter(([, p]) => p.qty > 1e-6).map(([x, p]) => { const [leg, symbol] = x.split("|"); return { leg, symbol, qty: p.qty, entry: p.cost / p.qty, price: now[symbol], prev: prev[symbol] }; });
+    const after = book.a.cash + book.b.cash + positions.reduce((s, p) => s + p.qty * p.price, 0), R = K.strategies({ legs, positions, fills, book, day: "2", prev });
+    assert(Math.abs(R.reduce((s, x) => s + x.day, 0) - K.cents(after - before)) <= 2);
+  }
+});
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });
