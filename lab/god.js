@@ -2,7 +2,7 @@
 // exam. And the list of the 100 best that came out of the test. Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
 const GD = (() => {
   const { esc, no, pc, dn, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
-  const U = { by: "live", all: 0, fast: 0 }, GOD = "G002", BOT = "L0007", DAYS = 20, at = id => PH ? `data-open="${id}"` : `data-go="acc:${id}"`, to = (ph, pcw) => PH ? `data-ch2="${ph}"` : `data-go="${pcw}"`;
+  const U = { by: "live", all: 0, fast: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => PH ? `data-open="${id}"` : `data-go="acc:${id}"`, to = (ph, pcw) => PH ? `data-ch2="${ph}"` : `data-go="${pcw}"`;
   const z = () => { need("god", 90); return F.god; }, acct = id => model().A[id] || null, S = id => ((F.god || {}).strategies || {})[id] || null, X = id => /^X\d+$/.test(id) ? S(id) : null, mix = id => ((F.god || {}).mixes || {})[id] || null;
   const avg = A => A.length ? A.reduce((a, b) => a + b, 0) / A.length : null;
 
@@ -17,7 +17,8 @@ const GD = (() => {
       <p>${n >= DAYS ? `${it(n)} trading days are done.` : n ? `Day ${n} of ${DAYS}.` : `The first ${DAYS} trading days begin with its first purchase.`} ${!no(lead) && n ? `${lead >= 0 ? "Ahead" : "Behind"} by ${dn(Math.abs(lead), 1)} so far${n < DAYS ? ", still too early to judge" : ""}. ` : ""}${n < DAYS ? "Then you decide whether your bot switches to it." : "You can decide whether your bot switches to it."}</p></div></div>`;
   }
   // everything it holds in one list: [id, part, speed]; until 24 December simple momentum and the fund had places of their own
-  const parts = g => { const P = g.god.parts || [1, 0, 0]; return [...g.god.members.map(m => [m.id, m.part, m.speed ? 1 : 0]), ...(P[1] > .005 ? [["X000", P[1], 1]] : [])]; };
+  // raw: without what Claude said
+  const parts = (g, raw) => { const P = g.god.parts || [1, 0, 0], sp = new Set(g.god.members.filter(m => m.speed).map(m => m.id)), M = !raw && g.real ? g.real : g.god.members.map(m => [m.id, m.part]); return [...M.map(m => [m[0], m[1], sp.has(m[0]) ? 1 : 0]).sort((a, b) => a[2] - b[2]), ...(P[1] > .005 ? [["X000", P[1], 1]] : [])]; };
   function holds(g) {
     const M = parts(g), fund = (g.god.parts || [])[2] || 0, own = M.filter(m => !m[2]), fast = M.filter(m => m[2]), sum = A => A.reduce((n, m) => n + m[1], 0), run = (acct(GOD) || {}).run, live = id => ([...g.god.members, g.god.mom].find(q => q && q.id === id) || {}).live;
     const row = ([id, part, sp]) => { const v = live(id); return `<div class="gd-r" ${acct(id) ? at(id) : ""}><i class="k${sp}"></i><b>${esc((S(id) || {}).name || id)}</b><span>${dn(100 * part)}</span><strong>${v ? c(v.usd, ud(v.usd)) : "–"}</strong></div>`; };
@@ -28,10 +29,19 @@ const GD = (() => {
       + (many ? `<p class="mt">The engine picks from every strategy in the Lab, and nothing has a fixed place. Half of the money follows the strongest stocks, measured over 3 to 18 months.</p>` : ""));
   }
   // ---------- 3 now ----------
-  const KIND = { in: "Joined", out: "Left", money: "Money", look: "Review", new: "Invented" };
+  const KIND = { in: "Joined", out: "Left", money: "Money", look: "Review", new: "Invented", claude: "Claude" };
   function now(g) {
     const n = g.now || {}, old = n.t && Date.now() / 1000 - n.t > 5400, share = n.n && !old ? n.i / n.n : null, wait = !n.what || old || /^Waiting/.test(n.what);
     return sec("What the engine is doing", `<div class="gd-n"><b>${wait ? "Waiting for tonight's closing prices" : esc(n.what)}</b>${no(share) ? "" : `<span>${it(n.i)} of ${it(n.n)}</span><u><i style="width:${(100 * share).toFixed(1)}%"></i></u>`}<p>Every evening it checks each member. Every week it invents new strategies. Every quarter its best ones must pass every check again.</p></div>${(g.log || []).slice(0, PH ? 4 : 6).map(([t, k, w]) => `<div class="gd-l"><time>${L.when(t)}</time><b>${KIND[k] || L.cap(k)}</b><p>${esc(w)}</p></div>`).join("")}`);
+  }
+  // ---------- Claude's look, once a day ----------
+  const WORD = { block: "No money", less: "Less money", more: "More money" };
+  function second(g) {
+    if (!g.advice) return "";
+    const A = g.advice, q = A[0], a = acct(GOD), b = acct(TWIN), both = a && b && a.run && b.run, on = q && (g.real || []).some(([i, w]) => { const m = g.god.members.find(x => x.id === i); return !m || Math.abs(m.part - w) > .0006; });
+    return sec("Claude's daily look", (q ? `<div class="gd-l gd-a"><b>${q.items.length ? few(q.items.length, "change") : "No changes"}</b><time>${dm(q.day)}</time><p>${esc(q.text)}</p></div>${q.items.map(x => `<div class="gd-l gd-a"><b>${esc((S(x.id) || {}).name || x.id)}</b><time>${WORD[x.do] || ""}</time><p>${esc(x.why)}</p></div>`).join("")}${q.items.length && !on ? `<p class="mt">These changes are over. The engine's own division is in force.</p>` : ""}` : mt("The first look comes at 14:30 on the next trading day."))
+      + (both ? `<div class="gd-w"><span>Does it help?</span><div><span>With Claude</span><b>${c(a.tot, pc(a.tot, 2))}</b></div><div><span>Without Claude</span><b>${c(b.tot, pc(b.tot, 2))}</b></div></div>` : "")
+      + `<p class="mt">Before every opening Claude checks what the engine cannot see, such as news and wrong prices. It can only hold back or strengthen what the engine chose. The same portfolio without Claude runs beside it, so you can see if this helps.</p>`);
   }
  // ---------- the diary: what it learned ----------
   function learned(g) {
@@ -61,7 +71,7 @@ const GD = (() => {
   const page = {
     draw(r) { r.innerHTML = `<div class="gd"><section id="g1"></section><div id="g3"></div><div id="g2"></div><div id="g4"></div></div>`; r._g = ""; r.onclick = e => { if (e.target.closest("[data-gl]")) { U.all = !U.all; page.tick(r); } if (e.target.closest("[data-gf]")) { U.fast = !U.fast; page.tick(r); } }; this.tick(r); },
     tick(r) { const e = $("#g1", r); if (!e) return; const g = z(), a = acct(GOD), h = hero(g), k = h + innerWidth; if (r._g !== k) { r._g = k; e.innerHTML = h; if (a && a.run) PT.charts(e, { a, h: PH ? 170 : 230 }); }
-      put($("#g2", r), g ? holds(g) + newest(g) : ""); put($("#g3", r), g ? now(g) : ""); put($("#g4", r), (g ? learned(g) : "") + exam()); }
+      put($("#g2", r), g ? holds(g) + second(g) + newest(g) : ""); put($("#g3", r), g ? now(g) : ""); put($("#g4", r), (g ? learned(g) : "") + exam()); }
   };
 
   // ---------- the 100 best of the test ----------
@@ -76,7 +86,7 @@ const GD = (() => {
   // ---------- the sheet of one of them ----------
   const past = s => { const p = s.past || {}; return sec("Past test", fg([["Since 2017", c(p.y, pc(p.y)), "a year"], ["Deepest fall", dn(Math.abs(p.dd))], ["Since 2024", c(p.y24, pc(p.y24)), `S&P 500 ${pc(p.spy24)}`], ...(no(p.after) ? [] : [["After it was made", c(p.after, pc(p.after)), `S&P 500 ${pc(p.aspy)}`]])])); };
   const rule = id => { const s = S(id); return s ? why(id) + sec("The rule", `<dl class="wr">${s.words.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`) + (s.way ? sec("How it was made", `<p>${esc(L.cap(s.way))}, in the test of Engine 2.0.</p>`) : "") + past(s) : mt("Reading the sheet…"); };
-  const inside = id => { const g = F.god, m = mix(id), M = id === GOD && g ? parts(g) : m ? m.members : null; return M ? sec("Its strategies", M.filter(q => q[1] > .005).map(([i, w]) => { const a = acct(i); return `<div class="gd-r" ${a ? at(i) : ""}><i class="k0"></i><b>${esc((S(i) || {}).name || i)}</b><span>${dn(100 * w)}</span><strong>${a && a.run ? c(a.tot, pc(a.tot, 2)) : "–"}</strong></div>`; }).join("")) + (m ? past(m) : "") + (!m && id !== GOD && !X(id) && S(id) ? why(id) : "") + (id === GOD && g.god.market ? sec("The market now", `<p>${esc(say(g.god.market))}</p>`) : "") : ""; };
+  const inside = id => { const g = F.god, m = mix(id), M = (id === GOD || id === TWIN) && g ? parts(g, id === TWIN) : m ? m.members : null; return M ? sec("Its strategies", M.filter(q => q[1] > .005).map(([i, w]) => { const a = acct(i); return `<div class="gd-r" ${a ? at(i) : ""}><i class="k0"></i><b>${esc((S(i) || {}).name || i)}</b><span>${dn(100 * w)}</span><strong>${a && a.run ? c(a.tot, pc(a.tot, 2)) : "–"}</strong></div>`; }).join("")) + (m ? past(m) : "") + (!m && id !== GOD && id !== TWIN && !X(id) && S(id) ? why(id) : "") + (id === GOD && g.god.market ? sec("The market now", `<p>${esc(say(g.god.market))}</p>`) : "") : ""; };
   void kv; void ud;
   return { parts, page, best, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
 })();
