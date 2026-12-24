@@ -26,7 +26,7 @@
     const conv = -c(sum(fees.filter(f => /conversion/i.test(f.desc || "")), f => f.usd)), trade = -c(sum(fees.filter(f => !/conversion/i.test(f.desc || "")), f => f.usd));
     const open = c(sum(positions, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.values(L), p => p.sold)), cash = c(account.cash);
     const rest = total - put - conv - trade - open - sold, p = v => pct(v, put);
-    return { put, total, cash, stocks: total - cash, result: total - put, pct: p(total - put), lines: [["conv", conv], ["fees", trade], ["sold", sold], ["open", open], ["rest", rest]].map(([k, v]) => ({ k, v, pct: p(v) })) };
+    return { put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: [["conv", conv], ["fees", trade], ["sold", sold], ["open", open], ["rest", rest]].map(([k, v]) => ({ k, v, pct: p(v) })) };
   }
 
   // Today's change of what is or was held: shares from before today count from yesterday's close, shares bought today from the price paid.
@@ -88,6 +88,23 @@
     return bad;
   }
 
-  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check };
+  // Everything a screen shows, from one set of records and the prices of this moment. A stock held by two strategies is one row in `stocks`
+  // and one row for each strategy in `parts`. `bad` lists what does not fit together.
+  function view(R) {
+    const priced = R.positions.map(p => ({ ...p, price: R.px[p.symbol], prev: R.prev[p.symbol] })), equity = R.cash + sum(priced, p => p.qty * p.price), account = { cash: R.cash, equity: R.equity === undefined ? equity : R.equity };
+    const M = money({ account, flows: R.flows, fees: R.fees, fills: R.fills, positions: priced }), T = R.fills.filter(f => f.day === R.day), TP = by(T, f => f.leg + "|" + f.symbol);
+    const parts = priced.map(p => stock(p, M.total, TP[p.leg + "|" + p.symbol]));
+    const stocks = Object.values(by(parts, p => p.symbol)).map(L => { const qty = sum(L, p => p.qty), a = L[0], near = L.filter(p => p.togo !== null).sort((x, y) => x.togo - y.togo)[0];
+      return { ...stock({ symbol: a.symbol, qty, entry: sum(L, p => p.qty * p.entry) / qty, price: a.price, prev: a.prev }, M.total, L.flatMap(p => TP[p.leg + "|" + p.symbol] || [])), legs: L.map(p => p.leg), parts: L, sale: near ? near.sale : null, togo: near ? near.togo : null, nearLeg: near ? near.leg : null, left: near ? near.left : null, next: near ? null : a.next }; });
+    const C = curve({ flows: R.flows, fees: R.fees, fills: R.fills, closes: R.closes, days: R.days, base: R.base }), last = C[C.length - 1], since = L => L.filter(x => last && x.date > last.d), added = sum(since(R.flows), f => f.amount);
+    const day = last ? today(M.total, last, added) : { usd: M.result, pct: M.pct }, legs = strategies({ legs: R.legs, positions: priced, fills: R.fills, book: R.book, day: R.day, prev: R.prev });
+    // the S&P 500 at this moment, with the same deposits
+    let units = 0, ok = true; R.flows.forEach(f => { const D = [R.base, ...R.days], d = D.filter(x => x < f.date).pop(), x = (R.closes.SPY || {})[d]; if (x) units += f.amount / x; else ok = false; });
+    const put = M.put / 100, spy = ok && R.px.SPY ? { pct: pct(units * R.px.SPY - put, put), dayPct: R.prev.SPY ? pct(R.px.SPY - R.prev.SPY, R.prev.SPY) : null } : null;
+    const points = [...C, { d: R.day, now: true, put, add: added, eq: M.total / 100, pct: M.pct, spy: spy && spy.pct }];
+    return { ...M, day, parts, stocks, legs, spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) };
+  }
+
+  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, view };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);

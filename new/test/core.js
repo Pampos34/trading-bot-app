@@ -57,6 +57,15 @@ t("today's change of all strategies = today's change of the account, over 500 ra
     assert(Math.abs(R.reduce((s, x) => s + x.day, 0) - K.cents(after - before)) <= 2);
   }
 });
+t("200 whole made-up accounts: every page's figures agree with each other", () => {
+  const D = require("../demo.js"); for (let k = 1; k <= 200; k++) {
+    const V = K.view(D.make(k * 97, 60)), S = (L, f) => L.reduce((s, x) => s + f(x), 0); assert.deepStrictEqual(V.bad, []);
+    assert.strictEqual(V.put + S(V.lines, l => l.v), V.total); assert.strictEqual(V.cash + V.inStocks, V.total);
+    assert(Math.abs(S(V.stocks, x => x.worth) - V.inStocks) <= V.stocks.length); assert(Math.abs(S(V.legs, x => x.worth) - V.total) <= 6); assert(Math.abs(S(V.legs, x => x.day) - V.day.usd) <= 6, "today " + S(V.legs, x => x.day) + " " + V.day.usd);
+    assert(Math.abs(S(V.legs, x => x.res) - V.lines.filter(l => /sold|open/.test(l.k)).reduce((s, l) => s + l.v, 0)) <= 8); V.points.forEach(p => assert(p.eq > 0)); near(V.points[V.points.length - 1].pct, V.pct);
+    V.stocks.forEach(x => { assert(Math.abs(S(x.parts, p => p.res) - x.res) <= 3); assert(Math.abs(S(x.parts, p => p.day) - x.day) <= 3); });
+  }
+});
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });
