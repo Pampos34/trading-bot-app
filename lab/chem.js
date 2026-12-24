@@ -51,7 +51,7 @@ const CH = (() => {
 
   // ---------- portfolios: how a mix does against its own parts ----------
   const weigh = M => { const s = M.reduce((a, q) => a + q[1], 0); return s ? M.map(q => [q[0], q[1] / s]) : M; };
-  function members(id) { const g = F.god, m = model(), G = ((F.shadow || {}).groups || {})[id]; if (id === "G002" && g) return [...g.god.members.map(q => [q.id, q.part]), ["X000", g.god.parts[1]], ["SPY", g.god.parts[2]]]; const y = g && g.mixes && g.mixes[id]; if (y) return y.members; if (m.T[id]) return m.T[id].members; return G ? (G.ids || []).map(i => Array.isArray(i) ? i : [i, 1 / G.ids.length]) : []; }
+  function members(id) { const g = F.god, m = model(), G = ((F.shadow || {}).groups || {})[id]; if (id === "G002" && g) return [...GD.parts(g), ...((g.god.parts || [])[2] > .005 ? [["SPY", g.god.parts[2]]] : [])]; const y = g && g.mixes && g.mixes[id]; if (y) return y.members; if (m.T[id]) return m.T[id].members; return G ? (G.ids || []).map(i => Array.isArray(i) ? i : [i, 1 / G.ids.length]) : []; }
   const fund = a => ({ name: "S&P 500 fund", tot: a && a.run && a.since ? (L.spySince(a.since) || {}).tot ?? null : null, since: a ? a.since : "" });      // the part of the God Portfolio that lies in the fund
   function reactions() {
     const m = model(), g = F.god, L0 = [...Object.keys(m.T).filter(id => /^[TR]/.test(id)), ...Object.keys((F.shadow || {}).groups || {})]; if (g && g.mixes) for (const id of Object.keys(g.mixes)) if (!L0.includes(id)) L0.push(id);
