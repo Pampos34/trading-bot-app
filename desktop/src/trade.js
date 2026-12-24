@@ -5,7 +5,7 @@
   const none = v => v === null || v === undefined || v !== v, hm = t => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), few = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, isStock = f => f.bot === "stocks", nyAt0 = d => +nyAt(d, "09:40");
 
   // ---------- paper or real money: read from the bot's own records ----------
-  const real = () => !!data && ((data.bots.stocks || {}).mode === "live" || !!LASTRUN && LASTRUN.mode === "live" && !LASTRUN.dry_run);
+  const real = () => !!data && ((data.bots.stocks || {}).mode === "live");
   const badge = () => `<span class="pmode ${real() ? "real" : ""}">${real() ? "REAL MONEY" : "PAPER MONEY"}</span>`;
 
   // ---------- did the last run go right: four checks ----------
@@ -20,7 +20,7 @@
     const bad = S.filter(x => x[1] === false), part = S.filter(x => x[1] === "part"), nm = today ? "Today" : shDay(d);
     return { d, today, S, state: bad.length ? "bad" : soon ? "wait" : "ok", title: bad.length ? `${nm} needs a look` : soon ? "The bot is working" : `${nm} went right`, sub: bad.length ? `${bad[0][0]}: ${bad[0][2]}` : soon ? "The result appears here by itself" : part.length ? "One order or more was not completely filled" : today ? "Every step worked" : `The next run is ${nextRunDate().toLocaleString("en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit" })}` }; }
   function match(b) {      // the holdings the bot wrote down against the holdings at Alpaca now
-    if (!liveOn()) return [null, "needs your paper keys"]; if (!liveAt || Date.now() - liveAt > 12e4) return [null, "waiting for Alpaca"]; if (!b.positions || !b.updated) return [null, "no report yet"];
+    if (realOn()) return [null, "the report comes straight from Alpaca"]; if (!liveOn()) return [null, "needs your paper keys"]; if (!liveAt || Date.now() - liveAt > 12e4) return [null, "waiting for Alpaca"]; if (!b.positions || !b.updated) return [null, "no report yet"];
     if (trades().some(f => isStock(f) && Date.parse(f.time) > Date.parse(b.updated) + 6e4)) return [null, "you traded after the report"];
     const A = {}, B = {}; b.positions.filter(p => p.kind === "stock").forEach(p => A[p.symbol] = +p.qty); stocks().forEach(p => B[p.symbol] = +p.qty); const off = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(s => Math.abs((A[s] || 0) - (B[s] || 0)) > Math.max(1e-4, .002 * Math.max(A[s] || 0, B[s] || 0)));
     return off.length ? [false, `${off.slice(0, 3).map(esc).join(", ")}${off.length > 3 ? ` and ${off.length - 3} more` : ""} differ`] : [true, `all ${few(Object.keys(B).length, "holding")}`]; }
@@ -44,7 +44,7 @@
   let PL = null, plKey = "", plAt = 0, plBusy = false;
   async function loadPlanned() {
     const c = cfg(), k = (LASTRUN && LASTRUN.at) || "-"; if (!c.token || plBusy || PL && k === plKey || Date.now() - plAt < 6e4) return; plBusy = true; plAt = Date.now();
-    try { const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/state/fills_by_strategy_paper.csv?t=${Date.now()}`, { headers: { Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" }); if (r.ok || r.status === 404) { const o = {}, L = r.ok ? (await r.text()).trim().split(/\r?\n/).map(x => x.split(",")) : [[]], H = L.shift(), i = n => H.indexOf(n);
+    try { const r = await fetch(`https://api.github.com/repos/${c.repo}/contents/state/fills_by_strategy_${c.mode}.csv?t=${Date.now()}`, { headers: { Authorization: `Bearer ${c.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" }); if (r.ok || r.status === 404) { const o = {}, L = r.ok ? (await r.text()).trim().split(/\r?\n/).map(x => x.split(",")) : [[]], H = L.shift(), i = n => H.indexOf(n);
         L.forEach(x => { const q = Math.abs(+x[i("qty")]), p = +x[i("planned_px")], z = `${x[i("date")]}|${x[i("sym")]}|${x[i("side")]}`; if (!(q > 0 && p > 0)) return; const e = o[z] = o[z] || { q: 0, v: 0 }; e.q += q; e.v += q * p; }); PL = o; plKey = k; render(true); } } catch (e) {} plBusy = false; }
   function cost(f) {      // {plan, pct, usd}: how much worse (+) than the price just before the order, then with the fee
     loadPlanned(); const e = PL && isStock(f) && PL[`${nyDate(f.time)}|${f.symbol}|${f.side}`], plan = e ? e.v / e.q : null, pct = plan ? (f.side === "buy" ? 1 : -1) * (f.price / plan - 1) * 100 : null, slip = pct === null ? null : f.qty * plan * pct / 100; return { plan, pct, slip, all: slip === null ? null : slip + (f.fee || 0) }; }

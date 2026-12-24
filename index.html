@@ -210,7 +210,8 @@ let lastLive = null;   // newest live Alpaca numbers: kept when the GitHub repor
 let slowAt = 0, lastFills = [], heavyKey = null, liveBusy = false;
 let data = null, view = "home", err = "", range = "1d", liveAt = null, liveErr = "";
 const akey = () => ({ id: LS.getItem("tb_akid") || "", sec: LS.getItem("tb_asec") || "" });
-const liveOn = () => cfg().mode === "paper" && akey().id && akey().sec;
+const liveOn = () => akey().id && akey().sec;          // the paper keys also give the prices for the real account; its orders stay out of reach
+const realOn = () => cfg().mode === "live";
 const BOTS = { paper: ["stocks"], live: ["stocks"] };   // crypto and grid tests ended 20 Dec 2026
 const $ = s => document.querySelector(s);
 const usd = (v, d = 2) => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -235,6 +236,12 @@ async function load() {
   if (!c.token) { view = "set"; render(); return; }
   err = "";
   try {
+    // the app shows the account the bot really traded last: real money or paper, without a setting
+    const run = await getFile("state/last_run.json").catch(() => null), want = LS.getItem("tb_show") || (run && !run.dry_run && run.mode);
+    if (run) LASTRUN = run;
+    if ((want === "live" || want === "paper") && want !== c.mode) {
+      LS.setItem("tb_mode", c.mode = want); tbConfig();
+      lastLive = heavyKey = liveAt = null; liveErr = ""; slowAt = otherAt = 0; lastFills = []; livePts = []; liveFees = []; liveFlows = []; phist = {}; phAt = {}; other = null; }
     const files = await Promise.all(BOTS[c.mode].map(b => getFile(`state/app_${b}_${c.mode}.json`)));
     const snaps = files.filter(Boolean);
     if (!snaps.length) { data = null; err = "No report yet. The bots create it on their next run."; render(); return; }
@@ -260,6 +267,7 @@ async function load() {
 }
 
 async function alp(path) {
+  if (realOn()) throw new Error("The real account is read from the bot's reports.");      // these keys open the paper account: never mix the two
   const k = akey();
   const r = await fetch("https://paper-api.alpaca.markets" + path,
     { headers: { "APCA-API-KEY-ID": k.id, "APCA-API-SECRET-KEY": k.sec }, cache: "no-store" });
@@ -268,13 +276,33 @@ async function alp(path) {
   return r.json();
 }
 
+// real money: the holdings and the cash of the bot's last report, at the prices of this moment
+async function liveReal() {
+  const S = data.bots.stocks; if (!S || S.mode !== "live") return;
+  const own = (S.positions || []).filter(p => p.kind === "stock"), px = {}, today = nyDate(Date.now()), n = v => parseFloat(v || 0);
+  if (own.length) { const j = await alpData(`/v2/stocks/snapshots?symbols=${own.map(p => encodeURIComponent(p.symbol)).join(",")}&feed=iex`); Object.assign(px, j.snapshots || j); }
+  if (!realOn() || !data || data.bots.stocks !== S) return;                  // a newer report arrived meanwhile
+  const lastBuy = {}; (S.fills || []).forEach(f => { if (f.side === "buy") lastBuy[f.symbol] = nyDate(f.time); });
+  const positions = own.map(p => { const s = px[p.symbol], q = s && n((s.latestTrade || {}).p); if (!q) return p;
+    const D = s.dailyBar && String(s.dailyBar.t).slice(0, 10) === today, prev = n(((D ? s.prevDailyBar : s.dailyBar) || {}).c) || q;
+    const base = lastBuy[p.symbol] === today ? p.entry : prev, value = p.qty * q, pl = (q - p.entry) * p.qty, t = (q - base) * p.qty;
+    return { ...p, price: q, value, pl, pl_pct: p.entry ? (q / p.entry - 1) * 100 : 0, today_usd: t, today_pct: base ? (q / base - 1) * 100 : 0, stock_today_pct: (q / prev - 1) * 100 }; });
+  const cash = n(S.account.cash), equity = cash + positions.reduce((a, p) => a + p.value, 0), now = new Date().toISOString(), before = (S.history || []).filter(h => nyDate(h[0]) < today).pop();
+  data.latest = { ...data.latest, account: { equity, cash, last_equity: before ? before[1] : undefined }, positions, updated: now };
+  lastLive = { account: data.latest.account, positions, updated: now };
+  data.history = data.history.filter(h => !h[2]).concat([[now, equity, true]]); data.peak = Math.max(data.peak || 0, equity);
+  if (!livePts.length || Date.now() - new Date(livePts[livePts.length - 1][0]) > 14000) livePts.push([now, equity]); if (livePts.length > 2000) livePts.shift();
+  liveAt = Date.now(); liveErr = ""; notifyNew(); checkLocalAlerts(); loadIntraday(); loadShadowPx(); stream();
+}
 async function live() {
   if (!liveOn() || !data || liveBusy) return;
   liveBusy = true;
+  if (realOn()) { try { await liveReal(); } catch (e) { liveErr = e.message === "Failed to fetch" ? "Live prices: Alpaca could not be reached." : e.message; } liveBusy = false; soft(); return; }
   try {
     const slow = Date.now() - slowAt > 25000;                // orders, fees and deposits change rarely: every 30 s
     const [acc, pos, ords] = await Promise.all([alp("/v2/account"), alp("/v2/positions"),
       slow ? alp("/v2/orders?status=closed&limit=100&direction=desc") : null]);
+    if (realOn()) { liveBusy = false; return; }             // asked for the paper account just before the change
     const owners = {}; (data.latest.positions || []).forEach(p => owners[p.symbol] = p.owners);
     Object.values(data.bots).forEach(b => (b.positions || []).forEach(p => owners[p.symbol] = owners[p.symbol] || p.owners));
     const n = v => parseFloat(v || 0);
@@ -377,11 +405,12 @@ const PH = { "1h": "period=1D&timeframe=1Min", "1d": "period=1D&timeframe=5Min",
              "1m": "period=1M&timeframe=1H", all: "period=1A&timeframe=1D" };
 let phist = {}, phAt = {}, livePts = [];
 async function loadHist(r) {
-  if (!liveOn() || (phAt[r] && Date.now() - phAt[r] < 60000)) return;
+  if (!liveOn() || realOn() || (phAt[r] && Date.now() - phAt[r] < 60000)) return;
   phAt[r] = Date.now();
   try {
     let j; try { j = await alp(`/v2/account/portfolio/history?${PH[r]}&intraday_reporting=continuous`); }
     catch (e) { j = await alp(`/v2/account/portfolio/history?${PH[r]}`); }
+    if (realOn()) return;                                   // the bot moved to real money while this was on its way
     let h = (j.timestamp || []).map((t, i) => [new Date(t * 1000).toISOString(), j.equity[i]]).filter(p => p[1] > 0);
     // Alpaca's history is sometimes off for paper/crypto accounts (e.g. double values). Keep only the part
     // that matches today's real equity within 25%; if nothing matches, don't use it.
@@ -1652,7 +1681,9 @@ async function markManual(sym) {
   if (!r.ok) throw new Error("GitHub " + r.status);
   if (vars) vars.MANUAL_SELL = val;
 }
+const REALSELL = "Your bot now trades real money, and this app has no keys for the real account. To sell right now, use the Alpaca app: open the stock, Sell, all shares. The sell button for real money comes with the next version of the bot.";
 async function sellNow(sym, kind) {
+  if (realOn()) { alert(REALSELL); return; }
   if (!liveOn()) { alert("To sell from the app, add your PAPER keys in More → Settings."); return; }
   const p = (data.latest.positions || []).find(x => x.symbol === sym), open = marketStatus().open;
   if (!confirm(`Sell ALL of ${sym} now${p ? ` (about ${usd(p.value)}, ${p.pl >= 0 ? "+" : ""}${usd(p.pl)})` : ""}?\n\n` +
@@ -2129,7 +2160,7 @@ async function loadRun() {
   wrBusy = false;
 }
 async function loadRunOrders() {      // Alpaca knows about a fill a few seconds before the bot reports it
-  if (view !== "watch" || !liveOn() || !runNow() || Date.now() - wrOrdAt < 2500 || !(WR.orders || []).some(o => o.status === "sent")) return;
+  if (view !== "watch" || !liveOn() || realOn() || !runNow() || Date.now() - wrOrdAt < 2500 || !(WR.orders || []).some(o => o.status === "sent")) return;
   wrOrdAt = Date.now();
   try { (await alp(`/v2/orders?status=all&limit=100&after=${encodeURIComponent(WR.started)}`)).forEach(o => { wrOrd[o.symbol + o.side] = { status: o.status, filled: parseFloat(o.filled_qty || 0), price: parseFloat(o.filled_avg_price || 0) }; }); soft(); } catch (e) {}
 }

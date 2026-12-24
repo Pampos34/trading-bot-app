@@ -1,6 +1,6 @@
 // Made-up status of the bot on the PC and made-up costs for the tests. Same shape as bot/desk/desk.py and bot/live/cost.py write, every number invented.
 module.exports = (now, desk, P, o = {}) => {
-  const T = Math.round(now / 1000), day = d => new Date(now + d * 864e5).toISOString().slice(0, 10), S = i => P[i % P.length].symbol, open = Date.parse(day(0) + "T14:40:00Z") / 1000;
+  const T = Math.round(now / 1000), day = d => new Date(now + d * 864e5).toISOString().slice(0, 10), S = i => (P[i % P.length] || { symbol: "KO" }).symbol, open = Date.parse(day(0) + "T14:40:00Z") / 1000;
   const od = (i, side, x = {}) => ({ date: day(0), sym: S(i), side, qty: "3", filled: "3", price: String(20 + i), usd: String(60 + 3 * i), sent: String(open + .2), seconds: String(1.2 + i), tries: "1", fair: String(20.03 + i), why: "", ...x });
   if (!desk) { const a = (orders, usd, k) => ({ orders, usd, slip_usd: usd * .0011 * k, slip_pct: .11 * k, fees_usd: .04 * orders / 2, soft_usd: usd * .0002, real_usd: usd * .0011 * k + .02 * orders + usd * .0002, real_pct: 100 * (.0011 * k + .0002) + 2 * orders / usd, open_pct: .21, seconds: 1.4 });
     const row = (i, p) => ({ date: day(-i), sym: S(i), side: i % 2 ? "sell" : "buy", usd: String(48 + i * 7), slip_pct: String(p), slip_usd: String(.5 * p) });

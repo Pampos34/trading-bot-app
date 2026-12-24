@@ -60,7 +60,7 @@
   }
   function runs() {      // each trading day since the count began: ok, bad or still to come
     loadRuns(); const L = (RUNS || []).concat(LASTRUN ? [LASTRUN] : []); if (!L.length) return null;
-    const by = {}; L.filter(r => !r.dry_run && r.mode !== "live").sort((a, b) => a.at < b.at ? -1 : 1).forEach(r => { by[r.date] = r; });
+    const by = {}; L.filter(r => !r.dry_run).sort((a, b) => a.at < b.at ? -1 : 1).forEach(r => { by[r.date] = r; });
     const days = []; for (let d = CLEAN, i = 0; i < 400; d = nextDay(d), i++) { if (!tradingDay(d)) continue; const due = nyAt(d, "09:40").getTime() + 36e5 < Date.now(), r = by[d]; if (!due && !r) break; days.push({ d, ok: !!r && r.code === 0, r, why: !r ? "No record of a run was saved" : r.code !== 0 ? r.reason || "The run stopped with an error" : "" }); }
     let streak = 0; days.forEach(x => streak = x.ok ? streak + 1 : 0); return { days, streak, by, all: L };
   }
@@ -232,8 +232,8 @@
   }
   // ---------- TIME MACHINE ----------
   let TM = null, tmAt = 0, tmSel = null, tmData = {}, tmErr = "";
-  async function loadTm() { if (TM && Date.now() - tmAt < 6e5 || Date.now() - tmAt < 15000) return; tmAt = Date.now(); try { const C = await commits("state/app_stocks_paper.json"), m = {}; C.forEach(c => { const d = nyDate(c.at); if (!m[d]) m[d] = c; }); TM = Object.entries(m).sort((a, b) => a[0] < b[0] ? 1 : -1); tmErr = ""; if (!tmSel && TM.length > 1) pickTm(TM[1][0]); render(true); } catch (e) { tmErr = e.message; render(true); } }
-  async function pickTm(d) { tmSel = d; render(true); if (tmData[d]) return; try { tmData[d] = await getFile("state/app_stocks_paper.json", TM.find(x => x[0] === d)[1].sha); tmErr = ""; } catch (e) { tmErr = e.message; } render(true); }
+  async function loadTm() { if (TM && Date.now() - tmAt < 6e5 || Date.now() - tmAt < 15000) return; tmAt = Date.now(); try { const C = await commits(`state/app_stocks_${cfg().mode}.json`), m = {}; C.forEach(c => { const d = nyDate(c.at); if (!m[d]) m[d] = c; }); TM = Object.entries(m).sort((a, b) => a[0] < b[0] ? 1 : -1); tmErr = ""; if (!tmSel && TM.length > 1) pickTm(TM[1][0]); render(true); } catch (e) { tmErr = e.message; render(true); } }
+  async function pickTm(d) { tmSel = d; render(true); if (tmData[d]) return; try { tmData[d] = await getFile(`state/app_stocks_${cfg().mode}.json`, TM.find(x => x[0] === d)[1].sha); tmErr = ""; } catch (e) { tmErr = e.message; } render(true); }
   // ---------- SETTINGS ----------
   let code = null;
   PAGES.set = { nodata: true, mount(r) { const c = cfg(), first = !c.token; code = code || pcCode();
