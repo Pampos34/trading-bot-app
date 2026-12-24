@@ -1,0 +1,52 @@
+// node new/test/core.js            made-up accounts (this repository is public: never real records in here)
+// TB_STATE=<trading-bot/state> node new/test/core.js   also checks the real records of this computer, nothing is written
+const K = require("../core.js"), assert = require("assert"), fs = require("fs"), path = require("path");
+let n = 0; const t = (name, f) => { f(); n++; console.log("ok  " + name); };
+const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) <= e, `${a} is not ${b}`);
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = L => L[Math.floor(rnd() * L.length)];
+
+t("average price and profit taken, with a part sold", () => {
+  const L = K.lots([{ time: "1", symbol: "A", side: "buy", qty: 2, price: 10 }, { time: "2", symbol: "A", side: "buy", qty: 2, price: 14 }, { time: "3", symbol: "A", side: "sell", qty: 1, price: 15 }]);
+  near(L.A.qty, 3); near(L.A.cost / L.A.qty, 12); near(L.A.sold, 3);
+});
+t("distance to the sale, reached = 0, no rule = none", () => {
+  near(K.togo({ price: 100, sale: { at: 104 } }), 4); near(K.togo({ price: 105, sale: { at: 104 } }), 0); near(K.togo({ price: 100, sale: { at: 95, dir: "below" } }), 5); assert.strictEqual(K.togo({ price: 100 }), null);
+});
+t("a deposit is never profit, and the S&P 500 gets the same deposits", () => {
+  const C = { SPY: { d0: 100, d1: 110, d2: 110 } }, R = K.curve({ flows: [{ date: "d1", amount: 100 }, { date: "d2", amount: 300 }], fees: [], fills: [], closes: C, days: ["d1", "d2"], base: "d0" });
+  near(R[0].pct, 0); near(R[1].pct, 0); near(R[1].put, 400); near(R[0].spy, 10); near(R[1].spy, 2.5);
+  near(K.today(K.cents(400), R[0], 300).usd, 0);
+});
+t("a missing closing price gives a gap, not an invented value", () => {
+  const R = K.curve({ flows: [{ date: "d1", amount: 100 }], fees: [], fills: [{ day: "d1", symbol: "A", side: "buy", qty: 1, price: 50 }], closes: { SPY: {}, A: { d2: 60 } }, days: ["d1", "d2"], base: "d0" });
+  assert.strictEqual(R[0].eq, null); near(R[1].eq, 110); assert.strictEqual(R[1].spy, null);
+});
+t("2,000 random accounts: lines add up to the cent, strategies add up to the account, control finds nothing", () => {
+  for (let k = 0; k < 2000; k++) {
+    const flows = [{ date: "01", amount: 50 + Math.round(rnd() * 90000) / 100 }], fees = [], fills = [], legs = ["a", "b", "c"].map(id => ({ id, places: 5 })), held = {}, book = {}; let cash = flows[0].amount;
+    fees.push({ date: "01", usd: Math.round(cash * 1.5) / 100, desc: "conversion fee" }); cash -= fees[0].usd; legs.forEach(l => book[l.id] = { start: cash / 3, cash: cash / 3 });
+    for (let i = 0; i < 40; i++) {
+      const leg = pick(legs).id, s = pick(["A", "B", "C", "D"]), key = leg + "|" + s, price = 2 + rnd() * 200, h = held[key] || 0, time = String(100 + i);
+      if (h && rnd() < .5) { const q = rnd() < .8 ? h : h * rnd(); fills.push({ time, day: "01", leg, symbol: s, side: "sell", qty: q, price }); held[key] = h - q; book[leg].cash += q * price; cash += q * price; }
+      else { const usd = Math.min(book[leg].cash, 5 + rnd() * 30); if (usd < 1) continue; const q = usd / price; fills.push({ time, day: "01", leg, symbol: s, side: "buy", qty: q, price }); held[key] = h + q; book[leg].cash -= usd; cash -= usd; }
+    }
+    const L = K.lots(fills, f => f.leg + "|" + f.symbol), now = { A: 1 + rnd() * 200, B: 1 + rnd() * 200, C: 1 + rnd() * 200, D: 1 + rnd() * 200 };
+    const positions = Object.entries(L).filter(([, p]) => p.qty > 1e-6).map(([key, p]) => { const [leg, symbol] = key.split("|"); return { leg, symbol, qty: p.qty, entry: p.cost / p.qty, price: now[symbol] }; });
+    const account = { cash, equity: cash + positions.reduce((s, p) => s + p.qty * p.price, 0) }, M = K.money({ account, flows, fees, fills, positions });
+    assert.strictEqual(M.put + M.lines.reduce((s, l) => s + l.v, 0), M.total); assert(Math.abs(M.lines.find(l => l.k === "rest").v) <= 3, "rounding " + JSON.stringify(M));
+    assert.deepStrictEqual(K.check({ account, positions, fills }), []);
+    const S = K.strategies({ legs, positions, fills, book }); assert(Math.abs(S.reduce((s, x) => s + x.worth, 0) - M.total) <= 4); S.forEach(x => assert(Math.abs(x.start + x.res - x.worth) <= 2, JSON.stringify(x)));
+  }
+});
+t("the control finds a wrong number of shares and a wrong total", () => {
+  const f = [{ time: "1", symbol: "A", side: "buy", qty: 2, price: 10 }];
+  assert.strictEqual(K.check({ account: { cash: 0, equity: 20 }, positions: [{ symbol: "A", qty: 1, price: 10 }], fills: f }).length, 2);
+});
+if (process.env.TB_STATE) t("the real records of this computer", () => {
+  const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
+  const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });
+  assert.deepStrictEqual(K.check({ account: S.account, positions: S.positions, fills }), []);
+  assert.strictEqual(M.put + M.lines.reduce((s, l) => s + l.v, 0), M.total);
+  console.log("    put in", M.put / 100, "now", M.total / 100, "result", M.result / 100, M.pct.toFixed(2) + "%", M.lines.map(l => l.k + " " + (l.v / 100).toFixed(2)).join(", "));
+});
+console.log(n + " checks passed");
