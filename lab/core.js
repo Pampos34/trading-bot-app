@@ -33,6 +33,8 @@ const L = (() => {
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
+  // a file that is read once and not kept as a whole: the caller takes out what it needs
+  async function once(k) { const o = cfg(); calls.github++; const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k}.json?ref=lab-data`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" }); if (!r.ok) throw new Error("GitHub answered " + r.status); return r.json(); }
   const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); need("god", 300); };
   // the day trading page wants its news at once: an unchanged file costs nothing at GitHub (304)
   let hotAt = 0; const hot = () => Date.now() - hotAt < 3000 && open(); setInterval(() => { if (!quiet() && hot()) need("day/day", 2); }, 2500);
@@ -180,6 +182,6 @@ const L = (() => {
   const forget = async () => { KEYS.forEach(k => LS.removeItem(k)); const d = await db; if (d) d.transaction("f", "readwrite").objectStore("f").clear(); location.reload(); };
 
   const start = () => { pull(); setInterval(() => { if (!quiet()) pull(); }, 5000); setInterval(tick, 1000); document.addEventListener("visibilitychange", () => { if (!quiet()) { pull(); wide = 0; tick(); } }); };
-  return { LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
+  return { LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, once, keep, kept, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
     get ver() { return ver; }, get fault() { return fault; }, get live() { return { at: liveAt, err: liveErr, on: keys() && open() }; } };
 })();
