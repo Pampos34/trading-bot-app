@@ -237,12 +237,15 @@ async function load() {
   err = "";
   try {
     // the app shows the account the bot really traded last: real money or paper, without a setting
-    const run = await getFile("state/last_run.json").catch(() => null), want = LS.getItem("tb_show") || (run && !run.dry_run && run.mode);
+    const run = await getFile("state/last_run.json").catch(() => null), FIRST = "tmp/live-check";
+    // before the first real run: the practice run on the real account already wrote its cash and its planned orders
+    const pre = run && run.mode !== "live" ? await getFile("state/app_stocks_live.json", FIRST).catch(() => null) : null, early = pre && pre.mode === "live" && new Date(pre.updated) > new Date(run.at);
+    const want = LS.getItem("tb_show") || (early ? "live" : run && !run.dry_run && run.mode);
     if (run) LASTRUN = run;
     if ((want === "live" || want === "paper") && want !== c.mode) {
       LS.setItem("tb_mode", c.mode = want); tbConfig();
       lastLive = heavyKey = liveAt = null; liveErr = ""; slowAt = otherAt = 0; lastFills = []; livePts = []; liveFees = []; liveFlows = []; phist = {}; phAt = {}; other = null; }
-    const files = await Promise.all(BOTS[c.mode].map(b => getFile(`state/app_${b}_${c.mode}.json`)));
+    const files = early && c.mode === "live" ? [pre] : await Promise.all(BOTS[c.mode].map(b => getFile(`state/app_${b}_${c.mode}.json`)));
     const snaps = files.filter(Boolean);
     if (!snaps.length) { data = null; err = "No report yet. The bots create it on their next run."; render(); return; }
     snaps.sort((a, b) => new Date(b.updated) - new Date(a.updated));
