@@ -16,3 +16,7 @@ h2.tt2 { display:flex; align-items:baseline; gap:20px !important; white-space:no
 @media (max-width:1620px) { html:not(.m) .xwy { display:none; } } @media (max-width:1320px) { .br0 { gap:11px; } .br1 .r0 { font-size:12px; } } @media (max-width:1140px) { .tt2 { gap:14px !important; } }
 /* on the phone */
 .m .bs + .sym { margin-left:5px; } .m .pmode { height:20px; padding:0 7px; font-size:9.5px; } .m .br0 { grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); margin-top:18px; } .m .br2 { grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); margin-top:26px; } .m .bld { margin-top:4px; } .m .hh .hr:has([data-lab]) { margin-top:12px; } .m .hh .hr [data-lab] { width:100%; justify-content:center; } .m .ck0 > div { min-height:40px; font-size:14px; } .m .rd1 { font-size:14px; } .m .rd1 small { max-width:116px; } .m .or0 p { white-space:normal; } .m .nx0 .hv0 { font-size:27px; } .m .br1 .v { font-size:30px; font-weight:640; }
+/* which strategies hold the stock on the chart, and when each looks at it again */
+#rul:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 18px 12px; font-size: 13px; }
+#rul > div { display: flex; align-items: center; gap: 8px; }
+html.m #rul:not(:empty) { padding: 14px 0 0; font-size: 14px; }

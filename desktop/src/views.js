@@ -21,10 +21,10 @@
     update(r) {
       const L = stocks(), pl = L.reduce((s, p) => s + p.pl, 0), cost = L.reduce((s, p) => s + p.qty * p.entry, 0), up = L.filter(p => p.pl > 0).length, b = L.slice().sort((x, y) => y.pl - x.pl), legs = [...new Set(L.flatMap(p => p.owners || []))].sort((x, y) => Object.keys(MK).indexOf(x) - Object.keys(MK).indexOf(y)), w = b[b.length - 1]; if (posLeg !== "all" && !legs.includes(posLeg)) posLeg = "all";
       put($1(r, "#hs"), `<b>${L.length}</b>stocks, ${up} of them in profit`);
-      hf(r, [["worth", usd(L.reduce((s, p) => s + p.value, 0)), `paid ${usd(cost)}`], ["result so far", bd(pl, x => plus(x)), pc(cost ? pl / cost * 100 : 0)], [sinceW(), bd(L.reduce((s, p) => s + (p.today_usd || 0), 0), x => plus(x)), "", "why"], b[0] && ["best", esc(b[0].symbol), bd(b[0].pl, x => plus(x)), "sym:" + b[0].symbol], w && ["weakest", esc(w.symbol), bd(w.pl, x => plus(x)), "sym:" + w.symbol]]);
+      hf(r, [["worth", usd(L.reduce((s, p) => s + p.value, 0)), `paid ${usd(cost)}`], ["on stocks held", bd(pl, x => plus(x)), pc(cost ? pl / cost * 100 : 0)], [sinceW(), bd(L.reduce((s, p) => s + (p.today_usd || 0), 0), x => plus(x)), "", "why"], ["whole account, with fees", bd((trueProfit() || {}).usd, x => plus(x)), pc((trueProfit() || {}).pct), "stats"], b[0] && ["best", esc(b[0].symbol), bd(b[0].pl, x => plus(x)), "sym:" + b[0].symbol], w && ["weakest", esc(w.symbol), bd(w.pl, x => plus(x)), "sym:" + w.symbol]]);
       put($1(r, "#lf"), `<div class="sg">${[["all", "All"], ...legs.map(k => [k, SN[k] || legName(k)])].map(([k, t]) => `<button data-leg="${k}" class="${k === posLeg ? "on" : ""}">${k === "all" ? "" : mk(k)}${esc(t)}</button>`).join("")}</div>`);
       put($1(r, "#hm"), heatmap($1(r, "#hm"))); this.t(L.filter(p => posLeg === "all" || (p.owners || []).includes(posLeg)));
-      put($1(r, "#mv"), dv(L.filter(p => p.today_usd != null).sort((x, y) => y.today_usd - x.today_usd).map(p => ({ k: `<b class="sym">${esc(p.symbol)}</b> <span class="dim">${pc(today(p), 1)}</span>`, v: p.today_usd, a: `data-sym="${esc(p.symbol)}"` }))) || empty("Nothing held yet."));
+      put($1(r, "#mv"), dv(L.filter(p => p.today_usd != null).sort((x, y) => y.today_usd - x.today_usd).map(p => ({ k: `<b class="sym">${esc(p.symbol)}</b> <span class="dim">${pc(p.today_pct, 1)}</span>`, v: p.today_usd, a: `data-sym="${esc(p.symbol)}"` }))) || empty("Nothing held yet."));
     } }, "pos");
 
   // ---------- TRADES ----------
