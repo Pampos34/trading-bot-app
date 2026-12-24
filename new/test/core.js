@@ -73,6 +73,19 @@ t("health: a silent PC is never shown as well, a failed check comes first", () =
   const L = [{ k: "a", ok: true }, { k: "b", ok: false }], H = K.health(L, 1e6, 1e6 + 5000); assert(!H.ok && H.bad === 1 && H.list[0].k === "b"); assert(K.health([L[0]], 1e6, 1e6 + 5000).ok);
   const Q = K.health([L[0]], 1e6, 1e6 + 200000); assert(Q.quiet && !Q.ok && Q.list[0].ok === null); assert(!K.health([L[0]], 0, 1e6).ok);
 });
+t("in euros: lines, graph, calendar and total agree; a stable rate changes no percentage", () => {
+  const D = require("../demo.js"); for (let k = 1; k <= 60; k++) { const R = D.make(k * 53, 60), V = K.view(R), E = K.euro(V, R, R.fx), L = K.calendar(E.points), a = E.points[E.points.length - 1];
+    assert.strictEqual(E.put + E.lines.reduce((s, l) => s + l.v, 0), E.total); assert(Math.abs(E.lines.find(l => l.k === "rest").v) <= 5, "rounding"); assert(Math.abs(L.reduce((s, x) => s + x.usd, 0) - E.result) <= 3); assert(Math.abs(L[L.length - 1].usd - E.day.usd) <= 1); near(a.pct, E.pct, .01); near(a.eq * 100, E.total, 1); near(a.put * 100, E.put, 1);
+    assert(Math.abs(E.legs.reduce((s, x) => s + x.worth, 0) - E.total) <= 6); const S = K.euro(V, R, { "2026-01-01": 1.25 }); near(S.pct, V.pct, .02); near(S.day.pct, V.day.pct, .02); near(S.spy.pct, V.spy.pct, .001); assert.strictEqual(S.lines.find(l => l.k === "fx").v, 0); near(S.total, V.total / 1.25, 1); }
+  const R = D.make(7, 60); assert.strictEqual(K.euro(K.view(R), R, {}), null);                 // without a rate nothing is invented
+});
+t("the smooth line passes through every value and never invents a high or a low", () => {
+  const cub = (a, b, c, d, u) => (1 - u) ** 3 * a + 3 * (1 - u) ** 2 * u * b + 3 * (1 - u) * u * u * c + u ** 3 * d;
+  for (let k = 0; k < 300; k++) { const n = 1 + Math.floor(rnd() * 40), P = Array.from({ length: n }, (_, i) => [i * 7, rnd() < .1 ? 100 : rnd() * 200]), d = K.smooth(P), N = d.match(/-?[\d.]+/g).map(Number); assert(!/NaN|Infinity/.test(d)); let at = [N[0], N[1]]; near(at[1], P[0][1], .006);
+    for (let i = 0; i < n - 1; i++) { const q = N.slice(2 + i * 6, 8 + i * 6), lo = Math.min(at[1], q[5]) - .02, hi = Math.max(at[1], q[5]) + .02; near(q[5], P[i + 1][1], .006); for (let u = 0; u <= 1; u += .1) { const y = cub(at[1], q[1], q[3], q[5], u); assert(y >= lo && y <= hi, "overshoot"); } at = [q[4], q[5]]; } }
+  assert.strictEqual(K.smooth([]), ""); assert.strictEqual(K.smooth([[0, null]]), ""); assert.strictEqual((K.smooth([[0, 1], [1, null], [2, 3], [3, 4]]).match(/M/g) || []).length, 2); assert(/L10 50$/.test(K.smooth([[0, 9], [10, 50, 8]])));
+});
+t("the axis fits one value, equal values, cents and thousands", () => { [[5], [261.84, 261.84], [0, 0], [.01, .02], [12, 48213], [-3, 4], [-7.1, -7.1]].forEach(L => { const x = K.axis(L); assert(x.ticks.length >= 2 && x.ticks.length <= 6 && x.a <= Math.min(...L) + 1e-9 && x.b >= Math.max(...L) - 1e-9, JSON.stringify([L, x])); }); assert.strictEqual(K.axis([]), null); });
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });

@@ -23,10 +23,10 @@
   // How the total adds up. Each line is shown in cents; what rounding leaves over is a line of its own, never hidden in another one.
   function money({ account, flows, fees, fills, positions }) {
     const put = c(sum(flows, f => f.amount)), total = c(account.equity), L = lots(fills, f => (f.leg || "") + "|" + f.symbol);      // two strategies can hold the same stock at different prices
-    const conv = -c(sum(fees.filter(f => /conversion/i.test(f.desc || "")), f => f.usd)), trade = -c(sum(fees.filter(f => !/conversion/i.test(f.desc || "")), f => f.usd));
+    const kind = f => /conversion/i.test(f.desc || "") ? "conv" : /^(DIV|INT)/.test(f.kind || "") ? "div" : "fees", of = k => -c(sum(fees.filter(f => kind(f) === k), f => f.usd)), conv = of("conv"), trade = of("fees"), div = of("div");
     const open = c(sum(positions, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.values(L), p => p.sold)), cash = c(account.cash);
-    const rest = total - put - conv - trade - open - sold, p = v => pct(v, put);
-    return { put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: [["conv", conv], ["fees", trade], ["sold", sold], ["open", open], ["rest", rest]].map(([k, v]) => ({ k, v, pct: p(v) })) };
+    const rest = total - put - conv - trade - div - open - sold, p = v => pct(v, put);
+    return { put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: [["conv", conv], ["fees", trade], ["div", div], ["sold", sold], ["open", open], ["rest", rest]].map(([k, v]) => ({ k, v, pct: p(v) })) };
   }
 
   // Today's change of what is or was held: shares from before today count from yesterday's close, shares bought today from the price paid.
@@ -50,8 +50,9 @@
 
   // The money, the money put in and the S&P 500 with the same deposits, at the end of every finished day.
   // closes: { symbol: { date: price } }, days: the trading days, oldest first; base: the trading day before the first one.
+  // record: { date: account at the close }, the bot's own record of a finished day; it goes before the calculation.
   // A day whose closing price is missing gives no point: a gap is honest, an invented value is not.
-  function curve({ flows, fees, fills, closes, days, base, spy = "SPY" }) {
+  function curve({ flows, fees, fills, closes, days, base, record = {}, spy = "SPY" }) {
     const out = [], S = closes[spy] || {}; let units = 0, spyOk = true, prev = base;
     days.forEach((d, i) => {
       const from = i ? days[i - 1] : "", inn = L => L.filter(x => x.date > from && x.date <= d), add = sum(inn(flows), f => f.amount);
@@ -59,8 +60,9 @@
       const F = fills.filter(f => f.day <= d), q = {}; let v = sum(flows.filter(f => f.date <= d), f => f.amount) - sum(fees.filter(f => f.date <= d), f => f.usd), ok = true;
       F.forEach(f => { q[f.symbol] = (q[f.symbol] || 0) + sgn(f) * f.qty; v -= sgn(f) * f.qty * f.price; });
       Object.entries(q).forEach(([s, n]) => { if (Math.abs(n) < 1e-6) return; const x = (closes[s] || {})[d]; if (!(x > 0)) ok = false; else v += n * x; });
+      if (record[d] > 0) { v = record[d]; ok = true; }
       const put = sum(flows.filter(f => f.date <= d), f => f.amount);
-      out.push({ d, put, add, eq: ok ? v : null, pct: ok ? pct(v - put, put) : null, spy: spyOk && S[d] ? pct(units * S[d] - put, put) : null });
+      out.push({ d, from, put, add, eq: ok ? v : null, pct: ok ? pct(v - put, put) : null, spy: spyOk && S[d] ? pct(units * S[d] - put, put) : null });
       prev = d;
     });
     return out;
@@ -96,13 +98,13 @@
     const parts = priced.map(p => stock(p, M.total, TP[p.leg + "|" + p.symbol]));
     const stocks = Object.values(by(parts, p => p.symbol)).map(L => { const qty = sum(L, p => p.qty), a = L[0], near = L.filter(p => p.togo !== null).sort((x, y) => x.togo - y.togo)[0];
       return { ...stock({ symbol: a.symbol, qty, entry: sum(L, p => p.qty * p.entry) / qty, price: a.price, prev: a.prev }, M.total, L.flatMap(p => TP[p.leg + "|" + p.symbol] || [])), legs: L.map(p => p.leg), parts: L, sale: near ? near.sale : null, togo: near ? near.togo : null, nearLeg: near ? near.leg : null, left: near ? near.left : null, next: near ? null : a.next }; });
-    const C = curve({ flows: R.flows, fees: R.fees, fills: R.fills, closes: R.closes, days: R.days, base: R.base }), last = C[C.length - 1], since = L => L.filter(x => last && x.date > last.d), added = sum(since(R.flows), f => f.amount);
+    const C = curve({ flows: R.flows, fees: R.fees, fills: R.fills, closes: R.closes, days: R.days, base: R.base, record: R.record }), last = C[C.length - 1], since = L => L.filter(x => last && x.date > last.d), added = sum(since(R.flows), f => f.amount);
     const day = last ? today(M.total, last, added) : { usd: M.result, pct: M.pct }, legs = strategies({ legs: R.legs, positions: priced, fills: R.fills, book: R.book, day: R.day, prev: R.prev });
     // the S&P 500 at this moment, with the same deposits
     let units = 0, ok = true; R.flows.forEach(f => { const D = [R.base, ...R.days], d = D.filter(x => x < f.date).pop(), x = (R.closes.SPY || {})[d]; if (x) units += f.amount / x; else ok = false; });
     const put = M.put / 100, spy = ok && R.px.SPY ? { pct: pct(units * R.px.SPY - put, put), dayPct: R.prev.SPY ? pct(R.px.SPY - R.prev.SPY, R.prev.SPY) : null } : null;
-    const points = [...C, { d: R.day, now: true, put, add: added, eq: M.total / 100, pct: M.pct, spy: spy && spy.pct }];
-    return { ...M, day, parts, stocks, legs, spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) };
+    const points = [...C, { d: R.day, from: last ? last.d : "", now: true, put, add: added, eq: M.total / 100, pct: M.pct, spy: spy && spy.pct }];
+    return { ...M, cur: "$", rate: 1, day, parts, stocks, legs, spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) };
   }
 
   // Every finished day and today: the result of that day in dollars and percent, without money that came in.
@@ -113,6 +115,32 @@
     return { quiet, age, bad, ok: !quiet && !bad, list: L.sort((a, b) => (a.ok === false ? 0 : 1) - (b.ok === false ? 0 : 1)) };
   }
 
-  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, view };
+  // The same screen in euros. fx: { date: dollars for one euro }, one official rate a day; a day without one uses the last rate before it.
+  // The account: every deposit at the rate of its own day, everything it is worth now at the newest rate. What the rate itself won or cost is
+  // a line of its own, so the lines still add up. Strategies and stocks: today's rate for all amounts, so their percentages stay those of the trades.
+  function rateAt(fx, d) { const k = Object.keys(fx).filter(x => x <= d).sort().pop(); return k ? fx[k] : null; }
+  function euro(V, R, fx) {
+    const r = rateAt(fx, R.day), e = v => v === null ? null : Math.round(v / r) + 0; if (!r || R.flows.some(f => !rateAt(fx, f.date))) return null;
+    const total = e(V.total), cash = e(V.cash), put = c(sum(R.flows, f => f.amount / rateAt(fx, f.date))), p = v => pct(v, put), move = Math.round(sum(R.flows, f => c(f.amount) / r - c(f.amount) / rateAt(fx, f.date))) + 0, L = V.lines.filter(l => l.k !== "rest").map(l => ({ k: l.k, v: e(l.v) })); L.push({ k: "fx", v: move });
+    L.push({ k: "rest", v: total - put - sum(L, l => l.v) }); let sumPut = 0;
+    const points = V.points.map(q => { const k = rateAt(fx, q.d); sumPut += sum(R.flows.filter(f => f.date <= q.d && f.date > q.from), f => f.amount / rateAt(fx, f.date)); const eq = q.eq === null ? null : q.eq / k, spy = q.spy === null ? null : pct((q.spy / 100 + 1) * q.put / k - sumPut, sumPut); return { ...q, eq, put: sumPut, add: q.add ? sum(R.flows.filter(f => f.date <= q.d && f.date > q.from), f => f.amount / rateAt(fx, f.date)) : 0, pct: eq === null ? null : pct(eq - sumPut, sumPut), spy }; });
+    const n = points.length, a = points[n - 1], b = points[n - 2], x = o => { const q = { ...o }; ["worth", "res", "day", "start", "open", "sold", "stocks", "cash"].forEach(k => { if (typeof q[k] === "number") q[k] = e(q[k]); }); return q; }, parts = V.parts.map(x), k1 = b && rateAt(fx, b.d);
+    return { ...V, cur: "€", rate: r, put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: L.map(l => ({ ...l, pct: p(l.v) })), day: V.day && (b ? today(total, b, a.add) : { usd: total - put, pct: p(total - put) }), parts, points,
+      stocks: V.stocks.map(q => ({ ...x(q), parts: q.parts.map(x) })), legs: V.legs.map(x), spy: V.spy && { pct: a.spy, dayPct: V.spy.dayPct === null || !k1 ? null : pct((V.spy.dayPct / 100 + 1) * k1 / r - 1, 1) } };
+  }
+
+  // A smooth line through every recorded value. It never rises above or falls below the two values it connects (monotone cubic), so it shows no
+  // profit or loss that did not happen. P: [[x, y, jump]], y null = a gap; jump = the height before a deposit on that day: a straight step.
+  function smooth(P) {
+    const parts = []; let cur = [], out = ""; P.forEach(([x, y, jump]) => { if (y === null) { if (cur.length) parts.push(cur); cur = []; return; } if (jump !== undefined && jump !== null && cur.length) { cur.push([x, jump]); parts.push(cur); cur = []; } cur.push([x, y]); }); if (cur.length) parts.push(cur);
+    const f = v => +v.toFixed(2); let end = null;
+    parts.forEach(L => { const n = L.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d.push((L[i + 1][1] - L[i][1]) / (L[i + 1][0] - L[i][0])); for (let i = 0; i < n; i++) m.push(n < 2 ? 0 : i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+      out += `${end && end[0] === L[0][0] ? "L" : "M"}${f(L[0][0])} ${f(L[0][1])}`; for (let i = 0; i < n - 1; i++) { const h = (L[i + 1][0] - L[i][0]) / 3; out += `C${f(L[i][0] + h)} ${f(L[i][1] + m[i] * h)} ${f(L[i + 1][0] - h)} ${f(L[i + 1][1] - m[i + 1] * h)} ${f(L[i + 1][0])} ${f(L[i + 1][1])}`; } end = L[n - 1]; });
+    return out;
+  }
+  // Round numbers for the axis, always at least two apart, also when all values are the same.
+  function axis(all) { let a = Math.min(...all), b = Math.max(...all); if (!all.length) return null; const least = Math.max(Math.abs(b) * .004, .02), mid = (a + b) / 2; if (b - a < least) { a = mid - least / 2; b = mid + least / 2; } const raw = (b - a) / 3, m = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(x => x * m).find(x => x >= raw * .999); const lo = Math.floor(a / st + 1e-9), hi = Math.ceil(b / st - 1e-9); return { a: lo * st, b: hi * st, st, ticks: Array.from({ length: hi - lo + 1 }, (_, i) => (lo + i) * st) }; }
+
+  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, euro, rateAt, smooth, axis, view };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);
