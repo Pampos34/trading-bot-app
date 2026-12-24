@@ -66,6 +66,13 @@ t("200 whole made-up accounts: every page's figures agree with each other", () =
     V.stocks.forEach(x => { assert(Math.abs(S(x.parts, p => p.res) - x.res) <= 3); assert(Math.abs(S(x.parts, p => p.day) - x.day) <= 3); });
   }
 });
+t("the calendar's days add up to the total result, also with deposits", () => {
+  const D = require("../demo.js"); for (let k = 1; k <= 50; k++) { const V = K.view(D.make(k * 31, 60)), L = K.calendar(V.points); assert.strictEqual(L.reduce((s, x) => s + x.usd, 0), V.result); assert.strictEqual(L[L.length - 1].usd, V.day.usd); }
+});
+t("health: a silent PC is never shown as well, a failed check comes first", () => {
+  const L = [{ k: "a", ok: true }, { k: "b", ok: false }], H = K.health(L, 1e6, 1e6 + 5000); assert(!H.ok && H.bad === 1 && H.list[0].k === "b"); assert(K.health([L[0]], 1e6, 1e6 + 5000).ok);
+  const Q = K.health([L[0]], 1e6, 1e6 + 200000); assert(Q.quiet && !Q.ok && Q.list[0].ok === null); assert(!K.health([L[0]], 0, 1e6).ok);
+});
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });

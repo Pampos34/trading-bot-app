@@ -105,6 +105,14 @@
     return { ...M, day, parts, stocks, legs, spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) };
   }
 
-  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, view };
+  // Every finished day and today: the result of that day in dollars and percent, without money that came in.
+  function calendar(points) { return points.map((p, i) => { const q = points[i - 1]; if (p.eq === null || q && q.eq === null) return { d: p.d, usd: null, pct: null }; const from = c(q ? q.eq : 0) + c(p.add), u = c(p.eq) - from; return { d: p.d, usd: u, pct: pct(u, from) }; }); }
+  // The checks of the bot, worst first. The PC itself is judged here: it can't report its own silence. now and at: milliseconds.
+  function health(list, at, now, watching = true) {
+    const age = at ? Math.max(0, Math.round((now - at) / 1000)) : null, quiet = age === null || age > (watching ? 180 : 3600), L = list.map(x => ({ ...x, ok: quiet ? null : x.ok })), bad = L.filter(x => x.ok === false).length;
+    return { quiet, age, bad, ok: !quiet && !bad, list: L.sort((a, b) => (a.ok === false ? 0 : 1) - (b.ok === false ? 0 : 1)) };
+  }
+
+  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, view };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);
