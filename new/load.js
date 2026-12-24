@@ -1,0 +1,62 @@
+// Where the records come from: the bot's files on GitHub (branch bot2-live), prices from Alpaca, the euro rate of the European Central Bank.
+// The last good copy stays on the phone: the app opens with it at once and also without internet, and then says how old it is.
+// Nothing here can place an order. The buttons leave a request that the bot reads, checks and answers.
+(function (root) {
+  "use strict";
+  const LS = root.localStorage, get = k => { try { return LS.getItem(k) || ""; } catch (e) { return ""; } }, cfg = () => ({ token: get("tb_token"), repo: get("tb_repo") || "Pampos34/trading-bot", id: get("tb_akid"), sec: get("tb_asec") });
+  const BRANCH = "bot2-live", DATA = "https://data.alpaca.markets", S = { raw: null, px: {}, prev: {}, closes: {}, bars: {}, min: {}, names: {}, fx: {}, market: [], err: "", source: "" }, NY = t => READ.nyDay(t / 1000);
+  let tell = () => {}, etag = {}, lastTree = "", busy = {}, ws = null, wsOn = false, wsSyms = "", wait = 0, tries = 0;
+  // ---------- the copy on this phone ----------
+  const store = async (k, v) => { try { const c = await caches.open("bot2-data"); await c.put("https://local/" + k, new Response(JSON.stringify(v))); } catch (e) {} }, load = async k => { try { const c = await caches.open("bot2-data"), r = await c.match("https://local/" + k); return r ? await r.json() : null; } catch (e) { return null; } };
+  const once = async (k, every, f) => { const b = busy[k] = busy[k] || { at: 0, on: false }; if (b.on || Date.now() - b.at < every) return; b.on = true; try { await f(); b.at = Date.now(); } catch (e) { b.at = Date.now() - every + Math.min(every, 15000); if (k === "files") S.err = /fetch/i.test(e.message) ? "No internet connection" : e.message; else S.note = k + ": " + e.message; } finally { b.on = false; } };
+  // ---------- GitHub ----------
+  async function gh(path, opt = {}) { const c = cfg(), r = await fetch(`https://api.github.com/repos/${c.repo}/${path}`, { cache: "no-store", ...opt, headers: { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", ...(opt.headers || {}) } }); return r; }
+  async function files() {
+    const r = await gh(`git/trees/${BRANCH}?recursive=1`, { headers: etag.tree ? { "If-None-Match": etag.tree } : {} }); if (r.status === 304) { S.err = ""; return; }
+    if (!r.ok) throw new Error(r.status === 401 ? "The GitHub key is not valid any more" : r.status === 404 ? "Bot 2.0 has not written anything yet" : "GitHub answers " + r.status);
+    const tree = (await r.json()).tree.filter(f => f.type === "blob"), old = S.raw || { sha: {}, text: {} }, now = { sha: {}, text: {} }, want = tree.filter(f => /^(two|lines)\.json$|^trades\/.+\.jsonl$/.test(f.path));
+    if (!want.some(f => f.path === "two.json")) throw new Error("Bot 2.0 has not written anything yet");
+    await Promise.all(want.map(async f => { now.sha[f.path] = f.sha; if (old.sha[f.path] === f.sha) { now.text[f.path] = old.text[f.path]; return; } const b = await gh("git/blobs/" + f.sha, { headers: { Accept: "application/vnd.github.raw+json" } }); if (!b.ok) throw new Error("GitHub answers " + b.status); now.text[f.path] = await b.text(); }));
+    JSON.parse(now.text["two.json"]); S.raw = now; etag.tree = r.headers.get("etag") || ""; S.err = ""; store("raw", now); build();      // only a whole, readable set replaces the old one
+  }
+  // ---------- Alpaca ----------
+  async function alp(path) { const c = cfg(), r = await fetch(DATA + path, { cache: "no-store", headers: { "APCA-API-KEY-ID": c.id, "APCA-API-SECRET-KEY": c.sec } }); if (!r.ok) throw new Error("Alpaca answers " + r.status); return r.json(); }
+  const hasKeys = () => !!(cfg().id && cfg().sec), held = () => root.LOAD.R ? [...new Set(root.LOAD.R.positions.map(p => p.symbol))] : [], list = L => L.map(encodeURIComponent).join(",");
+  function take(j, today) { Object.entries(j.snapshots || j).forEach(([s, x]) => { if (!x) return; const t = x.latestTrade && x.latestTrade.p, d = x.dailyBar, p = x.prevDailyBar; if (t > 0) S.px[s] = t; else if (d) S.px[s] = d.c; const b = [d, p].filter(Boolean).find(q => NY(Date.parse(q.t)) < today); if (b) S.prev[s] = b.c; }); }
+  async function snaps(syms) { for (let i = 0; i < syms.length; i += 200) take(await alp(`/v2/stocks/snapshots?symbols=${list(syms.slice(i, i + 200))}&feed=iex`), NY(Date.now())); }
+  async function daily() {      // official closing prices since the first deposit: for the S&P 500 line and yesterday's closes
+    const R = root.LOAD.R; if (!R || !R.flows.length) return; const from = new Date(Date.parse(R.flows[0].date) - 8 * 864e5).toISOString().slice(0, 10), syms = [...new Set(["SPY", ...R.positions.map(p => p.symbol)])], out = {}; let tok = "";
+    do { const j = await alp(`/v2/stocks/bars?symbols=${list(syms)}&timeframe=1Day&adjustment=raw&limit=10000&feed=sip&start=${from}&end=${new Date(Date.now() - 16 * 6e4).toISOString()}${tok ? "&page_token=" + encodeURIComponent(tok) : ""}`); Object.entries(j.bars || {}).forEach(([s, L]) => L.forEach(b => { (out[s] = out[s] || {})[NY(Date.parse(b.t))] = b.c; })); tok = j.next_page_token || ""; } while (tok);
+    S.closes = out; store("closes", out); build();
+  }
+  const TF = { D: ["1Day", 500, 3e5], "1m": ["1Min", 5, 3e4], "5m": ["5Min", 14, 6e4] };
+  async function chart(s, tf) {      // the prices of one stock, asked for when its page is open
+    if (!hasKeys()) return; await once("bars" + s + tf, TF[tf][2], async () => { const [t, days] = TF[tf], start = new Date(Date.now() - days * 864e5).toISOString(), cut = new Date(Date.now() - 16 * 6e4).toISOString(), q = `/v2/stocks/${encodeURIComponent(s)}/bars?timeframe=${t}&adjustment=split&limit=10000&sort=desc`;
+      const a = (await alp(`${q}&start=${start}&end=${cut}&feed=sip`)).bars || [], b = tf === "D" ? [] : (await alp(`${q}&start=${cut}&feed=iex`).catch(() => ({}))).bars || [], m = {}; [...b, ...a].forEach(x => { m[x.t] = x; });      // the full market wins where both exist
+      let L = Object.values(m).sort((x, y) => x.t < y.t ? -1 : 1); if (tf === "D") S.bars[s] = L.map(x => ({ d: NY(Date.parse(x.t)), o: x.o, h: x.h, l: x.l, c: x.c })); else { const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }); S.min[s + tf] = L.filter(x => { const h = hm.format(new Date(x.t)); return h >= "09:30" && h < "16:00"; }).map(x => ({ time: Math.floor(Date.parse(x.t) / 1000), open: x.o, high: x.h, low: x.l, close: x.c })); }
+      tell("bars"); });
+  }
+  function stream() {      // every trade of the held stocks, the moment it happens (30 stocks at most on the free plan)
+    const syms = held().slice(0, 30), key = [...syms].sort().join(); if (!hasKeys() || !syms.length || document.visibilityState !== "visible" || !root.LOAD.R.open) { if (ws) { const w = ws; ws = null; wsOn = false; w.close(); } return; }
+    if (ws) { if (wsOn && key !== wsSyms) { ws.send(JSON.stringify({ action: "unsubscribe", trades: wsSyms.split(",") })); ws.send(JSON.stringify({ action: "subscribe", trades: syms })); wsSyms = key; } return; } if (Date.now() < wait) return;
+    const w = ws = new WebSocket("wss://stream.data.alpaca.markets/v2/iex"), c = cfg(); w.onmessage = e => { if (w !== ws) return; let L; try { L = JSON.parse(e.data); } catch (x) { return; } (Array.isArray(L) ? L : [L]).forEach(m => { if (m.T === "success" && m.msg === "connected") w.send(JSON.stringify({ action: "auth", key: c.id, secret: c.sec })); else if (m.T === "success" && m.msg === "authenticated") { wsOn = true; tries = 0; wsSyms = key; w.send(JSON.stringify({ action: "subscribe", trades: syms })); } else if (m.T === "t" && m.p > 0) { S.px[m.S] = m.p; if (root.LOAD.R) root.LOAD.R.px[m.S] = m.p; } else if (m.T === "error" && m.code !== 405) w.close(); }); };
+    w.onclose = () => { if (w !== ws) return; ws = null; wsOn = false; wait = Date.now() + Math.min(6e4, 3000 * 2 ** tries++); };
+  }
+  // ---------- euro ----------
+  async function rates() { const from = new Date(Date.parse((root.LOAD.R && root.LOAD.R.flows[0] || { date: NY(Date.now()) }).date) - 8 * 864e5).toISOString().slice(0, 10), r = await fetch(`https://api.frankfurter.dev/v1/${from}..?base=EUR&symbols=USD`); if (!r.ok) throw new Error("no euro rate"); const o = Object.fromEntries(Object.entries((await r.json()).rates).map(([d, v]) => [d, v.USD])); if (Object.keys(o).length) { S.fx = o; store("fx", o); build(); } }
+  // ---------- the buttons ----------
+  async function command(what, sym) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, value = JSON.stringify({ id, t: Math.floor(Date.now() / 1000), do: what, ...(sym ? { sym } : {}) });
+    let r = await gh("actions/variables/BOT2_CMD", { method: "PATCH", body: JSON.stringify({ name: "BOT2_CMD", value }) }); if (r.status === 404) r = await gh("actions/variables", { method: "POST", body: JSON.stringify({ name: "BOT2_CMD", value }) }); if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? "The GitHub key may not send buttons" : "GitHub answers " + r.status); return id;
+  }
+  // ---------- together ----------
+  const lastClose = (L, day) => { const d = Object.keys(L || {}).filter(x => x < day).sort().pop(); return d ? L[d] : null; };      // the official close of the day before
+  function build() { if (!S.raw) return; const two = JSON.parse(S.raw.text["two.json"]), trades = Object.entries(S.raw.text).filter(([k]) => k.startsWith("trades/" + two.mode + "-")).flatMap(([, t]) => READ.rows(t)), spy = { SPY: { ...(two.closes_spy || {}), ...(S.closes.SPY || {}) } }, C = { ...S.closes, ...spy }, days = Object.keys(C.SPY).sort(), first = (two.flows.find(f => f.money) || {}).date;
+    root.LOAD.R = READ.records({ two, trades, lines: S.raw.text["lines.json"] ? JSON.parse(S.raw.text["lines.json"]) : {}, px: S.px, prev: Object.fromEntries([...new Set([...Object.keys(S.prev), ...Object.keys(C)])].map(s => [s, lastClose(C[s], two.day) || S.prev[s]]).filter(x => x[1] > 0)), closes: C, bars: S.bars, names: S.names, fx: S.fx, base: days.filter(d => d < first).pop() || null }); root.LOAD.R.minutes = S.min; root.LOAD.R.err = S.err; tell("records"); }
+  function step() {      // once a second, only while the app is on the screen
+    const R = root.LOAD.R, open = R && R.open; if (cfg().token) once("files", open ? 8000 : 60000, files); if (!R) return; if (!R.open !== !(Date.now() / 1000 >= R.opens && Date.now() / 1000 < R.closes_)) build();
+    if (hasKeys()) { once("snap", open ? 5000 : 60000, async () => { await snaps([...new Set([...held(), "SPY", ...R.near.map(b => b.symbol)])]); build(); }); once("daily", 36e5, daily); stream(); if (wsOn) held().forEach(s => { if (S.px[s]) R.px[s] = S.px[s]; }); } once("fx", 36e5, rates);
+  }
+  async function start(cb) { tell = cb; S.raw = await load("raw"); S.closes = await load("closes") || {}; S.fx = await load("fx") || {}; try { build(); } catch (e) { S.raw = null; } step(); setInterval(() => { if (document.visibilityState === "visible") step(); }, 1000); }
+  root.LOAD = { start, chart, command, cfg, hasKeys, S, R: null, again() { Object.values(busy).forEach(b => { b.at = 0; }); etag = {}; } };
+})(window);
