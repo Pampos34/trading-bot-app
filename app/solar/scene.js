@@ -212,7 +212,7 @@
   function speed(ms) {      // keeps the picture smooth: less sharp when the graphics chip is too slow, sharper again when it has time left
     if (ms > 400) { slow = []; return; } slow.push(ms); if (slow.length < 24) return; const m = slow.sort((a, b) => a - b)[12]; slow = []; const goal = cap > 20 ? 40 : 21; if (m > goal && q0 > .3) { q0 = Math.max(.3, q0 * Math.max(.6, Math.sqrt(goal * .85 / m))); raiseAt = T + 25; put("q", q0.toFixed(2)); fitScreen(); } else if (m < goal * .84 && q0 < 1 && T > raiseAt) { q0 = Math.min(1, q0 * 1.12); raiseAt = T + 12; put("q", q0.toFixed(2)); fitScreen(); }
   }
-  let cap = 15; const manual = { on: false };
+  let faults = 0, cap = 15; const manual = { on: false };
   function draw(dt) {
     step = dt; T += dt; for (let i = 0; i < jobs.length; i++) if (jobs[i].t <= T) { const j = jobs.splice(i--, 1)[0]; try { j.f(); } catch (e) { console.error("solar", e); } }
     demoStep(); if (T > tick) { tick = T + (src.kind === "real" ? .5 : .25); read(); } touring(); move(dt); const cam = camera(dt), H = health();
@@ -226,7 +226,7 @@
   }
   const dust = { k: 0, seed: 3, f: () => dust.k > .02 ? { mode: 12, n: 260 + 900 * state.cash | 0, t: T, k: dust.k, c1: mul(sun.cC, .8), A: [0, 1, 0] } : null }, warp = { seed: 5, f: () => { const u = intro >= 0 ? (T - intro) / 4.2 : 1; return u < 1 ? { mode: 13, n: 5000, t: T, R0: 90, k: 1 - sm(.6, 1, u), A: [0, 1, 0] } : null; } };
   const health = () => { if (src.kind !== "real" || !A.R) return { ok: true }; const R = A.R; if (R.example) return { ok: true }; if (R.daily) return { ok: !R.err }; const h = CORE.health(R.health, R.at, Date.now(), R.open && !(Date.now() < R.opens * 1000 + 18e4)); return { ...h, ok: h.ok && !R.err }; };
-  function loop(t) { if (!on) return; raf = requestAnimationFrame(loop); if (document.hidden || manual.on) { last = t; return; } const ms = t - last; if (ms < cap - 2.5) return; last = t; cap = !PC && T - touched > 45 && !S.ribbons.length && !tour ? 33 : 15; speed(ms); try { draw(Math.min(.1, ms / 1000)); } catch (e) { cancelAnimationFrame(raf); on = false; fail(e); } }
+  function loop(t) { if (!on) return; raf = requestAnimationFrame(loop); if (document.hidden || manual.on) { last = t; return; } const ms = t - last; if (ms < cap - 2.5) return; last = t; cap = !PC && T - touched > 45 && !S.ribbons.length && !tour ? 33 : 15; speed(ms); try { draw(Math.min(.1, ms / 1000)); } catch (e) { if (++faults < 30) return console.error("solar", e); cancelAnimationFrame(raf); on = false; fail(e); } }
 
   // ---------- names next to the planets ----------
   function label(id, html, cls = "") { let l = labels.get(id); if (!l) { const e = document.createElement("div"); e.className = "sl " + cls; root.append(e); l = { e, html: "" }; labels.set(id, l); } if (l.html !== html) { l.e.innerHTML = l.html = html; l.w = l.e.offsetWidth; l.h = l.e.offsetHeight; } l.seen = T; return l; }
