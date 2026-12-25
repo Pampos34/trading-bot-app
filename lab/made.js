@@ -7,9 +7,9 @@ const MD = (() => {
   // ---------- the number: one account of its own = one strategy; combinations of them are portfolios ----------
   // null while a file is still on its way: rather no number than a wrong one
   function count() {
-    const s = F.shadow, d = F["day/day"], away = L.bad["day/day"] === 404; if (!s || !d && !away) return null;
+    const s = F.shadow, d = F["day/day"], away = L.bad["day/day"] === 404; if (!s || !d && !away || !F.universe) return null; const by = model().by;
     const id = new Set([...s.rows.map(r => r[0].split("/")[0]), ...Object.keys(s.teams || {})]), dy = d ? d.rows.map(r => r[0]) : [], n = { base: 0, day: 0, exp: 0, eng: 0, team: 0 };
-    for (const k of id) k[0] === "L" ? n.base++ : k[0] === "D" ? n.exp++ : k[0] === "X" ? n.eng++ : n.team++; for (const k of dy) D.test(k) ? n.exp++ : n.day++;
+    for (const k of id) k[0] === "L" ? (by[k] || {}).kind === "day" ? n.day++ : n.base++ : k[0] === "D" ? n.exp++ : k[0] === "X" ? n.eng++ : n.team++; for (const k of dy) D.test(k) ? n.exp++ : n.day++;
     return { ...n, made: n.exp + n.eng, all: n.base + n.day + n.exp + n.eng, t: Math.min(s.t, d ? d.t : s.t) };
   }
   const number = () => { const n = count(); if (!n) return `<div class="mdn"><strong>…</strong><span>counting the strategies</span></div>`; const P = [["lab", n.exp + n.eng, "made by the Lab"], ["day", n.day, "day trading"], ["all", n.base, "others"]].filter(p => p[1]);
