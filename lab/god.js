@@ -1,5 +1,5 @@
 // LAB: the first page of Research. The God Portfolio (Engine 2.0 picks everything in it by itself), what the engine does now, its newest strategies and its
-// exam. The 100 best of its test stand in the list of all strategies (list.js). Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
+// exam. Its strategies stand in the list of all strategies too (list.js). Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
 const GD = (() => {
   const { esc, no, pc, dn, nf, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
   const U = { all: 0, fast: 0, who: "G002", by: "v", many: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => `data-go="acc:${id}"`;
@@ -75,7 +75,7 @@ const GD = (() => {
   // ---------- 4 newest strategies ----------
   function newest(g) {
     const mem = new Set(g.god.members.map(m => m.id)), A = (g.god.next || []).filter(i => S(i) && !mem.has(i)).slice(0, 3);
-    return A.length ? sec("Next in line for a place", A.map(i => { const s = S(i), p = s.past || {}; return `<div class="gd-s" ${acct(i) ? at(i) : ""}><b>${esc(s.name)}</b>${p.c ? L.spark(p.c, 64, 22) : ""}<strong>${c(p.y, pc(p.y))}</strong></div>`; }).join("") + `<p class="mt">Profit a year since 2017 on old prices. The S&P 500 made ${pc((S(A[0]).past || {}).spy)}.</p>`, `<button class="mr" data-go="best">The 100 best</button>`) : "";
+    return A.length ? sec("Next in line for a place", A.map(i => { const s = S(i), p = s.past || {}; return `<div class="gd-s" ${acct(i) ? at(i) : ""}><b>${esc(s.name)}</b>${p.c ? L.spark(p.c, 64, 22) : ""}<strong>${c(p.y, pc(p.y))}</strong></div>`; }).join("") + `<p class="mt">Profit a year since 2017 on old prices. The S&P 500 made ${pc((S(A[0]).past || {}).spy)}.</p>`, `<button class="mr" data-go="str/rank/god">All of its strategies</button>`) : "";
   }
   // ---------- 5 the exam ----------
   function exam() {
@@ -95,5 +95,5 @@ const GD = (() => {
   const inside = id => { const g = F.god, m = mix(id), M = (id === GOD || id === TWIN) && g ? parts(g, id === TWIN) : m ? m.members : null; return M ? sec("Its strategies", M.filter(q => q[1] > .005).map(([i, w]) => { const a = acct(i); return `<div class="gd-r" ${a ? at(i) : ""}><i class="k0"></i><b>${esc((S(i) || {}).name || i)}</b><span>${dn(100 * w)}</span><strong>${a && a.run ? c(a.tot, pc(a.tot, 2)) : "–"}</strong></div>`; }).join("")) + (m ? past(m) : "") + (!m && id !== GOD && id !== TWIN && !X(id) && S(id) ? why(id) : "") + (id === GOD && g.god.market ? sec("The market now", `<p>${esc(say(g.god.market))}</p>`) : "") : ""; };
   void kv; void ud;
   const goal = () => { const a = acct(GOD); return a && a.run ? { n: a.days, of: DAYS, over: a.days >= DAYS } : null; };
-  return { goal, parts, page, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
+  return { goal, both: () => { const g = F.god; return g && g.god ? new Set([...parts(g), ...parts(g, 1)].map(m => m[0])) : new Set(); }, acct, WHO, parts, page, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
 })();

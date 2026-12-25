@@ -12,7 +12,7 @@ const MD = (() => {
     for (const k of id) k[0] === "L" ? n.base++ : k[0] === "D" ? n.exp++ : k[0] === "X" ? n.eng++ : n.team++; for (const k of dy) D.test(k) ? n.exp++ : n.day++;
     return { ...n, made: n.exp + n.eng, all: n.base + n.day + n.exp + n.eng, t: Math.min(s.t, d ? d.t : s.t) };
   }
-  const number = () => { const n = count(); if (!n) return `<div class="mdn"><strong>…</strong><span>counting the strategies</span></div>`; const P = [["base", n.base, "from the start"], ["day", n.day, "day trading"], ["exp", n.exp, "from experiments"], ["eng", n.eng, "by Engine 2.0"]].filter(p => p[1]);
+  const number = () => { const n = count(); if (!n) return `<div class="mdn"><strong>…</strong><span>counting the strategies</span></div>`; const P = [["lab", n.exp + n.eng, "made by the Lab"], ["day", n.day, "day trading"], ["all", n.base, "others"]].filter(p => p[1]);
     return `<div class="mdn"><strong>${n.all.toLocaleString("en-US")}</strong><span>strategies live now</span></div><div class="mdb" aria-hidden="true">${P.map(p => `<i class="k-${p[0]}" style="flex:${p[1]} 0 5px"></i>`).join("")}</div><div class="mdp">${P.map(p => `<button data-go="str/rank/${p[0]}"><i class="k-${p[0]}"></i><b>${p[1].toLocaleString("en-US")}</b><span>${p[2]}</span></button>`).join("")}</div>${n.team ? `<button class="mdt" data-go="str/port">and ${few(n.team, "portfolio")} that combine them</button>` : ""}`; };
 
   // ---------- everything the Lab made ----------
@@ -36,6 +36,7 @@ const MD = (() => {
       out.push({ id, team: 1, a, run, name: t.name || L.name(id), group: t.group || (id[0] === "G" ? "The Lab's group" : "Found by the research"), ctl: t.group === "Controls", size: M0.length, born, made: born ? noon(born) : 0, tot, today: run ? a.day : null, po, vo: no(po) ? null : tot - po, spy, vs: no(spy) ? null : tot - spy, n: a ? a.fills : 0, dd: run ? a.dd : null, y: e ? e.y : null }); };
     Object.values(m.T).forEach(t => t.by !== "live" && !D.test(t.id) && add(t.id, t, t.a)); Object.keys(g).forEach(id => add(id, g[id], m.A[id])); return P0 = out;
   }
+  let O1 = {}, ov = -1; const to = id => { if (ov !== L.ver) { ov = L.ver; O1 = Object.fromEntries(rows().map(r => [r.id, r.vo])); } const v = O1[id]; return no(v) ? null : v; };
   const list = () => TEAM() ? ports() : rows();
   const BY = { tot: ["Since created", r => r.tot, "Profit of its own $1,000 since the Lab created it"], today: ["Today", r => r.today], vo: ["To its original", r => r.vo, "Its profit minus the profit of the strategy it was made from, over the same days"], vs: ["To the S&P 500", r => r.vs, "Its profit minus the S&P 500, over the same days"], n: ["Orders", r => r.n], dd: ["Drop", r => r.dd, "Deepest fall of the live account"], y: ["Past test a year", r => r.y, "Profit a year from 2020 to 2026 on old prices"], made: ["Created", r => r.made] };
   const ranked = () => { const f = BY[U.by][1], A = list(); return [...A].sort((a, b) => { const p = a.run ? f(a) : null, q = b.run ? f(b) : null; return no(p) && no(q) ? b.made - a.made || (a.id < b.id ? -1 : 1) : no(p) ? 1 : no(q) ? -1 : (p - q) * U.dir || (a.id < b.id ? -1 : 1); }); };
@@ -62,5 +63,5 @@ const MD = (() => {
     draw(r) { r.innerHTML = `<div class="wx mdx"><div class="wk0"><div class="hl" id="dh"></div><div id="dn"></div></div>${PH ? `<div class="cps" id="dc"></div>` : ""}<div class="lg mdk" id="dk"></div><div id="dl"></div></div>`;
       r.onclick = e => { const b = e.target.closest("[data-by]"); if (!b) return; e.stopPropagation(); const k = b.dataset.by; U.dir = U.by === k && !PH ? -U.dir : -1; U.by = k; LS.setItem(KEY, JSON.stringify(U)); made.tick(r); }; },
     tick(r) { if (!$("#dh", r)) return; const A = list(), h = top(); put($("#dk", r), key()); L.need("day/rules", 1800); put($("#dh", r), h[0]); put($("#dn", r), h[1]); if (PH) put($("#dc", r), ["tot", "today", "vo", "vs", "y"].map(k => `<button data-by="${k}" class="${U.by === k ? "on" : ""}">${head(k)[0]}</button>`).join("")); put($("#dl", r), A.length ? PH ? phone() : table() : mt("When an experiment beats its original it gets its own account and stands here.")); L.watch(A.flatMap(q => q.a ? q.a.pos.map(p => p.s) : [])); } };
-  return { since, count, number, rows, ports, page };
+  return { to, since, count, number, rows, ports, page };
 })();
