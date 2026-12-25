@@ -9,7 +9,7 @@ app.setAppUserModelId("gr.tradebot.lab");
 if (!app.requestSingleInstanceLock()) app.quit();
 const HOSTS = ["https://api.github.com", "https://paper-api.alpaca.markets", "https://data.alpaca.markets"];      // the real-money address is not here
 const CSP = `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${HOSTS.join(" ")}; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'`;
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp", ".gz": "application/octet-stream" };
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 // ---------- what it remembers ----------
@@ -56,7 +56,7 @@ app.on("second-instance", open); app.on("before-quit", () => timer && write()); 
 app.whenReady().then(() => {
   read(); if (app.isPackaged && !QUIET) app.setAsDefaultProtocolClient("tradinglab");      // so that the Trading Bot program can open the Lab
   protocol.handle("app", async q => { const u = new URL(q.url), f = path.normalize(path.join(PAGE, decodeURIComponent(u.pathname === "/" ? "/index.html" : u.pathname))); if (u.host !== "lab" || !f.startsWith(PAGE + path.sep)) return new Response("", { status: 404 }); try { return new Response(await fs.promises.readFile(f), { headers: { "content-type": TYPES[path.extname(f)] || "application/octet-stream", "content-security-policy": CSP, "cache-control": "no-store" } }); } catch (e) { return new Response("", { status: 404 }); } });
-  const S = session.defaultSession, web = { urls: ["https://*/*", "http://*/*", "wss://*/*", "ws://*/*"] }; S.setPermissionRequestHandler((w, p, cb) => cb(p === "clipboard-sanitized-write")); S.setPermissionCheckHandler((w, p) => p === "clipboard-sanitized-write");
+  const S = session.defaultSession, web = { urls: ["https://*/*", "http://*/*", "wss://*/*", "ws://*/*"] }; S.setPermissionRequestHandler((w, p, cb) => cb(p === "clipboard-sanitized-write" || p === "fullscreen")); S.setPermissionCheckHandler((w, p) => p === "clipboard-sanitized-write" || p === "fullscreen");
   // the note of the Start button: one new small file on the side branch, with nothing in it but the number of a waiting experiment
   const note = d => { try { if (d.method !== "PUT" || !/^https:\/\/api\.github\.com\/repos\/[\w.-]+\/[\w.-]+\/contents\/asks\/\d{10,16}-[a-z0-9]{4,12}\.json$/.test(d.url)) return false; const b = JSON.parse(Buffer.concat(d.uploadData.map(q => q.bytes)).toString()); return b.branch === "lab-asks" && !b.sha && /^\{"run":\d{1,9}\}$/.test(Buffer.from(b.content, "base64").toString()); } catch (e) { return false; } };
   S.webRequest.onBeforeRequest(web, (d, cb) => cb({ cancel: !["GET", "OPTIONS"].includes(d.method) && !note(d) || !(d.url.startsWith("https://") && HOSTS.some(h => d.url.startsWith(h + "/"))) && !(QUIET && d.url.startsWith("http://127.0.0.1:")) }));
