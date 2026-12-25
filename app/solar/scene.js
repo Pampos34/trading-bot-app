@@ -205,12 +205,16 @@
   function touring() { if (get("tour", "1") !== "1" || src.kind !== "real" || !state || state.open || T - touched < 40) { if (tour) { tour = 0; } return; } if (T < tour) return; const L = [...P.keys()], i = touring.i = ((touring.i ?? -1) + 1) % (L.length + 1); tour = T + (i === L.length ? 16 : 11); look(i === L.length || !L.length ? null : { planet: L[i], tour: true }); }
 
   // ---------- drawing ----------
-  let q0 = 1, slow = [], raiseAt = 0, step = .016, top = 1, station = null, skyRot = null;
+  let q0 = 1, slow = [], raiseAt = 45, step = .016, top = 1, station = null, skyRot = null;
   const rotY = (a, b) => { const c = Math.cos(a), s = Math.sin(a), C = Math.cos(b), D = Math.sin(b); return [c, D * s, -C * s, 0, C, D, s, -D * c, C * c]; };
   const most = () => { const d = devicePixelRatio || 1, w = cv.clientWidth * d, h = cv.clientHeight * d, cap = PC || Math.min(w, h) > 1500 ? 8.4e6 : 3.4e6; return Math.min(1, Math.sqrt(cap / (w * h))) * d; };      // a 4K screen gets every one of its points; a phone gets as many as the eye can see at arm's length
   const fitScreen = () => { top = most(); const s = Math.max(.35, top * q0); S.resize(cv.clientWidth * s, cv.clientHeight * s); };
-  function speed(ms) {      // keeps the picture smooth: less sharp when the graphics chip is too slow, sharper again when it has time left
-    if (ms > 400) { slow = []; return; } slow.push(ms); if (slow.length < 24) return; const m = slow.sort((a, b) => a - b)[12]; slow = []; const goal = cap > 20 ? 40 : 21; if (m > goal && q0 > .3) { q0 = Math.max(.3, q0 * Math.max(.6, Math.sqrt(goal * .85 / m))); raiseAt = T + 25; put("q", q0.toFixed(2)); fitScreen(); } else if (m < goal * .84 && q0 < 1 && T > raiseAt) { q0 = Math.min(1, q0 * 1.12); raiseAt = T + 12; put("q", q0.toFixed(2)); fitScreen(); }
+  // keeps the picture smooth: less sharp as soon as one picture in five comes late. It gets sharper again only slowly, and when that failed once, not any more: going up and down all the time is a jerk of its own
+  let triedAt = -99, lid = 1;
+  function speed(ms) {
+    if (ms > 400) { slow = []; return; } slow.push(ms); if (slow.length < 40) return; const L = slow.sort((a, b) => a - b), m = L[20], late = L[32]; slow = []; const goal = cap > 20 ? 40 : 21;
+    if (late > goal && q0 > .3) { if (T - triedAt < 40) lid = Math.min(lid, q0 * .9); q0 = Math.max(.3, q0 * Math.min(.88, Math.max(.6, Math.sqrt(goal * .8 / Math.max(m, late * .75))))); raiseAt = T + 90; put("q", q0.toFixed(2)); fitScreen(); }
+    else if (L[37] < goal && q0 * 1.08 <= lid && T > raiseAt) { q0 = Math.min(1, q0 * 1.08); triedAt = T; raiseAt = T + 60; put("q", q0.toFixed(2)); fitScreen(); }
   }
   let faults = 0, cap = 15; const manual = { on: false };
   function draw(dt) {
@@ -312,7 +316,7 @@
         if (!on) return; wait(); } catch (e) { S = null; starting = null; fail(e); }
     },
     hide() { if (!on) return; on = false; cancelAnimationFrame(raf); document.documentElement.classList.remove("insol", "solquiet"); if (root) { root.hidden = true; sheet(false); } if (isFull) full(false); SND.set(); if (S && src.kind !== "real") { clear(); src = { kind: "real" }; line.hidden = true; state = null; } usdOver = null; }, back() { if (focus) { look(null); return true; } return false; },
-    demo, replay, act, look, full, get on() { return on; }, get isFull() { return isFull; }, test: { manual, frame(dt = 1 / 30, n = 1) { for (let i = 0; i < n; i++) draw(dt); }, get S() { return S; }, get T() { return T; }, get state() { return state; }, P, Mo, rocks, play, source, read, tap, get src() { return src; }, set usd(v) { usdOver = v; lay = layout(); frame0 = null; }, get focus() { return focus; }, skip() { intro = -1; } }
+    demo, replay, act, look, full, get on() { return on; }, get isFull() { return isFull; }, test: { manual, frame(dt = 1 / 30, n = 1) { for (let i = 0; i < n; i++) draw(dt); }, get S() { return S; }, get T() { return T; }, get state() { return state; }, P, Mo, rocks, play, source, read, tap, get src() { return src; }, set usd(v) { usdOver = v; lay = layout(); frame0 = null; }, get focus() { return focus; }, speed, get q() { return q0; }, clock(v) { T = v; }, skip() { intro = -1; } }
   };
   function wait() { if (!on || !S) return; if (!A.R || !A.V) { note("Waiting for the bot's records"); return setTimeout(wait, 500); } note(""); if (!state) read(true); look(focus, true); sheet(false); touched = T; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
 })();

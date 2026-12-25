@@ -185,10 +185,12 @@ const CH = (() => {
 
   function frame(ts) {
     raf = 0; if (!root || !root.isConnected || !$(".gx", root)) return stop(); const el = $(".gx", root), R = el.getBoundingClientRect(), out = document.hidden || R.bottom < 40 || R.top > innerHeight, gap = ts - last;
-    if (!out && A.length && gap > 7) { last = ts; try { paint(ts, Math.min(.08, gap / 1000)); } catch (e) { console.error(e); return; } if (gl && gap < 400) pace(gap); } else if (out) last = ts; el.classList.toggle("quiet", !calm && performance.now() - touched > 7000 && !sift); if (!calm || gl) raf = requestAnimationFrame(frame);
+    if (!out && A.length && gap > 12.5) { last = ts; try { paint(ts, Math.min(.08, gap / 1000)); } catch (e) { console.error(e); return; } if (gl && gap < 400) pace(gap); } else if (out) last = ts; el.classList.toggle("quiet", !calm && performance.now() - touched > 7000 && !sift); if (!calm || gl) raf = requestAnimationFrame(frame);
   }
   // the sharpness follows the speed of the device: less when it is not smooth, more again when there is room. The level is kept
-  function pace(gap) { slow.push(gap); if (slow.length < 50) return; const m = slow.sort((a, b) => a - b)[30]; slow = []; if (hold-- > 0) return; if (m > 26 && lvl < LEVELS.length - 1) { lvl++; hold = 1; } else if (m < 12 && lvl > 0 && !pace.up) { lvl--; hold = 3; pace.up = m; } else if (m > 21 && pace.up && lvl < LEVELS.length - 1) { lvl++; pace.up = 1; } else return; L.LS.setItem("lab_g_q", String(lvl)); }
+  // one picture in five too late: less sharp. Sharper again only slowly, and when that failed once, not any more
+  function pace(gap) { slow.push(gap); if (slow.length < 40) return; const Q = slow.sort((a, b) => a - b), late = Q[32], good = Q[37] < 21; slow = []; if (hold-- > 0) return; if (late > 21 && lvl < LEVELS.length - 1) { if (pace.up) pace.lid = Math.max(pace.lid || 0, lvl + 1); lvl += late > 45 && lvl < LEVELS.length - 2 ? 2 : 1; pace.up = 0; hold = 1; pace.n = 0; } else if (good && lvl > (pace.lid || 0) && ++pace.n > 30) { lvl--; hold = 1; pace.up = 1; pace.n = 0; } else return; L.LS.setItem("lab_g_q", String(lvl)); }
+  pace.n = 0;
   const redraw = () => { if (calm && !gl && root && A.length) paint(performance.now(), 1); };
   function stop() { if (gl) { gl.destroy(); gl = null; } loading = 0; me = to = null; lapse = tour = null; hot = null; document.body.classList.remove("gfull"); SND.set(); }
   // the maps, once. Without a graphics chip the simple drawing stays
