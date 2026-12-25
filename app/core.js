@@ -39,7 +39,7 @@
   // Every stock with its result, its share of the money and its distance to the sale.
   function stock(p, total, T = []) {
     const worth = c(p.qty * p.price), res = c(p.qty * (p.price - p.entry)), m = moved(p.qty, p.price, p.prev, T);
-    return { ...p, worth, res, resPct: pct(p.price - p.entry, p.entry), day: m && c(m.usd), dayPct: m && pct(m.usd, m.base), share: pct(worth, total), togo: togo(p) };
+    return { ...p, worth, res, resPct: pct(p.price - p.entry, p.entry), day: m && c(m.usd), exact: m && m.usd, dayPct: m && pct(m.usd, m.base), share: pct(worth, total), togo: togo(p) };
   }
   // sale: { at, dir } is the price of the selling rule. Reached = 0 to go, never a negative distance.
   function togo(p) { const s = p.sale; if (!s || !(s.at > 0) || !(p.price > 0)) return null; const g = s.dir === "below" ? (p.price - s.at) / p.price * 100 : (s.at - p.price) / p.price * 100; return g > 0 ? g : 0; }
@@ -77,8 +77,8 @@
     const key = f => f.leg + "|" + f.symbol, L = lots(fills, key), T = by(fills.filter(f => f.day === day), key);
     return legs.map(l => {
       const P = positions.filter(p => p.leg === l.id), mine = k => k.startsWith(l.id + "|"), open = c(sum(P, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.entries(L).filter(([k]) => mine(k)), ([, p]) => p.sold)), start = c(book[l.id].start), stocks = c(sum(P, p => p.qty * p.price)), cash = c(book[l.id].cash), worth = stocks + cash;
-      const M = [...P.map(p => moved(p.qty, p.price, p.prev, T[key(p)])), ...Object.keys(T).filter(k => mine(k) && !P.some(p => key(p) === k)).map(k => moved(0, 0, prev[k.split("|")[1]], T[k]))], dayUsd = M.includes(null) ? null : c(sum(M, m => m.usd)), near = P.map(togo).filter(x => x !== null);
-      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, start), stocks, cash, worth, day: dayUsd, dayPct: dayUsd === null ? null : pct(dayUsd, worth - dayUsd), near: near.length ? Math.min(...near) : null };
+      const M = [...P.map(p => moved(p.qty, p.price, p.prev, T[key(p)])), ...Object.keys(T).filter(k => mine(k) && !P.some(p => key(p) === k)).map(k => moved(0, 0, prev[k.split("|")[1]], T[k]))], exact = M.includes(null) ? null : sum(M, m => m.usd), dayUsd = exact === null ? null : c(exact), near = P.map(togo).filter(x => x !== null);
+      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, start), stocks, cash, worth, day: dayUsd, exact, dayPct: dayUsd === null ? null : pct(dayUsd, worth - dayUsd), near: near.length ? Math.min(...near) : null };
     });
   }
 
@@ -104,7 +104,16 @@
     let units = 0, ok = true; R.flows.forEach(f => { const D = [R.base, ...R.days], d = D.filter(x => x < f.date).pop(), x = (R.closes.SPY || {})[d]; if (x) units += f.amount / x; else ok = false; });
     const put = M.put / 100, spy = ok && R.px.SPY ? { pct: pct(units * R.px.SPY - put, put), dayPct: R.prev.SPY ? pct(R.px.SPY - R.prev.SPY, R.prev.SPY) : null } : null;
     const points = [...C, { d: R.day, from: last ? last.d : "", now: true, put, add: added, eq: M.total / 100, pct: M.pct, spy: spy && spy.pct }];
-    return { ...M, cur: "$", rate: 1, day, parts, stocks, legs, spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) };
+    const whole = L => L.some(x => x.exact === null) ? null : c(sum(L, x => x.exact));
+    return aligned({ ...M, cur: "$", rate: 1, day, parts, stocks, legs, days: [whole(stocks), whole(legs)], spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) });
+  }
+
+  // Every row is rounded to a cent, so a column can miss its own sum by a cent or two. The biggest rows take these cents: every list on the
+  // screen then adds up exactly to the figure above it, and the same figure is the same on every page. A real difference is left visible.
+  function fit(L, k, target) { if (target === null || L.some(x => x[k] === null)) return L; let d = target - sum(L, x => x[k]); if (!d || Math.abs(d) > L.length) return L; const big = [...L].sort((a, b) => Math.abs(b[k]) - Math.abs(a[k])).slice(0, Math.abs(d)); return L.map(x => big.includes(x) ? { ...x, [k]: x[k] + Math.sign(d) } : x); }
+  function aligned(V) {
+    const v = k => V.lines.find(l => l.k === k).v, all = (L, T) => Object.entries(T).reduce((q, [k, t]) => fit(q, k, t), L);
+    return { ...V, stocks: all(V.stocks, { worth: V.inStocks, res: v("open"), day: V.days[0] }), legs: all(V.legs, { worth: V.total, cash: V.cash, res: v("open") + v("sold"), day: V.days[1] }) };
   }
 
   // Every finished day and today: the result of that day in dollars and percent, without money that came in.
@@ -125,8 +134,8 @@
     L.push({ k: "rest", v: total - put - sum(L, l => l.v) }); let sumPut = 0;
     const points = V.points.map(q => { const k = rateAt(fx, q.d); sumPut += sum(R.flows.filter(f => f.date <= q.d && f.date > q.from), f => f.amount / rateAt(fx, f.date)); const eq = q.eq === null ? null : q.eq / k, spy = q.spy === null ? null : pct((q.spy / 100 + 1) * q.put / k - sumPut, sumPut); return { ...q, eq, put: sumPut, add: q.add ? sum(R.flows.filter(f => f.date <= q.d && f.date > q.from), f => f.amount / rateAt(fx, f.date)) : 0, pct: eq === null ? null : pct(eq - sumPut, sumPut), spy }; });
     const n = points.length, a = points[n - 1], b = points[n - 2], x = o => { const q = { ...o }; ["worth", "res", "day", "start", "open", "sold", "stocks", "cash"].forEach(k => { if (typeof q[k] === "number") q[k] = e(q[k]); }); return q; }, parts = V.parts.map(x), k1 = b && rateAt(fx, b.d);
-    return { ...V, cur: "€", rate: r, put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: L.map(l => ({ ...l, pct: p(l.v) })), day: V.day && (b ? today(total, b, a.add) : { usd: total - put, pct: p(total - put) }), parts, points,
-      stocks: V.stocks.map(q => ({ ...x(q), parts: q.parts.map(x) })), legs: V.legs.map(x), spy: V.spy && { pct: a.spy, dayPct: V.spy.dayPct === null || !k1 ? null : pct((V.spy.dayPct / 100 + 1) * k1 / r - 1, 1) } };
+    return aligned({ ...V, cur: "€", days: V.days.map(e), rate: r, put, total, cash, inStocks: total - cash, result: total - put, pct: p(total - put), lines: L.map(l => ({ ...l, pct: p(l.v) })), day: V.day && (b ? today(total, b, a.add) : { usd: total - put, pct: p(total - put) }), parts, points,
+      stocks: V.stocks.map(q => ({ ...x(q), parts: q.parts.map(x) })), legs: V.legs.map(x), spy: V.spy && { pct: a.spy, dayPct: V.spy.dayPct === null || !k1 ? null : pct((V.spy.dayPct / 100 + 1) * k1 / r - 1, 1) } });
   }
 
   // A smooth line through every recorded value. It never rises above or falls below the two values it connects (monotone cubic), so it shows no

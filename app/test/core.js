@@ -90,6 +90,10 @@ t("candles of 1 and 4 hours start at the opening bell and keep every high, low a
   const bell = t => Math.floor(t / 86400) * 86400 + 14.5 * 3600, S = []; for (let d = 0; d < 3; d++) for (let i = 0; i < 390; i++) { const o = 50 + rnd() * 9, c = 50 + rnd() * 9; S.push({ time: d * 86400 + 14.5 * 3600 + i * 60, open: o, close: c, high: Math.max(o, c) + rnd(), low: Math.min(o, c) - rnd() }); }
   [[1, 390], [5, 78], [15, 26], [60, 7], [240, 2]].forEach(([m, n]) => { const C = K.candles(S, m, bell); assert.strictEqual(C.length, n * 3); C.forEach((b, i) => { assert.strictEqual((b.time - bell(b.time)) % (m * 60), 0); assert(!i || b.time > C[i - 1].time); }); near(Math.max(...C.map(b => b.high)), Math.max(...S.map(b => b.high))); near(Math.min(...C.map(b => b.low)), Math.min(...S.map(b => b.low))); near(C[n - 1].close, S[389].close); near(C[n].open, S[390].open); });
 });
+t("every list adds up to the figure above it, to the cent, in dollars and euros, and strategies and stocks agree", () => {
+  const D = require("../demo.js"), S = (L, k) => L.reduce((s, x) => s + x[k], 0); for (let k = 1; k <= 200; k++) { const R = D.make(k * 41, 40), U = K.view(R); [U, K.euro(U, R, R.fx)].forEach(V => { const v = n => V.lines.find(l => l.k === n).v;
+    assert.strictEqual(S(V.stocks, "worth"), V.inStocks); assert.strictEqual(S(V.stocks, "res"), v("open")); assert.strictEqual(S(V.legs, "worth"), V.total); assert.strictEqual(S(V.legs, "cash"), V.cash); assert.strictEqual(S(V.legs, "res"), v("open") + v("sold")); if (V.days[1] !== null) assert.strictEqual(S(V.legs, "day"), V.days[1]); if (V.days[0] !== null) assert.strictEqual(S(V.stocks, "day"), V.days[0]); }); }
+});
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });
