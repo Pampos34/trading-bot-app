@@ -86,6 +86,10 @@ t("the smooth line passes through every value and never invents a high or a low"
   assert.strictEqual(K.smooth([]), ""); assert.strictEqual(K.smooth([[0, null]]), ""); assert.strictEqual((K.smooth([[0, 1], [1, null], [2, 3], [3, 4]]).match(/M/g) || []).length, 2); assert(/L10 50$/.test(K.smooth([[0, 9], [10, 50, 8]])));
 });
 t("the axis fits one value, equal values, cents and thousands", () => { [[5], [261.84, 261.84], [0, 0], [.01, .02], [12, 48213], [-3, 4], [-7.1, -7.1]].forEach(L => { const x = K.axis(L); assert(x.ticks.length >= 2 && x.ticks.length <= 6 && x.a <= Math.min(...L) + 1e-9 && x.b >= Math.max(...L) - 1e-9, JSON.stringify([L, x])); }); assert.strictEqual(K.axis([]), null); });
+t("candles of 1 and 4 hours start at the opening bell and keep every high, low and close", () => {
+  const bell = t => Math.floor(t / 86400) * 86400 + 14.5 * 3600, S = []; for (let d = 0; d < 3; d++) for (let i = 0; i < 390; i++) { const o = 50 + rnd() * 9, c = 50 + rnd() * 9; S.push({ time: d * 86400 + 14.5 * 3600 + i * 60, open: o, close: c, high: Math.max(o, c) + rnd(), low: Math.min(o, c) - rnd() }); }
+  [[1, 390], [5, 78], [15, 26], [60, 7], [240, 2]].forEach(([m, n]) => { const C = K.candles(S, m, bell); assert.strictEqual(C.length, n * 3); C.forEach((b, i) => { assert.strictEqual((b.time - bell(b.time)) % (m * 60), 0); assert(!i || b.time > C[i - 1].time); }); near(Math.max(...C.map(b => b.high)), Math.max(...S.map(b => b.high))); near(Math.min(...C.map(b => b.low)), Math.min(...S.map(b => b.low))); near(C[n - 1].close, S[389].close); near(C[n].open, S[390].open); });
+});
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
   const fills = S.fills.map(f => ({ ...f, day: f.time.slice(0, 10) })), M = K.money({ account: S.account, flows: S.flows, fees: S.fees, fills, positions: S.positions });

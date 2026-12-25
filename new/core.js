@@ -141,6 +141,11 @@
   // Round numbers for the axis, always at least two apart, also when all values are the same.
   function axis(all) { let a = Math.min(...all), b = Math.max(...all); if (!all.length) return null; const least = Math.max(Math.abs(b) * .004, .02), mid = (a + b) / 2; if (b - a < least) { a = mid - least / 2; b = mid + least / 2; } const raw = (b - a) / 3, m = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 5, 10].map(x => x * m).find(x => x >= raw * .999); const lo = Math.floor(a / st + 1e-9), hi = Math.ceil(b / st - 1e-9); return { a: lo * st, b: hi * st, st, ticks: Array.from({ length: hi - lo + 1 }, (_, i) => (lo + i) * st) }; }
 
-  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, euro, rateAt, smooth, axis, view };
+  // Candles of any length, counted from the opening bell (so 1 hour is 9:30 to 10:30, and 4 hours never mix two days).
+  // L: small candles { time (seconds), open, high, low, close }, bell: time -> that day's opening in seconds.
+  const bucket = (time, minutes, bell) => { const o = bell(time); return o + Math.floor((time - o) / (minutes * 60)) * minutes * 60; };
+  function candles(L, minutes, bell) { const out = []; L.forEach(b => { const t = bucket(b.time, minutes, bell), q = out[out.length - 1]; if (q && q.time === t) { q.high = Math.max(q.high, b.high); q.low = Math.min(q.low, b.low); q.close = b.close; } else out.push({ ...b, time: t }); }); return out; }
+
+  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, euro, rateAt, smooth, axis, bucket, candles, view };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);

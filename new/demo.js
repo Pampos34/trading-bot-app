@@ -42,5 +42,11 @@
     return { curve, fx, log, state: "watching", asked: 2334, priced: 2214, meets: 3, pricesAt: Date.now(), lookedAt: Date.now(), booksAt: Date.now() - 2e4, near, health, healthLog: [{ t: day + "T14:02:10Z", name: "GitHub", ok: true, text: "Works again" }, { t: day + "T13:58:40Z", name: "GitHub", ok: false, text: "No answer" }], at: Date.now(), example: true, open: true, day, base, days: days.slice(0, -1), names, vol, legs: LEGS, flows, fees, fills, positions, book, cash, closes, bars, px, prev, market: syms.slice(1),
       line: (x, i) => avg(x, i - 1, 15) * 1.012, step() { this.at = this.pricesAt = Date.now(); if (Date.now() - this.lookedAt > 6e4) this.lookedAt = Date.now(); if (Date.now() - this.booksAt > 6e4) this.booksAt = Date.now(); syms.forEach(x => { if (Math.random() < .5) px[x] *= 1 + (Math.random() - .5) * vol[x] * .06; }); } };
   }
-  const API = { make }; if (typeof module !== "undefined" && module.exports) { root.CORE = require("./core.js"); module.exports = API; } else root.DEMO = API;
+  // one-minute prices of the last ten trading days, up to the moment of the example, that end at the present price
+  const MIN = {}; function minutes(R, s, bell) {
+    if (!MIN[s]) { const day = Date.parse(R.day + "T12:00:00Z") / 1000, end = Math.floor(Date.parse(R.fills.reduce((m, f) => f.time > m ? f.time : m, R.day)) / 60000) + 5, L = []; let seed = s.charCodeAt(1) * 31 + s.charCodeAt(2), p = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; const days = []; for (let t = day - 86400; days.length < 10; t -= 86400) if (new Date(t * 1000).getUTCDay() % 6) days.unshift(bell(t)); days.push(bell(day)); const mins = Math.max(30, Math.min(390, end - days[10] / 60));
+      days.forEach((o, k) => { for (let i = 0; i < (k === days.length - 1 ? mins : 390); i++) { const open = p, close = p * (1 + (rnd() - .5) * .0022); L.push({ time: o + i * 60, open, close, high: Math.max(open, close) * (1 + rnd() * .0005), low: Math.min(open, close) * (1 - rnd() * .0005) }); p = close; } }); const f = R.px[s] / p; MIN[s] = L.map(b => ({ time: b.time, open: b.open * f, high: b.high * f, low: b.low * f, close: b.close * f })); }
+    return MIN[s];
+  }
+  const API = { make, minutes }; if (typeof module !== "undefined" && module.exports) { root.CORE = require("./core.js"); module.exports = API; } else root.DEMO = API;
 })(typeof window !== "undefined" ? window : globalThis);
