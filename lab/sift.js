@@ -88,7 +88,7 @@ const SF = (() => {
     return { on, x: q => m.by[q.id], row, port, trial: new Set((B.trials || []).map(q => "D" + q.id)), wait: new Set(Object.keys((F.shadow || {}).wait || {}).map(k => k.split("/")[0])), past: pastOf, fam: q => { if (q.id[0] !== "D") return q.fam; const b = row[q.id] || {}, k = b.kind || ((facts || { by: {} }).by[q.id] || {}).kind; return !k ? "new" : k === "day trading" ? "intraday" : k; } };
   }
   function tag(A, on) {
-    const key = [L.ver, rev, A.length].join(); if (made === key) return; made = key; ctx = context(A, on); N = A;
+    const key = [L.ver, rev, A.length].join(); if (made === key && N === A) return; made = key; ctx = context(A, on); N = A;
     for (const q of A) { q.tags = ALL.map(c => { let v = null; try { v = c.f(q, ctx); } catch (e) { console.warn(c.k, q.id, e.message); } return v === null || v === undefined || v === false ? [] : Array.isArray(v) ? v.filter(Boolean) : [v]; }); q.words = null; }
     for (const c of ALL) if (c.o === FREE) { const n = {}; for (const q of A) for (const t of q.tags[IX[c.k]]) n[t] = (n[t] || 0) + 1; c.list = Object.entries(n).sort((a, b) => c.k === "start" ? a[0] < b[0] ? -1 : 1 : b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([k]) => [k, c.n(k, ctx)]); } else { const h = {}; for (const q of A) for (const t of q.tags[IX[c.k]]) h[t] = (h[t] || 0) + 1; c.list = c.o.filter(q => h[q[0]]); if (c.list.length > 14) c.list.sort((a, b) => h[b[0]] - h[a[0]]); }
   }
