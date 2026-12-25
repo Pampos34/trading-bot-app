@@ -21,6 +21,8 @@ module.exports = () => {
     if (u.hostname === "paper-api.alpaca.markets") return j(Object.keys(px).map(s => ({ symbol: s, name: "Company " + s + " Common Stock" })));
     if (u.hostname === "data.alpaca.markets") {
       if (/snapshots/.test(u.pathname)) return j(Object.fromEntries(S.map(s => [s, { latestTrade: { p: (px[s] || 50) * (G.up || 1) }, dailyBar: { ...bar(s, days.length - 1), t: two.day + "T05:00:00Z" }, prevDailyBar: { ...bar(s, days.length - 1), c: (px[s] || 50) * .99 } }])));
+      const tf = u.searchParams.get("timeframe") || "", from = Date.parse(u.searchParams.get("start") || 0), to = Date.parse(u.searchParams.get("end") || "2099-01-01"), wave = (s, t) => (px[s] || 50) * (1 + .01 * Math.sin(t / 9e6 + s.length));
+      if (u.pathname.endsWith("/stocks/bars") && /Min/.test(tf)) { const m = parseInt(tf); return j({ bars: Object.fromEntries(S.map(s => [s, [...days, two.day + "T05:00:00Z"].flatMap(d => { const o = Date.parse(d.slice(0, 10) + "T14:30:00Z"); return Array.from({ length: 390 / m }, (_, i) => o + i * m * 6e4); }).filter(t => t >= from && t <= Math.min(to, (G.now || two.t * 1000))).map(t => ({ t: new Date(t).toISOString(), o: wave(s, t), h: wave(s, t), l: wave(s, t), c: wave(s, t) }))])) }); }
       if (u.pathname.endsWith("/stocks/bars")) return j({ bars: Object.fromEntries(S.map(s => [s, days.map((_, i) => bar(s, i))])) });
       const s = u.pathname.split("/")[3]; return j({ bars: u.searchParams.get("timeframe") === "1Day" ? days.map((_, i) => bar(s, i)).reverse() : Array.from({ length: 50 }, (_, i) => ({ ...bar(s, 0), t: new Date(two.t * 1000 - i * 6e4).toISOString(), c: px[s] })) });
     }

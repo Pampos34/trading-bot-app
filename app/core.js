@@ -155,6 +155,26 @@
   const bucket = (time, minutes, bell) => { const o = bell(time); return o + Math.floor((time - o) / (minutes * 60)) * minutes * 60; };
   function candles(L, minutes, bell) { const out = []; L.forEach(b => { const t = bucket(b.time, minutes, bell), q = out[out.length - 1]; if (q && q.time === t) { q.high = Math.max(q.high, b.high); q.low = Math.min(q.low, b.low); q.close = b.close; } else out.push({ ...b, time: t }); }); return out; }
 
-  const API = { cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, euro, rateAt, smooth, axis, bucket, candles, view };
+  // The exchange closes at 16:00 in New York, and at 13:00 on the day after Thanksgiving, on 24 December and on 3 July. In seconds after the opening bell.
+  function session(d) {
+    const w = new Date(d + "T12:00:00Z").getUTCDay(), md = d.slice(5), n = +d.slice(8), half = md === "12-24" && w > 0 && w < 5 || md === "07-03" && w > 0 && w < 5 || d.slice(5, 7) === "11" && w === 5 && n >= 23 && n <= 29;
+    return w % 6 === 0 ? 0 : half ? 12600 : 23400;
+  }
+  // What the account was worth inside the days: cash and shares after every order, at the last price before each moment.
+  // bars: { symbol: { start in seconds: price at the end of that small candle } }, small: its minutes, step: minutes between two points, SPY is the clock.
+  // A stock that did not trade in between keeps its last price. Points end with the session, nights are left out.
+  function inside({ flows, fees, fills, bars, small, step, bell, dayOf, from = 0 }) {
+    const first = flows.map(f => f.date).sort()[0], ends = {}, out = []; if (!first) return out;
+    Object.keys(bars.SPY || {}).map(Number).sort((a, b) => a - b).forEach(t => { const d = dayOf(t), o = bell(t), g = t - o, len = session(d); if (t < from || d < first || g < 0 || g >= len) return; ends[Math.min(o + (Math.floor(g / 60 / step) + 1) * step * 60, o + len)] = d; });
+    const T = Object.keys(ends).map(Number).sort((a, b) => a - b), ev = []; Object.entries(bars).forEach(([s, m]) => Object.entries(m).forEach(([t, p]) => { if (s !== "SPY" || fills.some(f => f.symbol === "SPY")) ev.push([+t + small * 60, 1, s, p]); }));
+    fills.forEach(f => ev.push([Date.parse(f.time) / 1000, 0, f.symbol, f])); ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const q = {}, px = {}; let i = 0, spent = 0, last = null;
+    T.forEach(t => { for (; i < ev.length && ev[i][0] <= t; i++) { const [, k, s, x] = ev[i]; if (k) px[s] = x; else { q[s] = (q[s] || 0) + sgn(x) * x.qty; spent += sgn(x) * x.qty * x.price; if (!(px[s] > 0)) px[s] = x.price; } }
+      const d = ends[t], put = sum(flows.filter(f => f.date <= d), f => f.amount), eq = put - sum(fees.filter(f => f.date <= d), f => f.usd) - spent + sum(Object.keys(q), s => Math.abs(q[s]) < 1e-6 ? 0 : q[s] * px[s]);
+      out.push({ t: t * 1000, d, eq, put, add: last ? put - last.put : 0 }); last = out[out.length - 1]; });
+    return out;
+  }
+
+  const API = { session, inside, cents: c, pct, lots, money, moved, stock, togo, ORDER, curve, today, strategies, check, calendar, health, euro, rateAt, smooth, axis, bucket, candles, view };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.CORE = API;
 })(typeof window !== "undefined" ? window : globalThis);

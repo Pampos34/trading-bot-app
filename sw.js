@@ -1,5 +1,5 @@
 // Offline shell only; the bot's data is always fetched fresh by the page.
-const CACHE = "tradebot-v17", SHELL = ["./", "./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./lab/fresh.js", ...["app.css", "charts.js", "core.js", "demo.js", "read.js", "load.js", "device.js", "app.js"].map(f => "./app/" + f)];
+const CACHE = "tradebot-v18", SHELL = ["./", "./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./lab/fresh.js", ...["app.css", "charts.js", "core.js", "demo.js", "read.js", "load.js", "device.js", "app.js"].map(f => "./app/" + f)];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" }))))); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("tradebot-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

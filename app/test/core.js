@@ -101,4 +101,10 @@ if (process.env.TB_STATE) t("the real records of this computer", () => {
   assert.strictEqual(M.put + M.lines.reduce((s, l) => s + l.v, 0), M.total);
   console.log("    put in", M.put / 100, "now", M.total / 100, "result", M.result / 100, M.pct.toFixed(2) + "%", M.lines.map(l => l.k + " " + (l.v / 100).toFixed(2)).join(", "));
 });
+// the balance inside the days
+{ const assert = require("assert"), bell = t => Math.floor(t / 86400) * 86400 + 52200, dayOf = t => new Date(t * 1000).toISOString().slice(0, 10), o = bell(Date.parse("2026-12-24T17:00:00Z") / 1000), B = (n, f) => Object.fromEntries(Array.from({ length: n }, (_, i) => [o + i * 60, f(i)]));
+  assert.deepStrictEqual(["2026-12-24", "2026-12-25", "2026-11-27", "2026-12-26", "2027-07-02", "2025-07-03"].map(K.session), [12600, 23400, 12600, 0, 23400, 12600]);
+  const x = { flows: [{ date: "2026-12-24", amount: 100 }], fees: [{ date: "2026-12-24", usd: 1 }], fills: [{ symbol: "AAA", side: "buy", qty: 2, price: 10, time: "2026-12-24T14:41:30Z" }, { symbol: "AAA", side: "sell", qty: 1, price: 15, time: "2026-12-24T15:00:00Z" }], bars: { SPY: B(390, () => 700), AAA: { [o + 11 * 60]: 11, [o + 20 * 60]: 12 } }, small: 1, bell, dayOf }, L = K.inside({ ...x, step: 1 }), at = m => L.find(p => p.t === (o + m * 60) * 1000).eq;
+  assert.strictEqual(L.length, 210); assert.strictEqual(at(5), 99); assert.strictEqual(at(12), 101); assert.strictEqual(at(20), 101); assert.strictEqual(at(21), 103); assert.strictEqual(at(30), 106); assert.strictEqual(at(210), 106);      // 1 share left at 12, 94 in cash; the last known price stays; the short day ends at 13:00
+  [5, 15, 60, 240].forEach(step => { const M = K.inside({ ...x, step }); assert(M.every(p => { const q = L.find(z => z.t === p.t); return q && Math.abs(q.eq - p.eq) < 1e-9; })); assert.strictEqual(M[M.length - 1].eq, 106); }); console.log("ok  the balance inside the days: every step length gives the same values"); n++; }
 console.log(n + " checks passed");
