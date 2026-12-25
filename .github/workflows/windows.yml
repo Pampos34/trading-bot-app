@@ -28,7 +28,10 @@ jobs:
       - name: The solar system, drawn without a graphics chip
         run: |
           export NODE_PATH=/tmp/pw/node_modules; bad=0
-          for pair in "play data" "size page"; do pids=(); for t in $pair; do (node app/test/solar.js - $t) & pids+=($!); done; for i in "${pids[@]}"; do wait "$i" || bad=1; done; done; exit $bad
+          for pair in "play data" "size page" "smooth"; do pids=(); for t in $pair; do (node app/test/solar.js - $t) & pids+=($!); done; for i in "${pids[@]}"; do wait "$i" || bad=1; done; done; exit $bad
+      - name: The Lab's galaxy, drawn without a graphics chip
+        run: |
+          export NODE_PATH=/tmp/pw/node_modules; bad=0; pids=(); for t in pc ph; do (node lab/test/galaxy.js $t) & pids+=($!); done; for i in "${pids[@]}"; do wait "$i" || bad=1; done; exit $bad
   build:
     runs-on: windows-latest
     timeout-minutes: 30
