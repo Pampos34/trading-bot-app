@@ -2,17 +2,21 @@
 const RT = (() => {
   const { esc, no, pc, it, c, F, need, put, name } = L, { mt, sec } = PT, $ = (q, r) => r.querySelector(q);
   const U = { sort: "n", down: 1, q: "", open: "" }, SIX = ["L0331", "X196", "L0038", "L0026", "L0022", "L0048"];
-  const dur = s => s < 5400 ? `${Math.max(1, Math.round(s / 60))} minutes` : `${Math.round(s / 3600)} hours`, STEP = [["prices", "Prices of every day"], ["all", "All strategies"], ["done", "Finished"]];
+  const dur = s => s < 5400 ? `${Math.max(1, Math.round(s / 60))} minutes` : `${Math.round(s / 3600)} hours`, STEP = [["prices", "Prices of every day"], ["all", "All strategies"], ["exp", "All experiments"], ["done", "Finished"]];
   const rows = z => Object.entries({ ...z.six, ...z.rows }).filter(q => q[1].n && q[1].o).map(([id, q]) => ({ id, n: q.n.y, o: q.o.y, d: q.n.y - q.o.y, f: q.n.dd, t: q.n.t, q, nm: name(id) || id }));
 
-  function head(z) {
+  // after the strategies the engine repeats its experiments; how many are done comes with its status
+  const exps = () => { const q = (F.status || {}).inside; return q && q.all ? q : null; };
+  function head(z0) {
+    const X = exps(), z = z0.stage === "done" && X && X.new < X.all ? { ...z0, stage: "exp" } : z0;
     const [a, b] = z.days || [0, 0], k = Object.keys(z.rows || {}).length, st = z.stage === "six" ? "prices" : z.stage, i = STEP.findIndex(s => s[0] === st), R = rows(z), up = R.filter(r => r.d > 0).length;
     const p = z.stage === "done" ? `${it(R.length)} strategies, ${it(b)} trading days. ${it(up)} of them earned more with instant buying and selling, ${it(R.length - up)} earned as much or more the old way.`
+      : z.stage === "exp" ? (X.on ? `All ${it(R.length)} strategies are finished. ${it(X.new)} of ${it(X.all)} experiments are repeated with instant orders. Each one keeps its old result beside the new one.` : `All ${it(R.length)} strategies are finished. The experiments follow next.`)
       : z.stage === "all" ? `${it(k)} of ${it(z.n)} strategies are tested again${z.left ? `, about ${dur(z.left)} left` : ""}.`
       : `The test PC collects the 5-minute prices of all companies first: ${it(a)} of ${it(b)} trading days are ready.${z.stage === "six" ? " Your six strategies are being tested on them now." : ""}`;
-    const w = z.stage === "all" ? k / (z.n || 1) : z.stage === "done" ? 1 : b ? a / b : 0;
+    const w = z.stage === "all" ? k / (z.n || 1) : z.stage === "done" ? 1 : z.stage === "exp" ? X.new / X.all : b ? a / b : 0;
     return `<div class="hl"><h1>Every test again, with instant orders</h1><p>${p}</p></div><ol class="e2s">${STEP.map(([, t], n) => `<li class="${n < i || z.stage === "done" ? "ok" : n === i ? "on" : ""}"><i></i>${t}</li>`).join("")}</ol>`
-      + (z.stage === "done" ? "" : `<div class="e2b"><u><i style="width:${(100 * w).toFixed(1)}%"></i></u><span><b>${Math.floor(100 * w)}%</b> updated ${L.when(z.t)}</span></div>`);
+      + (z.stage === "done" ? "" : `<div class="e2b"><u><i style="width:${(100 * w).toFixed(1)}%"></i></u><span><b>${Math.floor(100 * w)}%</b> updated ${L.when(z.stage === "exp" ? F.status.t : z.t)}</span></div>`);
   }
   const COLS = [["nm", "Strategy"], ["n", "Instant"], ["o", "Next morning"], ["d", "Difference"], ["f", "Worst fall"], ["t", "Trades"]];
   const more = (r, big) => `<div class="rtm">${big ? `<div class="rtl" data-line="${r.id}"></div>` : ""}<div class="rty">${Object.keys(r.q.n.yy).map(y => `<div><small>${y}</small><b>${c(r.q.n.yy[y], pc(r.q.n.yy[y], 0))}</b><i>${pc(r.q.o.yy[y], 0)}</i></div>`).join("")}</div><p class="mt">Large figure: instant. Small figure: next morning.${no(r.q.n.w) ? "" : ` Instant: ${Math.round(100 * r.q.n.w)}% of the trades won, held ${r.q.n.h} days on average.`}</p><button class="mr" data-open="${r.id}">Open the strategy</button></div>`;
