@@ -40,7 +40,7 @@ const CH = (() => {
       const o = old[q.id], h = hash(q.id), [u, w] = room[q.fam]; q.p = h; q.r1 = no(q.val) ? HALO[0] + (HALO[1] - HALO[0]) * hash(q.id + "h") : far(q.q); q.off = u * .42 + (.05 + .10 * w) * normal(q.id + "u"); q.y = normal(q.id + "y") * .011;
       const k = q.k = no(q.val) ? 0 : Math.min(1, Math.abs(q.val) / top) ** .6; q.sc = no(q.val) ? 0 : q.pl > 0 || no(q.pl) && q.val > 0 ? .56 + .44 * (1 - q.q / Math.max(.02, share || 1)) ** .8 : .50 * (1 - (q.q - share) / Math.max(.02, 1 - share)) ** 1.1; q.size = 5 + 9 * k; q.dark = no(q.tot);
       const d = q.a.days || 0; q.blur = .60 * Math.exp(-d / 22) * (1 - .55 * k); q.sp = Math.min(3, .25 + (q.a.fills ?? q.a.f ?? 0) / Math.max(1, d) * .35); q.ready = q.lead > 0 && !q.day ? Math.min(1, d / 20) : 0; q.kind = 1;
-      if (o) { q.r = o.r; q.t = o.t; q.wait = o.wait; q.fresh = o.fresh; q.al = o.al; } else if (calm) { q.r = q.r1; }
+      q.s = [-1e4, -1e4, 0]; if (o) { q.r = o.r; q.t = o.t; q.wait = o.wait; q.fresh = o.fresh; q.al = o.al; q.s = o.s; q.on = o.on; q.p3 = o.p3; } else if (calm) { q.r = q.r1; }
       else if (W[q.id]) { [q.r, q.t] = W[q.id]; q.wait = 1.2 + 1.5 * h; }      // from where he saw it last to where it is now
       else { const f = !first || K.size && !K.has(q.id); q.fresh = f ? 1 : 0; q.r = q.r1; if (f) { const z = knot(h); q.r = Math.hypot(z[0], z[1]); q.t = Math.atan2(z[1], z[0]); q.wait = (first ? 3 : 0) + 6 * hash(q.id + "w"); } }
       q.t1 = near(q, lane(q)); q.t ??= q.t1; return by[q.id] = q;
