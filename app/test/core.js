@@ -1,5 +1,5 @@
-// node new/test/core.js            made-up accounts (this repository is public: never real records in here)
-// TB_STATE=<trading-bot/state> node new/test/core.js   also checks the real records of this computer, nothing is written
+// node app/test/core.js            made-up accounts (this repository is public: never real records in here)
+// TB_STATE=<trading-bot/state> node app/test/core.js   also checks the real records of this computer, nothing is written
 const K = require("../core.js"), assert = require("assert"), fs = require("fs"), path = require("path");
 let n = 0; const t = (name, f) => { f(); n++; console.log("ok  " + name); };
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) <= e, `${a} is not ${b}`);

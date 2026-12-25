@@ -10,7 +10,7 @@
   "scripts": {
     "page": "node build-page.js",
     "start": "node build-page.js && electron .",
-    "test": "node build-page.js && node test/run.js",
+    "test": "node build-page.js && node test.js",
     "dist": "node build-page.js && electron-builder --win nsis --publish never",
     "test-lab": "node lab/page.js && node lab/test.js",
     "dist-lab": "node lab/page.js && electron-builder --win nsis --publish never --config lab/build.json"

@@ -3,8 +3,8 @@
  "short_name": "TradeBot",
  "start_url": "./index.html",
  "display": "standalone",
- "background_color": "#000000",
- "theme_color": "#000000",
+ "background_color": "#0c0d10",
+ "theme_color": "#0c0d10",
  "icons": [
   {
    "src": "icon-192.png",
@@ -31,11 +31,11 @@
    "purpose": "any"
   }
  ],
- "description": "Your trading bot: holdings, plan, trades and alerts",
+ "description": "Your trading bot live: money, strategies, stocks, orders",
  "shortcuts": [
   {
-   "name": "Plan",
-   "url": "./index.html#plan",
+   "name": "Stocks",
+   "url": "./index.html#stocks",
    "icons": [
     {
      "src": "icon-192.png",
@@ -44,8 +44,8 @@
    ]
   },
   {
-   "name": "Holdings",
-   "url": "./index.html#pos",
+   "name": "Orders",
+   "url": "./index.html#orders",
    "icons": [
     {
      "src": "icon-192.png",
@@ -54,8 +54,8 @@
    ]
   },
   {
-   "name": "Price alerts",
-   "url": "./index.html#alerts",
+   "name": "Engine",
+   "url": "./index.html#engine",
    "icons": [
     {
      "src": "icon-192.png",

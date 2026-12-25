@@ -1,4 +1,4 @@
-// node new/test/read.js   the files of Bot 2.0's pretend exchange (made up) become correct records
+// node app/test/read.js   the files of Bot 2.0's pretend exchange (made up) become correct records
 const K = require("../core.js"), READ = require("../read.js"), assert = require("assert"), fs = require("fs"), path = require("path"), f = n => fs.readFileSync(path.join(__dirname, "sample", n), "utf8");
 const two = JSON.parse(f("two.json")), text = f("trades.jsonl"), trades = READ.rows(text + text + '{"id": "half'), R = READ.records({ two, trades, lines: JSON.parse(f("lines.json")), now: two.t * 1000 }), V = K.view(R);
 const line = k => V.lines.find(l => l.k === k).v, show = () => console.log(`put in ${V.put}, now ${V.total}, Alpaca ${K.cents(two.account.equity)}, ` + V.lines.map(l => l.k + " " + l.v).join(", "), "\n", V.legs.map(l => `${l.name}: start ${l.start} result ${l.res} worth ${l.worth} difference ${l.worth - l.start - l.res}`).join("\n "), "\n", V.points.map(p => `${p.d} ${p.eq} ${p.put}`).join(" | "), JSON.stringify(V.bad)); if (process.argv[2]) show();

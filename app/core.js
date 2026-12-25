@@ -1,5 +1,5 @@
 // The calculations of the trading app. One place for every number on both apps: no screen adds or divides by itself.
-// Everything here is a pure function of the bot's records, so it can be tested without a screen (new/test/core.js).
+// Everything here is a pure function of the bot's records, so it can be tested without a screen (app/test/core.js).
 (function (root) {
   "use strict";
   const c = v => Math.round(v * 100) + 0;                 // dollars -> whole cents

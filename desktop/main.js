@@ -61,12 +61,12 @@ function place(key, w, h) {      // the window comes back where it was, if that 
   if (b && screen.getAllDisplays().some(d => b.x < d.workArea.x + d.workArea.width - 60 && b.x + b.width > d.workArea.x + 60 && b.y >= d.workArea.y - 10 && b.y < d.workArea.y + d.workArea.height - 60)) return b;
   return { width: w, height: h };
 }
-const bar = light => ({ color: light ? "#ffffff" : "#0a0f1e", symbolColor: light ? "#1b2338" : "#c9d1e6", height: 44 });
+const bar = () => ({ color: "#0c0d10", symbolColor: "#a0a6b1", height: 36 });
 function openMain(show = true) {
   if (main) { if (show) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } return main; }
-  const b = place("dk_win", 1480, 920), light = store.tb_theme === "light";
-  main = new BrowserWindow({ ...b, minWidth: 980, minHeight: 620, show: false, backgroundColor: light ? "#eef1f8" : "#0a0f1e", title: "Trading Bot", icon: path.join(__dirname, "icon.ico"),
-    titleBarStyle: "hidden", titleBarOverlay: bar(light), webPreferences: prefs() });
+  const b = place("dk_win", 1480, 920);
+  main = new BrowserWindow({ ...b, minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0c0d10", title: "Trading Bot", icon: path.join(__dirname, "icon.ico"),
+    titleBarStyle: "hidden", titleBarOverlay: bar(), webPreferences: prefs() });
   guard(main); if (b.max) main.maximize(); load(main, "index.html");
   main.once("ready-to-show", () => { if (show) main.show(); });
   const keep = () => { if (main && !main.isMinimized() && !main.isFullScreen()) setKey("dk_win", JSON.stringify({ ...main.getNormalBounds(), max: main.isMaximized() })); };
@@ -81,7 +81,7 @@ function openMain(show = true) {
 }
 function openPop(view) {
   if (typeof view !== "string" || view.length > 120 || pops.size > 7) return;
-  const w = new BrowserWindow({ width: 1000, height: 700, minWidth: 520, minHeight: 360, backgroundColor: "#0a0f1e", title: "Trading Bot", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: bar(store.tb_theme === "light"), webPreferences: prefs() });
+  const w = new BrowserWindow({ width: 1000, height: 700, minWidth: 520, minHeight: 360, backgroundColor: "#0c0d10", title: "Trading Bot", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: bar(), webPreferences: prefs() });
   guard(w); pops.add(w); w.on("closed", () => pops.delete(w)); load(w, "index.html#pop=" + encodeURIComponent(view));
 }
 function toggleWidget(on = !widget) {
@@ -153,7 +153,6 @@ on("pop", (e, v) => openPop(v));
 on("widget", (e, v) => toggleWidget(v));
 on("open", (e, v) => { openMain(); if (v) main.webContents.send("go", v); });
 on("push", (e, o) => { if (!main || e.sender !== main.webContents) return; const same = last && last.eq === o.eq && last.next === o.next; last = o; if (widget) widget.webContents.send("push", o); if (main && o.title) main.setTitle(o.title); if (!same) menu(); });
-on("theme", (e, light) => BrowserWindow.getAllWindows().forEach(w => { try { w.setTitleBarOverlay(bar(light)); } catch (x) {} }));
 on("full", () => main && main.setFullScreen(!main.isFullScreen()));
 on("ontop", (e, v) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setAlwaysOnTop(!!v); });
 on("update-check", () => check(true)); on("update-install", install);

@@ -1,4 +1,4 @@
-// TB_STATE=<trading-bot/state> node new/test/daily.js   the reports of today's bot against the bot's own figures. Real records are only read, never copied into this repository.
+// TB_STATE=<trading-bot/state> node app/test/daily.js   the reports of today's bot against the bot's own figures. Real records are only read, never copied into this repository.
 const K = require("../core.js"), READ = require("../read.js"), assert = require("assert"), fs = require("fs"), path = require("path"), D = process.env.TB_STATE; if (!D) { console.log("skipped: no TB_STATE"); process.exit(0); }
 const rd = n => fs.readFileSync(path.join(D, n), "utf8"), S = JSON.parse(rd("app_stocks_live.json")), R = READ.daily({ S, csv: rd("fills_by_strategy_live.csv"), last: JSON.parse(rd("last_run.json")), now: Date.parse(S.updated) }), V = K.view(R), sum = (L, f) => L.reduce((s, x) => s + f(x), 0);
 assert.deepStrictEqual(V.bad, []); console.log("ok  shares and total are Alpaca's"); assert(Math.abs(V.total - K.cents(S.account.equity)) <= 1); assert.strictEqual(V.put + sum(V.lines, l => l.v), V.total);
