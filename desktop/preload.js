@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld("DKB", {
   version: boot.version, note0: boot.note, test: boot.test, packaged: boot.packaged,
   on: (ch, f) => { if (["store", "hidden", "go", "wake", "update", "push"].includes(ch)) (subs[ch] = subs[ch] || []).push(f); },
   notify: (t, b, v) => ipcRenderer.send("note", t, b, v), pop: v => ipcRenderer.send("pop", v), widget: v => ipcRenderer.send("widget", v), open: v => ipcRenderer.send("open", v),
-  push: o => ipcRenderer.send("push", o), full: () => ipcRenderer.send("full"), ontop: v => ipcRenderer.send("ontop", v),
+  push: o => ipcRenderer.send("push", o), full: v => ipcRenderer.send("full", v), idle: () => ipcRenderer.invoke("idle"), ontop: v => ipcRenderer.send("ontop", v),
   lab: () => ipcRenderer.send("lab"), hasLab: () => ipcRenderer.invoke("haslab"),
   updateState: () => ipcRenderer.invoke("update"), updateCheck: () => ipcRenderer.send("update-check"), updateInstall: () => ipcRenderer.send("update-install"),
   autostart: v => ipcRenderer.invoke("autostart", v), save: (n, t) => ipcRenderer.invoke("save", n, t), pdf: (n, h) => ipcRenderer.invoke("pdf", n, h) });

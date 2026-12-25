@@ -25,6 +25,10 @@ jobs:
           pids=(); for t in "live.js -" "device.js" "install.js" "screens.js - phone" "screens.js - pc" "screens.js - chart" "screens.js - sample"; do (node app/test/$t > "/tmp/${t// /_}.txt" 2>&1 || { tail -20 "/tmp/${t// /_}.txt"; echo "FAILED: $t"; exit 1; }) & pids+=($!); done
           for t in "pc live" "ph live"; do (node lab/test/run.js $t > "/tmp/lab-${t// /_}.txt" 2>&1 || { tail -20 "/tmp/lab-${t// /_}.txt"; echo "FAILED: lab $t"; exit 1; }) & pids+=($!); done
           bad=0; for i in "${pids[@]}"; do wait "$i" || bad=1; done; exit $bad
+      - name: The solar system, drawn without a graphics chip
+        run: |
+          export NODE_PATH=/tmp/pw/node_modules; bad=0
+          for pair in "play data" "size page"; do pids=(); for t in $pair; do (node app/test/solar.js - $t) & pids+=($!); done; for i in "${pids[@]}"; do wait "$i" || bad=1; done; done; exit $bad
   build:
     runs-on: windows-latest
     timeout-minutes: 30

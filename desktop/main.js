@@ -10,9 +10,9 @@ if (!app.requestSingleInstanceLock()) app.quit();
 
 const PAGE = path.join(__dirname, "page"), HOME = "app://tb/";
 // The only places this program may talk to. Alpaca's real-money address is not on the list, so it cannot reach that account.
-const HOSTS = ["https://api.github.com", "https://paper-api.alpaca.markets", "https://data.alpaca.markets", "wss://stream.data.alpaca.markets", "https://api.frankfurter.dev", "https://api.frankfurter.app"];
+const HOSTS = ["https://api.github.com", "https://paper-api.alpaca.markets", "https://data.alpaca.markets", "wss://stream.data.alpaca.markets", "https://api.frankfurter.dev", "https://api.frankfurter.app", "https://raw.githubusercontent.com"];
 const CSP = `default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${HOSTS.join(" ")}; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'`;
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json" };
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
@@ -153,7 +153,8 @@ on("pop", (e, v) => openPop(v));
 on("widget", (e, v) => toggleWidget(v));
 on("open", (e, v) => { openMain(); if (v) main.webContents.send("go", v); });
 on("push", (e, o) => { if (!main || e.sender !== main.webContents) return; const same = last && last.eq === o.eq && last.next === o.next; last = o; if (widget) widget.webContents.send("push", o); if (main && o.title) main.setTitle(o.title); if (!same) menu(); });
-on("full", () => main && main.setFullScreen(!main.isFullScreen()));
+on("full", (e, v) => main && main.setFullScreen(typeof v === "boolean" ? v : !main.isFullScreen()));
+handle("idle", () => main && main.isVisible() && main.isFocused() ? powerMonitor.getSystemIdleTime() : 0);      // seconds without mouse or keyboard, only while this window is in front
 on("ontop", (e, v) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) w.setAlwaysOnTop(!!v); });
 on("update-check", () => check(true)); on("update-install", install);
 on("lab", openLab); handle("haslab", () => !!app.getApplicationNameForProtocol("tradinglab://open"));
