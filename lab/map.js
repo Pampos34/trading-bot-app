@@ -1,20 +1,21 @@
-// LAB: where everything is. Five places and System, the same names on the phone and on the PC; every place has a few pages, some pages a few parts.
+// LAB: where everything is. Six places and System, the same names on the phone and on the PC; every place has a few pages, some pages a few parts.
 // A page is written as a path: "str/rank/day" = Strategies, Ranking, the day traders. The short names of older versions still lead to the right page.
 const MP = (() => {
   const { esc, it, few, F, put, model } = L, { mt, sec, fg, kv } = PT, PH = document.documentElement.classList.contains("ph");
   const PLACES = [
     ["over", "Overview", "How it is going", []],
-    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["chem", "Galaxy"], ["fams", "Families"], ["port", "Portfolios"]]],
+    ["gal", "Galaxy", "Every strategy is a star", []],
+    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["fams", "Families"], ["port", "Portfolios"]]],
     ["live", "Live", "What is bought and sold", PH ? [["tape", "Orders"], ["held", "Stocks"], ["wait", "Next opening"], ["day", "Day trading"]] : [["tape", "Orders and stocks"], ["day", "Day trading"]]],
     ["res", "Research", "What the Lab tries out", [["god", "Engine 2.0"], ["forge", "The Forge"], ["exp", "Experiments"], ["disc", "Discoveries"]]],
     ["test", "Tests", "What can be trusted", [["again", "The retest"], ["past", "Past tests"], ["exam", "The exam"], ["replay", "Day trading"]]],
     ["sys", "System", "Is everything running", [["state", "Status"], ["log", "Log"], ["rep", "Report"], ["data", "Data"], ["set", "Settings"]]]];
   const PARTS = { "res/exp": [["now", "Now"], ["win", "Daily winners"], ["by", "By strategy"], ["all", "All"]], "res/disc": [["disc", "Discoveries"], ["prom", "Promising"], ["shop", "Workshop"]], ...(PH ? { "live/day": [["now", "Now"], ["moves", "Moves"], ["hold", "Held"], ["near", "Near a buy"], ["days", "Days"]] } : {}) };
-  const OLD = { uni: "str/rank", acc: "str/rank", lead: "str/rank", chem: "str/chem", fams: "str/fams", team: "str/port", teams: "str/port", best: "str/rank/top", top: "str/rank/top", forge: "res/forge", made: "str/rank/lab", tape: "live/tape", wait: "live/wait", held: "live/held", day: "live/day", god: "res/god", exp: "res/exp", now: "res/exp/now", win: "res/exp/win", by: "res/exp/by", all: "res/exp/all", done: "res/exp/all", shop: "res/disc/shop", disc: "res/disc", log: "sys/log", act: "sys/log", again: "test/again", two: "test/exam", past: "test/past", map: "test/past", more: "sys/state", data: "sys/data", rep: "sys/rep", set: "sys/set" };
+  const OLD = { uni: "str/rank", acc: "str/rank", lead: "str/rank", chem: "gal", fams: "str/fams", team: "str/port", teams: "str/port", best: "str/rank/top", top: "str/rank/top", forge: "res/forge", made: "str/rank/lab", tape: "live/tape", wait: "live/wait", held: "live/held", day: "live/day", god: "res/god", exp: "res/exp", now: "res/exp/now", win: "res/exp/win", by: "res/exp/by", all: "res/exp/all", done: "res/exp/all", shop: "res/disc/shop", disc: "res/disc", log: "sys/log", act: "sys/log", again: "test/again", two: "test/exam", past: "test/past", map: "test/past", more: "sys/state", data: "sys/data", rep: "sys/rep", set: "sys/set" };
   const place = k => PLACES.find(p => p[0] === k), mem = {};
   // what a link means: a page { p, t, c }, a strategy { id, day } or an experiment { x }
   function read(v) {
-    v = String(v || "over"); const m = /^(\w+):(.+)$/.exec(v);
+    v = String(v || "over"); if (v === "str/chem") v = "gal"; const m = /^(\w+):(.+)$/.exec(v);
     if (m) { if (m[1] === "exp" && /^\d+$/.test(m[2])) return { x: +m[2] }; if (/^[A-Z]\d+/.test(m[2])) return { id: m[2].split("/")[0], day: m[1] === "day", past: m[1] === "past" }; v = m[1] === "exp" ? m[2] : m[1]; }
     let [p, t, c] = (v.includes("/") || place(v) ? v : OLD[v] || "").split("/"); const P = place(p); if (!P) return null; if (!PH && p === "live" && /^(held|wait)$/.test(t)) t = "tape";
     if (P[3].length) { t = P[3].some(q => q[0] === t) ? t : mem[p] || P[3][0][0]; mem[p] = t; } else t = "";
@@ -41,7 +42,7 @@ const MP = (() => {
   const replay = { draw(r) { r.innerHTML = `<div class="col w"></div>`; }, tick(r) { L.need("replay", 900); put(r.firstChild, DT.again()); } };
   const col = () => L.LS.getItem("lab_col") || "tot", over = { draw(r) { DK.open(r, { col, set: k => L.LS.setItem("lab_col", k), open: id => go("uni:" + id), strategy: (id, find) => `data-go="${find ? "disc" : "uni"}:${id}"`, exp: id => `data-go="exp:${id}"`, family: k => { RK.clear(); V.FLT.fam = k; go("str/rank/all"); }, link: { lead: 'data-go="str/rank/all"', exp: 'data-go="res/exp/now"', disc: 'data-go="res/disc/disc"', live: 'data-go="live/tape"' } }); }, tick(r) { DK.tick(r); } };
   const chem = { draw(r) { CH.draw(r); CH.open = (id, d) => go(id.startsWith("stock:") ? id : (d ? "day:" : "uni:") + id); }, tick(r) { CH.tick(r); } };
-  const PAGES = { over, "str/rank": RK.page, "str/chem": chem, "str/fams": RK.fams, "str/port": port, "res/god": GD.page, "res/forge": FO.page, "res/exp/now": work(""), "res/exp/win": work("win"), "res/exp/by": work("by"), "res/exp/all": work("all"), "res/disc/disc": box("dcl", finds), "res/disc/prom": box("dcl", proms), "res/disc/shop": work("shop"), "test/again": RT.page, "test/past": past, "test/exam": E2.page, "test/replay": replay, "sys/state": box("st1", state), "sys/log": work("log"), "sys/rep": box("st1", report), "sys/data": box("st1", data) };
+  const PAGES = { over, "str/rank": RK.page, gal: chem, "str/fams": RK.fams, "str/port": port, "res/god": GD.page, "res/forge": FO.page, "res/exp/now": work(""), "res/exp/win": work("win"), "res/exp/by": work("by"), "res/exp/all": work("all"), "res/disc/disc": box("dcl", finds), "res/disc/prom": box("dcl", proms), "res/disc/shop": work("shop"), "test/again": RT.page, "test/past": past, "test/exam": E2.page, "test/replay": replay, "sys/state": box("st1", state), "sys/log": work("log"), "sys/rep": box("st1", report), "sys/data": box("st1", data) };
   const page = (at, own) => { const k = [at.p, at.t, at.c].filter(Boolean).join("/"), j = at.p + "/" + at.t; return own[k] || own[j] || PAGES[k] || PAGES[j] || PAGES[at.p]; };
 
   // ---------- one search for everything: pages, strategies, day traders, portfolios, stocks ----------
