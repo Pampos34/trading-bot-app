@@ -4,6 +4,7 @@ let h = fs.readFileSync(path.join(UP, "index.html"), "utf8");
 const cut = re => { if (!re.test(h)) throw new Error("build-page: not found: " + re); h = h.replace(re, ""); };
 cut(/<!--web-->[\s\S]*?<!--\/web-->\n?/); cut(/<link rel="manifest"[^>]*>\n?/);
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, "app"), { recursive: true }); fs.writeFileSync(path.join(OUT, "index.html"), h);
+fs.cpSync(path.join(UP, "app", "solar"), path.join(OUT, "app", "solar"), { recursive: true });      // the solar system with its surfaces
 for (const [, f] of h.matchAll(/(?:src|href)="([^"]+)"/g)) fs.copyFileSync(path.join(UP, f), path.join(OUT, f));
 fs.copyFileSync(path.join(D, "src", "widget.html"), path.join(OUT, "widget.html"));
 console.log("page ready");
