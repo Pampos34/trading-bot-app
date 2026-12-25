@@ -67,7 +67,7 @@ const L = (() => {
   // what the research found stands in the same list as the 1,000: discoveries and ideas on trial, each with its own account
   const found = (B, A, T) => !B ? [] : [...B.rows.filter(q => !q.live), ...(B.trials || [])].map(q => { const id = "D" + q.id; return { id, v: 1, name: q.name, family: "new", kind: q.size ? "mix" : q.kind === "momentum" ? "ranking" : q.kind === "min" ? "day" : "signal", frame: q.tf || "Daily", status: "history", y: q.y, d: q.d, s: q.s, ey: q.ey, ed: q.ed, es: q.es, n: q.n, win: q.win, pf: q.pf, luck: q.luck, score: q.score, used: q.used, line: q.sp, market: q.in || "", method: "found by the research", found: 1, a: A[id] || (T[id] || {}).a || null }; });
   // the strategies of Engine 2.0 (god.json) too
-  const two = (g, A) => !g ? [] : Object.entries(g.strategies).map(([id, x]) => { const p = x.past || {}; return { id, v: 1, name: x.name, family: "new", kind: x.kind || "signal", frame: "Daily", status: "history", y: p.y20, d: p.d20, s: p.s20, ey: p.y25, line: p.c, market: "", method: "made by Engine 2.0", found: 1, a: A[id] || null }; });
+  const two = (g, A) => !g ? [] : Object.entries(g.strategies).filter(([id]) => /^X/.test(id)).map(([id, x]) => { const p = x.past || {}; return { id, v: 1, name: x.name, family: "new", kind: x.kind || "signal", frame: "Daily", status: "history", y: p.y20, d: p.d20, s: p.s20, ey: p.y25, line: p.c, market: "", method: "made by Engine 2.0", found: 1, a: A[id] || null }; });
   function model() {
     if (M && mv === ver) return M; mv = ver; const s = F.shadow, u = F.universe, A = {}, T = {}, old = M && M.u === u ? M : null; const parts = {};
     if (s) for (const r of s.rows) { const a = A[r[0]] = one(r), k = r[0].indexOf("/"); if (k > 0) (parts[r[0].slice(0, k)] ||= []).push(a); }
@@ -82,6 +82,7 @@ const L = (() => {
   // the S&P 500 since a day's morning (from the close before it)
   function spySince(day) { const e = F.equity; if (!e || !e.spy || !e.spy.length) return null; const S = e.spy; let b = null; for (const [d, p] of S) if (!day || d < day) b = p; b = b || S[0][1]; const n = px("SPY") || S[S.length - 1][1]; return { tot: 100 * (n / b - 1), day: px0("SPY") ? 100 * (n / px0("SPY") - 1) : 0 }; }
   const curve = a => {      // [[day, value]]: every close since the start, then now
+    if (a && a.hist) return a.hist.length || a.run ? [["start", a.start], ...a.hist, ...(a.hist.length && a.hist[a.hist.length - 1][0] >= ((F["day/day"] || {}).day || "9") ? [] : [["now", a.v]])] : [];      // a day trader brings its own closes
     const e = F.equity; if (!a || !e) return []; const add = id => (e.v[id] || []), ids = a.parts ? a.parts.map(p => p.id) : [a.id]; const out = []; e.days.forEach((d, i) => { let v = 0, k = 1; for (const id of ids) { const x = add(id)[i]; if (no(x)) { k = 0; break; } v += x; } if (k) out.push([d, v]); });
     if (out.length || a.since) out.unshift(["start", a.start]); if (F.shadow && F.shadow.mode === "open" && out.length) out.push(["now", a.v]); return out; };
   const rets = a => { const v = curve(a).map(q => q[1]), r = []; for (let i = 1; i < v.length; i++) r.push(v[i] / v[i - 1] - 1); return r; };
@@ -162,7 +163,7 @@ const L = (() => {
   }
   // a long list that draws only what is on the screen
   function long(el, n, rh, row, o = {}) {
-    if (!el._v) { el.innerHTML = `<div class="v0"><div class="v1"></div></div>`; el._v = { a: -1, z: -1 }; el.addEventListener("scroll", () => el._v.draw(), { passive: true }); }
+    if (!el._v) { el.innerHTML = `<div class="v0"><div class="v1"></div></div>`; el._v = { a: -1, z: -1 }; el.addEventListener("scroll", () => el._v && el._v.draw && el._v.draw(), { passive: true }); }
     const V = el._v, bx = el.firstChild, sc = o.page ? document.scrollingElement : el; bx.style.height = n * rh + "px";
     V.draw = (force) => { const top = o.page ? Math.max(0, -el.getBoundingClientRect().top) : el.scrollTop, h = o.page ? innerHeight : el.clientHeight, a = Math.max(0, (Math.floor(top / rh / 12) - 1) * 12), z = Math.min(n, (Math.ceil((top + h) / rh / 12) + 1) * 12);      // in blocks of 12, so that scrolling seldom draws
       if (!force && a === V.a && z === V.z) return; V.a = a; V.z = z; let s = ""; for (let i = a; i < z; i++) s += row(i); const k = bx.firstChild; k.style.transform = `translateY(${a * rh}px)`; if (k._h !== s) { k.innerHTML = s; k._h = s; } };

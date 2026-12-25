@@ -1,10 +1,9 @@
 // LAB: the first page of Research. The God Portfolio (Engine 2.0 picks everything in it by itself), what the engine does now, its newest strategies and its
-// exam. And the list of the 100 best that came out of the test. Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
+// exam. The 100 best of its test stand in the list of all strategies (list.js). Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
 const GD = (() => {
   const { esc, no, pc, dn, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
-  const U = { by: "live", all: 0, fast: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => PH ? `data-open="${id}"` : `data-go="acc:${id}"`, to = (ph, pcw) => PH ? `data-ch2="${ph}"` : `data-go="${pcw}"`;
+  const U = { all: 0, fast: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => `data-go="acc:${id}"`;
   const z = () => { need("god", 90); return F.god; }, acct = id => model().A[id] || null, S = id => ((F.god || {}).strategies || {})[id] || null, X = id => /^X\d+$/.test(id) ? S(id) : null, mix = id => ((F.god || {}).mixes || {})[id] || null;
-  const avg = A => A.length ? A.reduce((a, b) => a + b, 0) / A.length : null;
 
   // ---------- 1 the goal and 2 the portfolio ----------
   function hero(g) {
@@ -60,13 +59,13 @@ const GD = (() => {
   // ---------- 4 newest strategies ----------
   function newest(g) {
     const mem = new Set(g.god.members.map(m => m.id)), A = (g.god.next || []).filter(i => S(i) && !mem.has(i)).slice(0, 3);
-    return A.length ? sec("Next in line for a place", A.map(i => { const s = S(i), p = s.past || {}; return `<div class="gd-s" ${acct(i) ? at(i) : ""}><b>${esc(s.name)}</b>${p.c ? L.spark(p.c, 64, 22) : ""}<strong>${c(p.y, pc(p.y))}</strong></div>`; }).join("") + `<p class="mt">Profit a year since 2017 on old prices. The S&P 500 made ${pc((S(A[0]).past || {}).spy)}.</p>`, `<button class="mr" ${to("best", "best")}>The 100 best</button>`) : "";
+    return A.length ? sec("Next in line for a place", A.map(i => { const s = S(i), p = s.past || {}; return `<div class="gd-s" ${acct(i) ? at(i) : ""}><b>${esc(s.name)}</b>${p.c ? L.spark(p.c, 64, 22) : ""}<strong>${c(p.y, pc(p.y))}</strong></div>`; }).join("") + `<p class="mt">Profit a year since 2017 on old prices. The S&P 500 made ${pc((S(A[0]).past || {}).spy)}.</p>`, `<button class="mr" data-go="best">The 100 best</button>`) : "";
   }
   // ---------- 5 the exam ----------
   function exam() {
-    need("years", 300); const y = F.years, x = y && y.exam; if (!x) return y ? sec("The exam of the engine", mt("It is still running."), `<button class="mr" ${to("two", "two")}>Watch it</button>`) : "";
+    need("years", 300); const y = F.years, x = y && y.exam; if (!x) return y ? sec("The exam of the engine", mt("It is still running."), `<button class="mr" data-go="two">Watch it</button>`) : "";
     const R = [["Simple momentum", x.mom], ["God Portfolio", x.free, 1], ["Engine 2.0", x.two, no(x.free) ? 1 : 0], ["Engine before", x.today], ["S&P 500", x.spy]].filter(r => !no(r[1])).sort((a, b) => b[1] - a[1]), m = Math.max(...R.map(r => Math.abs(r[1])));
-    return sec("The exam: 2024 until today", `<div class="gd-e">${R.map(([k, v, me]) => `<div class="${me ? "me" : ""}"><span>${k}</span><u><i style="width:${(100 * Math.max(0, v) / m).toFixed(1)}%"></i></u><b>${pc(v)}</b></div>`).join("")}</div><p class="mt">Profit a year with costs, on years it had never seen, the average of ${few(x.of, "run")}. It was better than the engine before in ${x.won} of them.</p>`, `<button class="mr" ${to("two", "two")}>The whole test</button>`);
+    return sec("The exam: 2024 until today", `<div class="gd-e">${R.map(([k, v, me]) => `<div class="${me ? "me" : ""}"><span>${k}</span><u><i style="width:${(100 * Math.max(0, v) / m).toFixed(1)}%"></i></u><b>${pc(v)}</b></div>`).join("")}</div><p class="mt">Profit a year with costs, on years it had never seen, the average of ${few(x.of, "run")}. It was better than the engine before in ${x.won} of them.</p>`, `<button class="mr" data-go="two">The whole test</button>`);
   }
   const page = {
     draw(r) { r.innerHTML = `<div class="gd"><section id="g1"></section><div id="g3"></div><div id="g2"></div><div id="g4"></div></div>`; r._g = ""; r.onclick = e => { if (e.target.closest("[data-gl]")) { U.all = !U.all; page.tick(r); } if (e.target.closest("[data-gf]")) { U.fast = !U.fast; page.tick(r); } }; this.tick(r); },
@@ -74,19 +73,10 @@ const GD = (() => {
       put($("#g2", r), g ? holds(g) + second(g) + newest(g) : ""); put($("#g3", r), g ? now(g) : ""); put($("#g4", r), (g ? learned(g) : "") + exam()); }
   };
 
-  // ---------- the 100 best of the test ----------
-    const best = {
-    draw(r) { r.innerHTML = `<div class="gd gd-x"><div class="hl"><h1>The 100 best of the test</h1><p id="gh"></p></div><div class="${PH ? "cps" : "sg"} gd-t">${[["live", "Live result"], ["past", "Past profit"]].map(([k, t]) => `<button data-gb="${k}" class="${U.by === k ? "on" : ""}">${t}</button>`).join("")}</div><div id="gl"></div></div>`; r.onclick = e => { const b = e.target.closest("[data-gb]"); if (b) { U.by = b.dataset.gb; r.querySelectorAll("[data-gb]").forEach(q => q.classList.toggle("on", q === b)); best.tick(r); } }; this.tick(r); },
-    tick(r) { const g = z(), e = $("#gl", r); if (!e) return; if (!g || !(g.best || []).length) { put($("#gh", r), ""); return put(e, mt("They arrive here with their own live accounts as soon as the engine has moved to the test PC.")); }
-      const A = g.best.map(i => ({ i, s: S(i) || mix(i), a: acct(i) })).filter(q => q.s), run = A.filter(q => q.a && q.a.run), nm = A.filter(q => q.s.members).length, v = q => U.by === "live" ? q.a && q.a.run ? q.a.tot : -1e9 : q.s.past.y; A.sort((p, q) => v(q) - v(p) || q.s.past.y - p.s.past.y);
-      put($("#gh", r), `${it(A.length - nm)} strategies and ${it(nm)} combinations that Engine 2.0 made during its test. Each has its own $1,000 at live prices.${run.length ? ` ${it(run.filter(q => q.a.tot > 0).length)} of ${it(run.length)} are in profit, ${pc(avg(run.map(q => q.a.tot)), 2)} on average.` : ""}`);
-      put(e, `<div class="gd-q hd"><i></i><span>Name</span><span>Past, a year</span><span>Live</span></div>` + A.map((q, k) => { const p = q.s.past; return `<div class="gd-q" ${q.a ? at(q.i) : ""}><i>${k + 1}</i><div><b>${esc(q.s.name)}</b><small>${q.s.members ? few(q.s.members.length, "strategy").replace("strategys", "strategies") : "Strategy"} · deepest fall ${dn(Math.abs(p.dd))}</small></div><span>${c(p.y, pc(p.y))}</span><strong>${q.a && q.a.run ? c(q.a.tot, pc(q.a.tot, 2)) : "–"}</strong></div>`; }).join("") + `<p class="mt">Past: since 2017 on old prices with costs. The S&P 500 made ${pc((A[0].s.past || {}).spy)}. They were chosen because they did best there, so expect less live.</p>`); }
-  };
-
   // ---------- the sheet of one of them ----------
   const past = s => { const p = s.past || {}; return sec("Past test", fg([["Since 2017", c(p.y, pc(p.y)), "a year"], ["Deepest fall", dn(Math.abs(p.dd))], ["Since 2024", c(p.y24, pc(p.y24)), `S&P 500 ${pc(p.spy24)}`], ...(no(p.after) ? [] : [["After it was made", c(p.after, pc(p.after)), `S&P 500 ${pc(p.aspy)}`]])])); };
   const rule = id => { const s = S(id); return s ? why(id) + sec("The rule", `<dl class="wr">${s.words.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`) + (s.way ? sec("How it was made", `<p>${esc(L.cap(s.way))}, in the test of Engine 2.0.</p>`) : "") + past(s) : mt("Reading the sheet…"); };
   const inside = id => { const g = F.god, m = mix(id), M = (id === GOD || id === TWIN) && g ? parts(g, id === TWIN) : m ? m.members : null; return M ? sec("Its strategies", M.filter(q => q[1] > .005).map(([i, w]) => { const a = acct(i); return `<div class="gd-r" ${a ? at(i) : ""}><i class="k0"></i><b>${esc((S(i) || {}).name || i)}</b><span>${dn(100 * w)}</span><strong>${a && a.run ? c(a.tot, pc(a.tot, 2)) : "–"}</strong></div>`; }).join("")) + (m ? past(m) : "") + (!m && id !== GOD && id !== TWIN && !X(id) && S(id) ? why(id) : "") + (id === GOD && g.god.market ? sec("The market now", `<p>${esc(say(g.god.market))}</p>`) : "") : ""; };
   void kv; void ud;
-  return { parts, page, best, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
+  return { parts, page, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
 })();
