@@ -78,5 +78,6 @@ const GD = (() => {
   const rule = id => { const s = S(id); return s ? why(id) + sec("The rule", `<dl class="wr">${s.words.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`) + (s.way ? sec("How it was made", `<p>${esc(L.cap(s.way))}, in the test of Engine 2.0.</p>`) : "") + past(s) : mt("Reading the sheet…"); };
   const inside = id => { const g = F.god, m = mix(id), M = (id === GOD || id === TWIN) && g ? parts(g, id === TWIN) : m ? m.members : null; return M ? sec("Its strategies", M.filter(q => q[1] > .005).map(([i, w]) => { const a = acct(i); return `<div class="gd-r" ${a ? at(i) : ""}><i class="k0"></i><b>${esc((S(i) || {}).name || i)}</b><span>${dn(100 * w)}</span><strong>${a && a.run ? c(a.tot, pc(a.tot, 2)) : "–"}</strong></div>`; }).join("")) + (m ? past(m) : "") + (!m && id !== GOD && id !== TWIN && !X(id) && S(id) ? why(id) : "") + (id === GOD && g.god.market ? sec("The market now", `<p>${esc(say(g.god.market))}</p>`) : "") : ""; };
   void kv; void ud;
-  return { parts, page, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
+  const goal = () => { const a = acct(GOD); return a && a.run ? { n: a.days, of: DAYS, over: a.days >= DAYS } : null; };
+  return { goal, parts, page, runs: id => !!(acct(id) || {}).run, X, S, mix, rule, inside };
 })();

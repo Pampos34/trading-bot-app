@@ -8,34 +8,43 @@ const L = (() => {
   const no = v => v === null || v === undefined || !isFinite(v), mi = t => String(t).replace("-", "−");
   const pc = (v, d = 1) => no(v) ? "–" : !+(+v).toFixed(d) ? (0).toFixed(d) + "%" : (v > 0 ? "+" : "") + mi(Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(d)) + "%";
   const p0 = v => no(v) ? "–" : pc(Math.round(v) || 0, 0), dn = v => no(v) ? "–" : mi((+v).toFixed(0)) + "%", nf = (v, d = 2) => no(v) ? "–" : mi((+(+v).toFixed(d) || 0).toFixed(d)), it = v => no(v) ? "–" : mi(Math.round(v).toLocaleString("en-US"));
-  const us = (v, d = 2) => no(v) ? "–" : (v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }), ud = (v, d = 2) => no(v) ? "–" : (v > 0 ? "+" : "") + us(v, d);
+  const us = (v, d = 2) => no(v) ? "–" : (v < 0 && Math.abs(v) >= .5 / 10 ** d ? "−" : "") + "$" + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }), ud = (v, d = 2) => no(v) ? "–" : (v >= .5 / 10 ** d ? "+" : "") + us(v, d);
   const cl = v => no(v) || Math.abs(v) < 5e-3 ? "" : v > 0 ? "up" : "dn", c = (v, t) => `<b class="${cl(v)}">${t}</b>`, few = (n, w) => `${it(n)} ${w}${n === 1 ? "" : "s"}`;
   const hm = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), hms = t => new Date(t * 1000).toLocaleTimeString("en-GB"), dm = d => new Date(typeof d === "string" ? d.slice(0, 10) + "T12:00Z" : d * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), dy = d => new Date(typeof d === "string" ? d.slice(0, 10) + "T12:00Z" : d * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   const when = t => Date.now() / 1000 - t < 72000 ? hm(t) : dm(t), age = t => { const s = Date.now() / 1000 - t; return s < 90 ? `${Math.max(1, Math.round(s))} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`; };
   const cap = t => t ? t[0].toUpperCase() + t.slice(1) : "";
 
+  // found strategies are named after everything that was tried on them. In lists: what it began with and how many changes followed; the page of a strategy shows the whole name
+  function brief(n) {
+    n = String(n || ""); if (n.length <= 44 || !/ · |^(Pair|Team|Bot plus) \d+: | \(child\)/.test(n)) return n; const m = /^(?:Pair|Team|Bot plus) \d+: (.*)$/.exec(n), one = s => { const [a, ...b] = s.replace(/( \(child\))+/g, "").split(" · "), P = a.split(" and "), h = a.length > 56 || m ? P[0].replace(m ? /, (500 biggest stocks|100 most traded|smaller stocks)/ : "", "") : a; return h + (!m && h !== a && P.length > 1 ? ` and ${P.length - 1} more` : "") + (b.length && !m ? `, ${b.length} ${b.length > 1 ? "changes" : "change"}` : ""); };
+    if (!m) return one(n); const A = m[1].split(" + "), x = /^(\d+) more$/.exec(A[A.length - 1]), k = A.length - 1 + (x ? +x[1] - 1 : 0); return n.slice(0, n.indexOf(": ") + 2) + one(A[0]) + (k === 1 && !x ? ` and ${one(A[1])}` : k > 0 ? ` with ${k} other${k > 1 ? "s" : ""}` : "");
+  }
+  // the lead over the S&P 500 counts from half a hundredth of a percent, the same on every page
+  const lead = v => no(v) ? null : Math.abs(v) <= .005 ? 0 : v;
+
   // ---------- the result files ----------
   const F = {}, at = {}, tag = {}, busy = {}, bad = {}, subs = []; let ver = 0, fault = "", calls = { github: 0, alpaca: 0 };
   const tell = k => { ver++; subs.forEach(f => f(k)); };
   const db = new Promise(ok => { try { const q = indexedDB.open("lab", 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); } catch (e) { ok(null); } });
-  const keep = async (k, v) => { const d = await db; if (d) try { d.transaction("f", "readwrite").objectStore("f").put(v, k); } catch (e) {} };
+  // a file and its mark at GitHub are stored together or not at all: with the mark an unchanged file costs nothing at the next start (304)
+  const keep = async (k, v, mark) => { const d = await db; if (d) try { const s = d.transaction("f", "readwrite").objectStore("f"); s.put(v, k); if (mark !== undefined) s.put(mark, "tag " + k); } catch (e) {} };
   const kept = async k => { const d = await db; return d ? new Promise(ok => { const q = d.transaction("f").objectStore("f").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }) : null; };
   async function need(k, old = 600) {
     if (busy[k] || at[k] && Date.now() - at[k] < old * 1000) return F[k];
     const o = cfg(); if (!o.token) return; busy[k] = 1;
-    if (F[k] === undefined) { const v = await kept(k); if (v) { F[k] = v; tell(k); } }
+    if (F[k] === undefined) { const v = await kept(k); if (v) { F[k] = v; tag[k] ||= await kept("tag " + k); tell(k); } }
     try {
       calls.github++;
       const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k.replace(/^day\//, "")}.json?ref=${k.startsWith("day/") ? "lab-day" : "lab-data"}`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
       if (r.status === 304) { at[k] = Date.now(); fault = ""; }
-      else if (r.ok) { F[k] = await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k]); tell(k); }
+      else if (r.ok) { F[k] = await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k], tag[k]); tell(k); }
       else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; if (k === "day/day") at[k] = Date.now() + 6e4; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
   // a file that is read once and not kept as a whole: the caller takes out what it needs
   async function once(k) { const o = cfg(); calls.github++; const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k}.json?ref=lab-data`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" }); if (!r.ok) throw new Error("GitHub answered " + r.status); return r.json(); }
-  const pull = () => { need("shadow", 60); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); need("god", 300); };
+  const pull = () => { need("shadow", open() ? 60 : 240); need("universe", 900); need("equity", 900); need("status", 60); need("board", 480); need("fair", 900); need("day/day", hot() ? 4 : 120); need("god", 300); };
   // the day trading page wants its news at once: an unchanged file costs nothing at GitHub (304)
   let hotAt = 0; const hot = () => Date.now() - hotAt < 3000 && open(); setInterval(() => { if (!quiet() && hot()) need("day/day", 2); }, 2500);
 
@@ -183,6 +192,6 @@ const L = (() => {
   const forget = async () => { KEYS.forEach(k => LS.removeItem(k)); const d = await db; if (d) d.transaction("f", "readwrite").objectStore("f").clear(); location.reload(); };
 
   const start = () => { pull(); setInterval(() => { if (!quiet()) pull(); }, 5000); setInterval(tick, 1000); document.addEventListener("visibilitychange", () => { if (!quiet()) { pull(); wide = 0; tick(); } }); };
-  return { LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, once, keep, kept, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
+  return { brief, lead, LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, once, keep, kept, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
     get ver() { return ver; }, get fault() { return fault; }, get live() { return { at: liveAt, err: liveErr, on: keys() && open() }; } };
 })();

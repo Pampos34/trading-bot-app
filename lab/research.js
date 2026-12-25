@@ -10,14 +10,14 @@ const RS = (() => {
   const part = r => { const f = r.total ? r.done / r.total : 0, t = off() ? 0 : Math.max(0, now() - S().t); return Math.min(.97, f + (1 - f) * .9 * (1 - Math.exp(-t / Math.max(r.left || 60, 8)))); };
   const left = r => { const s = (r.left || 0) - (off() ? 0 : now() - S().t); return !r.left ? "" : s < 8 ? "nearly done" : `about ${s < 90 ? Math.round(s) + " s" : Math.round(s / 60) + " min"} left`; };
   const run = (long) => { const s = S(); if (!s) return mt("The research engine has not reported yet."); if (!s.running.length) return mt((s.other || []).length ? cap(s.other[0].text) + "." : s.state === "resting" ? "Today's experiments are done. It goes on tomorrow." : "Choosing the next experiment.");
-    return s.running.map(r => `<div class="ru"><b>${esc(r.title)}</b>${long ? `<p>${esc(r.why)}</p>` : ""}<i class="pb"><u data-pr="${r.id}" style="width:${(100 * part(r)).toFixed(1)}%"></u></i><div class="ru2"><span>${esc(r.text)}${r.total > 1 ? `, ${it(r.done)} of ${it(r.total)}` : ""}</span><span data-lf="${r.id}">${left(r)}</span></div></div>`).join(""); };
+    return s.running.map(r => `<div class="ru"><b>${esc(L.brief(r.title))}</b>${long ? `<p>${esc(r.why)}</p>` : ""}<i class="pb"><u data-pr="${r.id}" style="width:${(100 * part(r)).toFixed(1)}%"></u></i><div class="ru2"><span>${esc(r.text)}${r.total > 1 ? `, ${it(r.done)} of ${it(r.total)}` : ""}</span><span data-lf="${r.id}">${left(r)}</span></div></div>`).join(""); };
   const prog = b => { const s = S(); if (!s) return; for (const r of s.running) { const u = $(`[data-pr="${r.id}"]`, b), t = $(`[data-lf="${r.id}"]`, b); if (u) u.style.width = (100 * part(r)).toFixed(1) + "%"; if (t) t.textContent = left(r); } };
 
   // ---------- the parts ----------
   // the last 48 hours, one bar per hour
   const hours = (h = 84) => { const s = S(); if (!s) return mt("No figures yet."); const H = s.hours.slice().reverse(), m = Math.max(4, ...H.map(q => q[0])), n = H.length, at = i => hm(s.t - (n - i) * 3600);
     return `<div class="hr" style="height:${h}px">${H.map(([a, y], i) => `<div data-tip="${at(i)} to ${at(i + 1)}: ${few(a, "experiment")}, ${y} better"><i style="height:${a ? Math.max(3, 100 * a / m).toFixed(1) : 0}%"><u style="height:${a ? (100 * y / a).toFixed(1) : 0}%"></u></i></div>`).join("")}</div><div class="hx">${[0, 12, 24, 36].map(i => `<span>${i === 0 ? "2 days ago" : at(i)}</span>`).join("")}<span>now</span></div>`; };
-  const trial = q => { return `<div class="tr0" ${toD(q.head || q.id)}><div><b>${esc(q.now || q.name)}</b><span>${PT.pts((q.fair || {}).lead, "spy")}</span></div><div class="ru2"><span>${esc(PT.shopOf(q.id))}</span><span>${q.n && !no(q.up) ? `${it(q.up)} of ${it(q.n)} helped` : ""}</span></div></div>`; };
+  const trial = q => { return `<div class="tr0" ${toD(q.head || q.id)}><div><b>${esc(L.brief(q.now || q.name))}</b><span>${PT.pts((q.fair || {}).lead, "spy")}</span></div><div class="ru2"><span>${esc(PT.shopOf(q.id))}</span><span>${q.n && !no(q.up) ? `${it(q.up)} of ${it(q.n)} helped` : ""}</span></div></div>`; };
 
   // ---------- one list of everything: every finished experiment, and what the accounts did ----------
   const KS = { yes: "y1", no: "n1", maybe: "m1", find: "g1", proven: "g2", trial: "t1", fell: "x1", fault: "x1" }, sign = k => `<span class="rs ${KS[k] || "o1"}"><i></i></span>`, RK = { supported: "yes", unclear: "maybe", rejected: "no", failed: "fault" };
@@ -35,7 +35,7 @@ const RS = (() => {
   }
   const line = e => { if (e.day) return `<div class="dyh"><b>${e.day}</b><span>${[e.n ? few(e.n, "experiment") : "", e.n ? `${e.y} better` : "", e.o ? `${it(e.o)} other` : ""].filter(Boolean).join(", ")}</span></div>`;
     const m = e.n && VS.exec(e.x), tx = m ? m[1] : e.x, u = m ? `<em><s>${pc(+m[4], 0)}</s>${pc(+m[2], 0)}<small>a year</small></em><em><s>${dn(-m[5])}</s>${dn(-m[3])}<small>drop</small></em>` : "";
-    return `<div class="ln0"${e.e ? " " + toX(e.e) : ""}><time>${hm(e.t)}</time>${sign(e.k)}<div><b>${esc(e.n || V.EVT[e.k] || e.k)}</b><p>${e.n ? `${e.hard && e.k === "yes" ? "Passed" : TXT[e.k] || V.EVT[e.k]}. ` : ""}${esc(tx)}${m ? "." : ""}</p></div>${u}</div>`; };
+    return `<div class="ln0"${e.e ? " " + toX(e.e) : ""}><time>${hm(e.t)}</time>${sign(e.k)}<div><b>${esc(L.brief(e.n) || V.EVT[e.k] || e.k)}</b><p>${e.n ? `${e.hard && e.k === "yes" ? "Passed" : TXT[e.k] || V.EVT[e.k]}. ` : ""}${esc(tx)}${m ? "." : ""}</p></div>${u}</div>`; };
 
   // ---------- the best team of 3, and whether the way of choosing it works ----------
   const team3 = () => { L.need("practice", 1800); const q = F.practice; if (!q) return "";
