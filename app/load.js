@@ -10,7 +10,8 @@
   const store = async (k, v) => { if (PC) return LS.setItem("dk_c_" + k, JSON.stringify(v)); try { const c = await caches.open("bot2-data"); await c.put("https://local/" + k, new Response(JSON.stringify(v))); } catch (e) {} }, load = async k => { if (PC) try { return JSON.parse(get("dk_c_" + k) || "null"); } catch (e) { return null; } try { const c = await caches.open("bot2-data"), r = await c.match("https://local/" + k); return r ? await r.json() : null; } catch (e) { return null; } };
   const once = async (k, every, f) => { const b = busy[k] = busy[k] || { at: 0, on: false }; if (b.on || Date.now() - b.at < every) return; b.on = true; try { await f(); b.at = Date.now(); } catch (e) { b.at = Date.now() - every + Math.min(every, 15000); if (k === "files" || k === "reports" && !root.LOAD.R) S.err = /fetch/i.test(e.message) ? "No internet connection" : e.message; else S.note = k + ": " + e.message; } finally { b.on = false; } };
   // ---------- GitHub ----------
-  async function gh(path, opt = {}) { const c = cfg(), r = await fetch(`https://api.github.com/repos/${c.repo}/${path}`, { cache: "no-store", ...opt, headers: { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", ...(opt.headers || {}) } }); return r; }
+  let rest = 0; async function gh(path, opt = {}) { if (Date.now() < rest) throw new Error(LIMIT()); const c = cfg(), r = await fetch(`https://api.github.com/repos/${c.repo}/${path}`, { cache: "no-store", ...opt, headers: { Authorization: "Bearer " + c.token, Accept: "application/vnd.github+json", ...(opt.headers || {}) } }); if (r.status === 429 || r.status === 403 && (r.headers.get("retry-after") || r.headers.get("x-ratelimit-remaining") === "0")) { const s = +r.headers.get("retry-after") || +r.headers.get("x-ratelimit-reset") - Date.now() / 1000; rest = Date.now() + Math.min(3600, Math.max(60, s || 60)) * 1000; throw new Error(LIMIT()); } return r; }
+  const LIMIT = () => `GitHub asks for a pause until ${new Date(rest).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;      // too many questions in an hour: asking on would only make it longer
   async function files() {
     const r = await gh(`git/trees/${BRANCH}?recursive=1`, { headers: etag.tree ? { "If-None-Match": etag.tree } : {} }); if (r.status === 304) { S.err = ""; return; }
     if (!r.ok) throw new Error(r.status === 401 ? "The GitHub key is not valid any more" : r.status === 404 ? "Bot 2.0 has not written anything yet" : "GitHub answers " + r.status);
@@ -65,7 +66,7 @@
   function prices(closes, today) {
     const out = { ...S.px }, now = Date.now(), open = trading(); Object.entries(closes).forEach(([s, L]) => {
       const d = Object.keys(L).filter(x => x <= today).sort().pop(); if (!d) return; const at = S.px[s] > 0 ? NY(S.pxAt[s] || 0) : "", end = (bell(Date.parse(d + "T17:00:00Z") / 1000) + CORE.session(d)) * 1000;
-      if (at < d || (at > d ? now < bell(now / 1000) * 1000 || !CORE.session(at) : !open && (d < NY(now) || S.closesAt > end + 17 * 6e4))) out[s] = L[d]; }); return out;
+      if (at < d || (at > d ? now < bell(now / 1000) * 1000 || !CORE.session(at) : d < NY(now) || !open && (S.closesAt > end + 17 * 6e4))) out[s] = L[d]; }); return out;
   }
   function stream() {      // every trade of the held stocks, the moment it happens (30 stocks at most on the free plan)
     const syms = held().slice(0, 30), key = [...syms].sort().join(); if (!hasKeys() || !syms.length || !on() || !trading()) { if (ws) { const w = ws; ws = null; wsOn = false; w.close(); } return; }

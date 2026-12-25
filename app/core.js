@@ -77,8 +77,8 @@
     const key = f => f.leg + "|" + f.symbol, L = lots(fills, key), T = by(fills.filter(f => f.day === day), key);
     return legs.map(l => {
       const P = positions.filter(p => p.leg === l.id), mine = k => k.startsWith(l.id + "|"), open = c(sum(P, p => p.qty * (p.price - p.entry))), sold = c(sum(Object.entries(L).filter(([k]) => mine(k)), ([, p]) => p.sold)), start = c(book[l.id].start), stocks = c(sum(P, p => p.qty * p.price)), cash = c(book[l.id].cash), worth = stocks + cash;
-      const M = [...P.map(p => moved(p.qty, p.price, p.prev, T[key(p)])), ...Object.keys(T).filter(k => mine(k) && !P.some(p => key(p) === k)).map(k => moved(0, 0, prev[k.split("|")[1]], T[k]))], exact = M.includes(null) ? null : sum(M, m => m.usd), dayUsd = exact === null ? null : c(exact), near = P.map(togo).filter(x => x !== null);
-      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, l.paid ? c(l.paid) : start), stocks, cash, worth, day: dayUsd, exact, dayPct: dayUsd === null ? null : pct(dayUsd, worth - dayUsd), near: near.length ? Math.min(...near) : null };
+      const M = [...P.map(p => moved(p.qty, p.price, p.prev, T[key(p)])), ...Object.keys(T).filter(k => mine(k) && !P.some(p => key(p) === k)).map(k => moved(0, 0, prev[k.split("|")[1]], T[k]))], exact = M.includes(null) ? null : sum(M, m => m.usd), from = l.places || exact === null ? worth - c(exact || 0) : c(sum(M, m => m.base)), dayUsd = exact === null ? null : c(exact), near = P.map(togo).filter(x => x !== null);
+      return { ...l, n: P.length, free: Math.max(0, l.places - P.length), start, open, sold, res: open + sold, resPct: pct(open + sold, l.paid ? c(l.paid) : start), stocks, cash, worth, day: dayUsd, exact, dayPct: dayUsd === null ? null : pct(dayUsd, from), near: near.length ? Math.min(...near) : null };
     });
   }
 
@@ -155,10 +155,18 @@
   const bucket = (time, minutes, bell) => { const o = bell(time); return o + Math.floor((time - o) / (minutes * 60)) * minutes * 60; };
   function candles(L, minutes, bell) { const out = []; L.forEach(b => { const t = bucket(b.time, minutes, bell), q = out[out.length - 1]; if (q && q.time === t) { q.high = Math.max(q.high, b.high); q.low = Math.min(q.low, b.low); q.close = b.close; } else out.push({ ...b, time: t }); }); return out; }
 
-  // The exchange closes at 16:00 in New York, and at 13:00 on the day after Thanksgiving, on 24 December and on 3 July. In seconds after the opening bell.
+  // The days of a year on which the exchange in New York stays closed. A holiday on a Sunday moves to Monday, one on a Saturday to Friday (New Year's Day then has no free day).
+  const FREE = {}; function holidays(y) {
+    if (FREE[y]) return FREE[y]; const iso = t => new Date(t).toISOString().slice(0, 10), at = (m, d) => Date.UTC(y, m - 1, d, 12), day = 864e5, L = [], nth = (m, w, n) => { const t = at(m, 1); return t + ((w - new Date(t).getUTCDay() + 7) % 7 + 7 * (n - 1)) * day; };
+    [[1, 1], [6, 19], [7, 4], [12, 25]].forEach(([m, d]) => { const t = at(m, d), w = new Date(t).getUTCDay(); if (w === 0) L.push(t + day); else if (w === 6) { if (m > 1) L.push(t - day); } else L.push(t); });
+    L.push(nth(1, 1, 3), nth(2, 1, 3), nth(9, 1, 1), nth(11, 4, 4)); { const t = at(5, 31); L.push(t - (new Date(t).getUTCDay() + 6) % 7 * day); }
+    const a = y % 19, b = Math.floor(y / 100), c1 = y % 100, h = (19 * a + b - (b >> 2) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c1 >> 2) - h - c1 % 4) % 7, q = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114; L.push(at(Math.floor(q / 31), q % 31 + 1) - 2 * day);      // Good Friday
+    return FREE[y] = L.map(iso);
+  }
+  // The exchange closes at 16:00 in New York, and at 13:00 on the day after Thanksgiving, on 24 December and on 3 July. In seconds after the opening bell, 0 on a day without trading.
   function session(d) {
     const w = new Date(d + "T12:00:00Z").getUTCDay(), md = d.slice(5), n = +d.slice(8), half = md === "12-24" && w > 0 && w < 5 || md === "07-03" && w > 0 && w < 5 || d.slice(5, 7) === "11" && w === 5 && n >= 23 && n <= 29;
-    return w % 6 === 0 ? 0 : half ? 12600 : 23400;
+    return w % 6 === 0 || holidays(+d.slice(0, 4)).includes(d) ? 0 : half ? 12600 : 23400;
   }
   // What the account was worth inside the days: cash and shares after every order, at the last price before each moment.
   // bars: { symbol: { start in seconds: price at the end of that small candle } }, small: its minutes, step: minutes between two points, SPY is the clock.
