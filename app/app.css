@@ -1,4 +1,4 @@
-:root { --bg:#0c0d10; --card:#15171c; --line:#262a32; --ink:#f3f4f6; --dim:#a0a6b1; --up:#4cd6a0; --dn:#ff8578; --act:#8ab8ff; --warn:#ffd45e; --track:#23324a; }
+:root { color-scheme:dark; --bg:#0c0d10; --card:#15171c; --line:#262a32; --ink:#f3f4f6; --dim:#a0a6b1; --up:#4cd6a0; --dn:#ff8578; --act:#8ab8ff; --warn:#ffd45e; --track:#23324a; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html { scroll-padding-bottom:120px; }
 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 Geist,"Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
@@ -39,3 +39,5 @@ nav button { min-width:0; min-height:50px; display:flex; flex-direction:column; 
 .ask { width:min(420px,calc(100vw - 40px)); border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--ink); padding:20px; } .ask::backdrop { background:#000a; } .ask p { margin:10px 0 20px; } .ask > div { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .btn:disabled { opacity:.45; cursor:default; }
 /* the Windows program: a strip on top that moves the window, next to Windows' own buttons */
 .win main { padding-top:36px; } .win::before { content:""; position:fixed; z-index:6; top:0; left:0; right:0; height:36px; background:var(--bg); -webkit-app-region:drag; }
+.kv + .row { margin-top:14px; }
+* { scrollbar-color:#3a404c transparent; }
