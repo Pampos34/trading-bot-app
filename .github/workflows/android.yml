@@ -58,6 +58,7 @@ jobs:
         if: "!cancelled() && steps.phone.outcome != 'skipped'"
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
           adb shell pm clear gr.tradebot.app; adb shell pm clear gr.tradebot.lab; NODE_PATH=/tmp/pw/node_modules timeout 420 node android-lab/test.js .
       - name: Keep the test pictures (made-up data) on the side branch android-test
         if: always() && hashFiles('android/shots/*.png') != ''
