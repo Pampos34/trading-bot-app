@@ -3,7 +3,7 @@
 name: windows-app
 on:
   push:
-    paths: ["desktop/**", "lab/**", "index.html", ".github/workflows/windows.yml"]
+    paths: ["desktop/**", "lab/**", "app/**", "index.html", ".github/workflows/windows.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,6 +11,19 @@ concurrency:
   group: windows-app-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  app:      # the numbers, the pages on phone and wide screens, the connection, the settings: all with made-up data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-audit --no-fund --silent --prefix /tmp/pw playwright@1.63.0 && /tmp/pw/node_modules/.bin/playwright install --with-deps chromium > /dev/null
+      - run: |
+          export NODE_PATH=/tmp/pw/node_modules; node app/test/core.js && node app/test/read.js || exit 1
+          pids=(); for t in "live.js -" "device.js" "install.js" "screens.js - phone" "screens.js - pc" "screens.js - chart" "screens.js - sample"; do (node app/test/$t > "/tmp/${t// /_}.txt" 2>&1 || { tail -20 "/tmp/${t// /_}.txt"; echo "FAILED: $t"; exit 1; }) & pids+=($!); done
+          bad=0; for i in "${pids[@]}"; do wait "$i" || bad=1; done; exit $bad
   build:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -47,22 +60,8 @@ jobs:
         timeout-minutes: 5
         run: node lab/test.js
       - name: Test the installed program
-        timeout-minutes: 14
-        run: |
-          # independent parts at the same time; every part must pass
-          # two halves, so the small test computer is not overloaded and clicks arrive in time
-          bad=0
-          for half in "live light,closed small,nokeys clicks" "offline,first laptop cook cook2,cook3"; do
-            pids=(); names=()
-            for part in $half; do
-              node test/run.js "$part" > "test-$part.txt" 2>&1 & pids+=($!); names+=("$part")
-            done
-            for i in "${!pids[@]}"; do
-              wait "${pids[$i]}" || { bad=1; echo "FAILED: ${names[$i]}"; }
-              echo "== ${names[$i]}"; cat "test-${names[$i]}.txt"
-            done
-          done
-          exit $bad
+        timeout-minutes: 6
+        run: node test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -75,7 +74,7 @@ jobs:
             desktop/dist-lab/lab.yml
             desktop/shots
   publish:
-    needs: build
+    needs: [app, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
