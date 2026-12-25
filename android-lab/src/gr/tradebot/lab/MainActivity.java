@@ -1,0 +1,122 @@
+package gr.tradebot.lab;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+/** The Lab on the phone: its own pages in its own app. It reads results and prices; it has no way to send an order. */
+public class MainActivity extends Activity {
+    private static final String HOST = "pampos34.github.io", ROOT = "/trading-bot-app/lab/";
+    private WebView web;
+
+    private static boolean ours(Uri u) {
+        return u != null && "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(ROOT);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        int bg = Color.rgb(10, 14, 18);
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        web = new WebView(this);
+        web.setBackgroundColor(bg);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "LABAPP");
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (ours(u)) return false;
+                if ("https".equals(u.getScheme()) && r.hasGesture()) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    } catch (Exception ignored) {
+                        // no browser on the phone
+                    }
+                }
+                return true;                              // no other page ever opens inside the app
+            }
+        });
+        setContentView(web, new ViewGroup.LayoutParams(-1, -1));
+        if (b == null || web.restoreState(b) == null) web.loadUrl("https://" + HOST + ROOT);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        web.saveState(b);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        web.onPause();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent d) {
+        String v = code == 7 && result == RESULT_OK && d != null ? d.getStringExtra("settings") : null;
+        answer(v, "The Trading Bot app did not share its connection.");
+    }
+
+    private void answer(String settings, String fault) {
+        web.evaluateJavascript("window.labFromBot&&labFromBot(" + (settings == null ? "null," + JSONObject.quote(fault) : JSONObject.quote(settings)) + ")", null);
+    }
+
+    /** What the page may ask the phone to do. Only our own page is ever loaded here. */
+    private final class Bridge {
+        /** Asks the Trading Bot app on this phone. That app shows its own question; Android lets only apps with the same signature ask. */
+        @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public void fromBot() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent("gr.tradebot.SHARE").setClassName("gr.tradebot.app", "gr.tradebot.app.Share"), 7);
+                } catch (Exception e) {
+                    answer(null, "Install the new version of the Trading Bot app first, or use the code below.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+    }
+}
