@@ -102,4 +102,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp out/dist-lab/Lab-Setup.exe out/dist-lab/lab.yml out/dist/; cd out/dist
-          gh release create "v1.0.${{ github.run_number }}" TradingBot-Setup.exe TradingBot-Setup.exe.blockmap latest.yml Lab-Setup.exe lab.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Trading Bot for Windows 1.0.${{ github.run_number }}" --notes "TradingBot-Setup.exe is the Trading Bot program, Lab-Setup.exe is the Lab. Installed programs update themselves."
+          gh release create "v1.0.${{ github.run_number }}" TradingBot-Setup.exe TradingBot-Setup.exe.blockmap latest.yml Lab-Setup.exe lab.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Helios and Andromeda for Windows 1.0.${{ github.run_number }}" --notes "TradingBot-Setup.exe is Helios (trading), Lab-Setup.exe is Andromeda (the Lab). Installed programs update themselves."

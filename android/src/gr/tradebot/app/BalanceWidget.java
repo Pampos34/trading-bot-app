@@ -50,7 +50,7 @@ public class BalanceWidget extends AppWidgetProvider {
         String total = p.getString("w_total", null), today = p.getString("w_today", ""), all = p.getString("w_all", ""), near = p.getString("w_near", "");
         long at = p.getLong("w_at", 0);
         boolean day = !today.isEmpty(), big = layout == R.layout.widget_big;
-        v.setTextViewText(R.id.value, total == null ? "Trading Bot" : total);
+        v.setTextViewText(R.id.value, total == null ? "Helios" : total);
         v.setTextViewText(R.id.change, total == null ? "Open the app once" : day ? "today  " + today : "all time  " + all);
         v.setTextColor(R.id.change, total == null ? 0xFFA0A6B1 : colour(p.getInt(day ? "w_t" : "w_a", 0)));
         v.setTextViewText(R.id.when, note != null ? note : total == null ? "" : (p.getBoolean("w_real", false) ? "Real money" : "Practice") + (at > 0 ? ", " + new SimpleDateFormat("EEE HH:mm", Locale.UK).format(new Date(at)) : ""));

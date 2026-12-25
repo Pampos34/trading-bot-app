@@ -172,7 +172,7 @@ public class CheckJob extends JobService {
 
     static void show(Context c, int id, String title, String text, String[] buttons, String[] views) {
         channel(c);
-        Notification.Builder n = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_note).setColor(0xFF4CD6A0).setContentTitle(title)
+        Notification.Builder n = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_note).setColor(0xFFFFA23A).setContentTitle(title)
                 .setContentText(text.split("\n")[0]).setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true)
                 .setContentIntent(MainActivity.open(c, views[0], id * 10));
         for (int i = 0; i < buttons.length; i++)

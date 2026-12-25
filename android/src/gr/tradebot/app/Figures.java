@@ -106,7 +106,7 @@ final class Figures {
         if (t.startsWith("Sold ") && res > 0 && w.length > 1) return w[0] + " " + w[1] + ": " + t.substring(res + 3);
         if ((t.startsWith("Bought ") || t.startsWith("Sold ")) && at > 0) return t.substring(0, at);
         if (t.contains("away from its sale") && par > 0) return t.substring(0, par);
-        return t.contains(":") ? t.substring(0, t.indexOf(":")) : "Trading Bot";
+        return t.contains(":") ? t.substring(0, t.indexOf(":")) : "Helios";
     }
 
     /** The stock a sentence is about, or null. */

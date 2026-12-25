@@ -2,7 +2,7 @@
   "name": "trading-bot-desktop",
   "productName": "Trading Bot",
   "version": "1.0.0",
-  "description": "Trading Bot for Windows",
+  "description": "Helios for Windows",
   "author": "Trading Bot",
   "license": "UNLICENSED",
   "private": true,
@@ -65,7 +65,7 @@
       "oneClick": true,
       "perMachine": false,
       "artifactName": "TradingBot-Setup.exe",
-      "shortcutName": "Trading Bot",
+      "shortcutName": "Helios",
       "createDesktopShortcut": "always",
       "deleteAppDataOnUninstall": false
     },

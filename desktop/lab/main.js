@@ -23,7 +23,7 @@ let win = null;
 function open() {
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   let b = {}; try { b = JSON.parse(store.lab_win || "{}"); } catch (e) { /* default place */ } if (!screen.getAllDisplays().some(d => b.x < d.workArea.x + d.workArea.width - 60 && b.x + b.width > d.workArea.x + 60 && b.y >= d.workArea.y - 10 && b.y < d.workArea.y + d.workArea.height - 60)) b = {};
-  win = new BrowserWindow({ width: 1480, height: 920, ...(b.width ? { x: b.x, y: b.y, width: b.width, height: b.height } : {}), minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0a0e12", title: "Lab", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: { color: "#0a0e12", symbolColor: "#c5cfd6", height: 43 },
+  win = new BrowserWindow({ width: 1480, height: 920, ...(b.width ? { x: b.x, y: b.y, width: b.width, height: b.height } : {}), minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0a0e12", title: "Andromeda", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: { color: "#0a0e12", symbolColor: "#c5cfd6", height: 43 },
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false } });
   if (b.max) win.maximize();
   const out = u => { if (/^https:\/\//.test(u)) shell.openExternal(u); };
@@ -35,13 +35,13 @@ function open() {
   if (QUIET) setTimeout(() => win && win.loadURL(HOME), 1000); else win.loadURL(HOME);
 }
 
-// ---------- the connection from the Trading Bot program on the same PC. Both screens show the same number; he says yes there ----------
+// ---------- the connection from the Helios program on the same PC. Both screens show the same number; he says yes there ----------
 function fromBot() {
   const no = String(1000 + Math.floor(Math.random() * 9000)); if (win) win.webContents.send("number", no);
   return new Promise((ok, bad) => {
-    const s = net.connect(PIPE); let t = ""; const end = m => { clearTimeout(late); s.destroy(); bad(new Error(m)); }, late = setTimeout(() => end("no answer from the Trading Bot program"), 120000);
-    s.on("connect", () => s.write(JSON.stringify({ ask: "settings", no }) + "\n")); s.on("error", () => end("open the Trading Bot program on this PC first (its newest version), then press the button again"));
-    s.on("data", d => { t += d; if (t.length > 20000) return end("a strange answer arrived"); if (!t.includes("\n")) return; clearTimeout(late); s.end(); try { const a = JSON.parse(t); if (!a.ok) throw new Error(a.why || "you said no"); ok(a.o); } catch (e) { bad(e); } }); s.on("close", () => { if (!t.includes("\n")) end("the Trading Bot program did not hand anything over"); });
+    const s = net.connect(PIPE); let t = ""; const end = m => { clearTimeout(late); s.destroy(); bad(new Error(m)); }, late = setTimeout(() => end("no answer from the Helios program"), 120000);
+    s.on("connect", () => s.write(JSON.stringify({ ask: "settings", no }) + "\n")); s.on("error", () => end("open the Helios program on this PC first (its newest version), then press the button again"));
+    s.on("data", d => { t += d; if (t.length > 20000) return end("a strange answer arrived"); if (!t.includes("\n")) return; clearTimeout(late); s.end(); try { const a = JSON.parse(t); if (!a.ok) throw new Error(a.why || "you said no"); ok(a.o); } catch (e) { bad(e); } }); s.on("close", () => { if (!t.includes("\n")) end("the Helios program did not hand anything over"); });
   });
 }
 
@@ -54,7 +54,7 @@ const ours = e => e.senderFrame && e.senderFrame.url.startsWith(HOME);
 ipcMain.on("boot", e => { e.returnValue = ours(e) || !e.senderFrame.url || e.senderFrame.url === "about:blank" ? { store, version: app.getVersion(), update } : null; }); ipcMain.on("set", (e, k, v) => { if (ours(e)) set(k, v); }); ipcMain.handle("frombot", e => { if (!ours(e)) throw new Error("not allowed"); return fromBot(); }); ipcMain.on("install", e => { if (ours(e) && update.state === "ready") { write(); updater.quitAndInstall(true, true); } });
 app.on("second-instance", open); app.on("before-quit", () => timer && write()); app.on("window-all-closed", () => app.quit());
 app.whenReady().then(() => {
-  read(); if (app.isPackaged && !QUIET) app.setAsDefaultProtocolClient("tradinglab");      // so that the Trading Bot program can open the Lab
+  read(); if (app.isPackaged && !QUIET) app.setAsDefaultProtocolClient("tradinglab");      // so that the Helios program can open the Lab
   protocol.handle("app", async q => { const u = new URL(q.url), f = path.normalize(path.join(PAGE, decodeURIComponent(u.pathname === "/" ? "/index.html" : u.pathname))); if (u.host !== "lab" || !f.startsWith(PAGE + path.sep)) return new Response("", { status: 404 }); try { return new Response(await fs.promises.readFile(f), { headers: { "content-type": TYPES[path.extname(f)] || "application/octet-stream", "content-security-policy": CSP, "cache-control": "no-store" } }); } catch (e) { return new Response("", { status: 404 }); } });
   const S = session.defaultSession, web = { urls: ["https://*/*", "http://*/*", "wss://*/*", "ws://*/*"] }; S.setPermissionRequestHandler((w, p, cb) => cb(p === "clipboard-sanitized-write" || p === "fullscreen")); S.setPermissionCheckHandler((w, p) => p === "clipboard-sanitized-write" || p === "fullscreen");
   // the note of the Start button: one new small file on the side branch, with nothing in it but the number of a waiting experiment

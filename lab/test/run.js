@@ -41,7 +41,7 @@ const T = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "f
   };
   if (scenario === "connect") {      // the way in: a wrong text is refused, the right one opens the Lab
     await look("welcome"); const code = await p.evaluate(() => document.querySelector(".code").textContent.trim()); await p.fill("#im", "TB1.nonsense"); await p.click("#ib"); await p.waitForTimeout(400); if (!/not connected/i.test(await p.locator("#toast").textContent())) say("a wrong text was not refused");
-    // the text is made by the real Trading Bot page
+    // the text is made by the real Helios page
     const page = fs.readFileSync(path.join(ROOT, "..", "index.html"), "utf8"); void page;
     await p.evaluate(() => L.take({ tb_token: "test", tb_akid: "PKTEST", tb_asec: "test" })); await look("connected");
   } else if (ph) {

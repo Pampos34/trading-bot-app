@@ -61,7 +61,7 @@ const DT = (() => {
   // ---------- the day as a line ----------
   function chart(el, m) {
     const d = m.d, X = d.mean.map(q => q[0]), key = [X.length, X[X.length - 1], el.clientWidth, m.on].join(); if (el._k === key) return; el._k = key; const sp = Object.fromEntries(d.spy);
-    lines(el, [{ n: "Average account", v: d.mean.map(q => q[1]), col: "var(--live)", w: 2 }, { n: "S&P 500 fund", v: X.map(b => sp[b] ?? null), col: "var(--low)", w: 1.6 }], X, { h: PH ? 190 : 158, base: 0, f: v => pc(v, 2), xl: b => nyc(b + 1), none: m.on ? "The line begins with the second minute." : "The line of the day appears here while the market is open, one point every minute." });
+    lines(el, [{ n: "Average account", v: d.mean.map(q => q[1]), col: "var(--acc)", w: 2 }, { n: "S&P 500 fund", v: X.map(b => sp[b] ?? null), col: "var(--low)", w: 1.6 }], X, { h: PH ? 190 : 158, base: 0, f: v => pc(v, 2), xl: b => nyc(b + 1), none: m.on ? "The line begins with the second minute." : "The line of the day appears here while the market is open, one point every minute." });
   }
 
   // ---------- every move ----------

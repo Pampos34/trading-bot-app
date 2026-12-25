@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent d) {
         String v = code == 7 && result == RESULT_OK && d != null ? d.getStringExtra("settings") : null;
-        answer(v, "The Trading Bot app did not share its connection.");
+        answer(v, "The Helios app did not share its connection.");
     }
 
     private void answer(String settings, String fault) {
@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
 
     /** What the page may ask the phone to do. Only our own page is ever loaded here. */
     private final class Bridge {
-        /** Asks the Trading Bot app on this phone. That app shows its own question; Android lets only apps with the same signature ask. */
+        /** Asks the Helios app on this phone. That app shows its own question; Android lets only apps with the same signature ask. */
         @JavascriptInterface
         @SuppressWarnings("deprecation")
         public void fromBot() {
@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
                 try {
                     startActivityForResult(new Intent("gr.tradebot.SHARE").setClassName("gr.tradebot.app", "gr.tradebot.app.Share"), 7);
                 } catch (Exception e) {
-                    answer(null, "Install the new version of the Trading Bot app first, or use the code below.");
+                    answer(null, "Install the new version of the Helios app first, or use the code below.");
                 }
             });
         }
