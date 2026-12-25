@@ -47,8 +47,10 @@
   }
 
   // ---------- pages ----------
+  let drawn = ""; const now = () => JSON.stringify([state(), upd, auto, get("dk_widget")]), typing = () => ["k1", "k2", "k3", "k4"].some(i => { const f = $("#" + i); return f && (f.value || document.activeElement === f); });      // his typing is never wiped
+  const fresh = () => { if (A.page === "settings" && now() !== drawn && !typing()) A.draw(); };
   const pages = {
-    settings: () => { const hd = A.ui.hd, c = LOAD.cfg(), s = state(), two = A.R && !A.R.daily && !A.R.example ? NAME[A.R.mode] || "" : "Off";
+    settings: () => { drawn = now(); const hd = A.ui.hd, c = LOAD.cfg(), s = state(), two = A.R && !A.R.daily && !A.R.example ? NAME[A.R.mode] || "" : "Off";
       const mine = TB ? `<section>${hd("This phone")}${row("Messages", "After every trade, and when a stock is within 10% of its sale", 'data-dev="notif"', onoff(s.notif))}${s.notif ? row("Try a message", "Shows one now", 'data-dev="test"', "Send") : ""}${row("Widget", s.widget ? "It is on your home screen" : "Your money, today and the next sale on the home screen", 'data-dev="widget"', s.widget ? "Add one more" : "Add")}${row("Lock", "Fingerprint or the phone's code when the app opens", 'data-dev="lock"', onoff(s.lock))}<p class="s dim" style="margin-top:10px">App ${A.ui.esc(s.version || "")}</p></section>`
         : PC ? `<section>${hd("This PC")}${row("Small window", "Your money, always on top", 'data-dev="small"', onoff(get("dk_widget") === "1"))}${row("Start with Windows", "Opens next to the clock", 'data-dev="auto"', onoff(auto))}${row("Lab", "Opens the Lab program", 'data-dev="lab"', "Open")}${row("Version " + A.ui.esc(PC.version), upd ? A.ui.esc({ loading: `Downloading ${upd.version}, ${upd.pct || 0}%`, ready: `${upd.version} is ready`, newest: "This is the newest one", checking: "Looking", error: "Could not look for a new one" }[upd.state] || "Updates install themselves") : "Updates install themselves", 'data-dev="update"', upd && upd.state === "ready" ? "Restart" : "Look now")}</section>` : "";
       return ["Settings", `<h1 class="t">Settings</h1><section>${row("Bot 2.0", "Off, paper or real money, and the keys of the real account", 'data-go="bot2"', two)}</section>${mine}<section>${hd("Connection", c.token ? "saved" : "needed once")}${field("k1", "GitHub key", c.token, "Reads the bot's records. It can't change anything.")}${field("k4", "GitHub key for the buttons", c.ctok, "Sends Sell and Pause to the bot.")}${field("k2", "Alpaca paper key", c.id, "Only for live prices. It can't touch your money.")}${field("k3", "Alpaca paper secret", c.sec)}<button class="btn" data-dev="save" style="margin-top:16px">Save on this ${here}</button></section>`, "money"]; },
@@ -71,8 +73,8 @@
   window.DEVICE = app => {
     A = app; Object.assign(A.PAGES, pages); window.go = A.go; window.render = A.draw; config();
     document.addEventListener("click", e => { const b = e.target.closest("[data-dev]"); if (b && !b.disabled) act[b.dataset.dev](); });
-    setInterval(look, 4000); if (TB) try { TB.bars(false); } catch (e) {}
-    if (PC) { document.body.classList.add("win"); PC.on("go", A.go); PC.on("wake", () => LOAD.again()); const u = x => { upd = x; if (A.page === "settings" && !["k1", "k2", "k3", "k4"].some(i => $("#" + i) && $("#" + i).value)) A.draw(); }; PC.on("update", u); PC.updateState().then(u); PC.autostart().then(v => { auto = v; }); }
+    setInterval(look, 4000); setInterval(() => { if (!document.hidden) fresh(); }, 1000); if (TB) try { TB.bars(false); } catch (e) {}
+    if (PC) { document.body.classList.add("win"); PC.on("go", A.go); PC.on("wake", () => LOAD.again()); const u = x => { upd = x; fresh(); }; PC.on("update", u); PC.updateState().then(u); PC.autostart().then(v => { auto = v; }); }
   };
   Object.assign(window.DEVICE, { seen, page: p => { p = p || "money"; const [k, a] = p.split(":"); return k === "sym" ? "stock:" + a : OLD[k] || p; }, set: s => { if (!s.startsWith("bot2:")) return false; choose(s.slice(5)); return true; } });
   // the settings that the installed phone app hands over after his yes

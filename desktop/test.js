@@ -9,7 +9,9 @@ let bad = 0; const ok = (c, t) => { if (!c) bad++; console.log(c ? "ok  " + t : 
   const start = async () => {
     const app = await _electron.launch({ ...(EXE ? { executablePath: EXE, args: [] } : { args: [__dirname, ...(process.platform === "linux" ? ["--no-sandbox"] : [])] }), env: { ...process.env, TB_USERDATA: dir, TB_TEST: "1", TB_SMOKE: EXE ? "1" : "", TZ: "Europe/Athens" } });
     await app.evaluate(async ({ session, net, app }, port) => { await app.whenReady(); session.defaultSession.protocol.handle("https", async q => { const body = q.method === "GET" || q.method === "OPTIONS" ? undefined : await q.text(), r = await net.fetch(`http://127.0.0.1:${port}/?u=${encodeURIComponent(q.url)}`, { method: q.method, body }); return r.status === 599 ? Response.error() : new Response(r.status === 204 ? null : await r.text(), { status: r.status, headers: { "content-type": "application/json" } }); }); }, srv.address().port);
-    const p = await app.firstWindow(); p.on("pageerror", e => errs.push(e.message)); await p.waitForFunction(() => window.APP, null, { timeout: 30000 }); return { app, p };
+    const hear = w => w.on("pageerror", e => errs.push(e.message)); app.windows().forEach(hear); app.on("window", hear); await app.firstWindow(); let p = null;      // after a restart the small window opens too, and either one can come first
+    for (let i = 0; i < 150 && !p; i++) { for (const w of app.windows()) if (await w.evaluate(() => !!window.APP).catch(() => false)) p = w; if (!p) await new Promise(r => setTimeout(r, 200)); }
+    if (!p) throw new Error("the page did not start: " + app.windows().map(w => w.url()).join(", ")); return { app, p };
   };
   const until = (p, f, t) => p.waitForFunction(f, null, { timeout: 15000 }).then(() => ok(true, t), () => ok(false, t)), text = p => p.innerText("#app");
   let { app, p } = await start(); ok(/Connect the app once/.test(await text(p)), "a new PC is asked for the keys");
