@@ -1,28 +1,44 @@
 // LAB: the first page of Research. The God Portfolio (Engine 2.0 picks everything in it by itself), what the engine does now, its newest strategies and its
 // exam. The 100 best of its test stand in the list of all strategies (list.js). Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
 const GD = (() => {
-  const { esc, no, pc, dn, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
-  const U = { all: 0, fast: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => `data-go="acc:${id}"`;
+  const { esc, no, pc, dn, nf, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
+  const U = { all: 0, fast: 0, who: "G002", by: "v", many: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => `data-go="acc:${id}"`;
   const z = () => { need("god", 90); return F.god; }, acct = id => model().A[id] || null, S = id => ((F.god || {}).strategies || {})[id] || null, X = id => /^X\d+$/.test(id) ? S(id) : null, mix = id => ((F.god || {}).mixes || {})[id] || null;
 
-  // ---------- 1 the goal and 2 the portfolio ----------
+  // ---------- 1 the two portfolios, side by side ----------
+  const WHO = { G002: "With Claude", G003: "Without Claude" }, who = id => id === GOD ? "with Claude" : "without Claude", chosen = () => acct(U.who) ? U.who : GOD, trading = () => !!((F.shadow || {}).clock || {}).open;
+  const $$ = v => c(v, ud(v)), up = A => A.filter(q => q.usd > 0).length;
+  function card(id) {
+    const a = acct(id), on = chosen() === id; if (!a) return "";
+    return `<button data-gw="${id}" class="${on ? "on" : ""}" aria-pressed="${on}"><span>${WHO[id]}</span><strong>${us(a.v)}</strong>${a.run ? `<div><b>${$$(a.usd)}</b><b>${c(a.tot, pc(a.tot, 2))}</b></div><small>Today ${no(a.day) ? "–" : c(a.day, pc(a.day, 2))}</small><small>${few(a.pos.length, "stock")}, ${it(up(a.pos))} in profit</small>` : `<small>Buys when the market opens next</small>`}</button>`;
+  }
   function hero(g) {
-    const a = acct(GOD), run = a && a.run, sp = run ? L.spySince(a.since) : null, own = run ? MD.since((model().by[BOT] || {}).a, a.since) : null, mo = run ? MD.since(acct("X000"), a.since) : null, n = a ? a.days : 0, W = [["S&P 500", sp && sp.tot], ["Your bot", own], ["Simple momentum", mo]].filter(q => !no(q[1]));
-    const lead = run && sp ? a.tot - sp.tot : null, first = a && a.since || null;
-    return `<div class="gd-h"><h2>The God Portfolio</h2>${run ? `<div class="gd-v"><strong>${us(a.v)}</strong><span>${c(a.tot, pc(a.tot, 2))}</span></div>` : `<div class="gd-v"><strong>$1,000</strong></div>`}
-      <p>${run ? `Engine 2.0 picks every strategy in it by itself. Play money, live prices, since ${dm(a.since)}.` : !g ? "Engine 2.0 will pick every strategy in it by itself, with play money at live prices. It is being prepared now." : `Engine 2.0 picked every strategy in it by itself. It buys for the first time ${first ? `on ${dm(first)} at 16:40` : "when the market opens next"}, with play money at live prices.`}</p>
-      ${run ? `<div class="chart" data-c="live"></div>` : ""}${W.length ? `<div class="gd-w"><span>Over the same days</span>${W.map(([k, v]) => `<div><span>${k}</span><b>${c(v, pc(v, 2))}</b></div>`).join("")}</div>` : ""}
+    const id = chosen(), a = acct(id), run = a && a.run, sp = run ? L.spySince(a.since) : null, own = run ? MD.since((model().by[BOT] || {}).a, a.since) : null, mo = run ? MD.since(acct("X000"), a.since) : null, W = [["S&P 500", sp && sp.tot], ["Your bot", own], ["Simple momentum", mo]].filter(q => !no(q[1]));
+    const G = acct(GOD), n = G ? G.days : 0, gs = G && G.run ? L.spySince(G.since) : null, lead = gs ? G.tot - gs.tot : null, first = a && a.since || null;
+    return `<div class="gd-h"><h2>The God Portfolio</h2><p>${run ? `Engine 2.0 picks every strategy in both. In one of them Claude may hold back or strengthen a choice once a day. Play money, since ${dm(a.since)}. ${trading() ? "Prices are live." : "The market is closed, so these are the last prices."}` : !g ? "Engine 2.0 will pick every strategy in it by itself, with play money at live prices. It is being prepared now." : `Engine 2.0 picked every strategy in it by itself. It buys for the first time ${first ? `on ${dm(first)} at 16:40` : "when the market opens next"}, with play money at live prices.`}</p>
+      ${acct(GOD) ? `<div class="gd-two">${card(GOD)}${card(TWIN)}</div>` : `<div class="gd-v"><strong>$1,000</strong></div>`}
+      ${run ? `<div class="chart" data-c="live"></div>` : ""}${W.length ? `<div class="gd-w"><span>Over the same days</span><div><span>${WHO[id]}</span><b>${c(a.tot, pc(a.tot, 2))}</b></div>${W.map(([k, v]) => `<div><span>${k}</span><b>${c(v, pc(v, 2))}</b></div>`).join("")}</div>` : ""}
       <div class="gd-g"><h3>The goal: beat the S&P 500 by a lot, live</h3><div class="gd-d" aria-hidden="true">${Array.from({ length: DAYS }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</div>
-      <p>${n >= DAYS ? `${it(n)} trading days are done.` : n ? `Day ${n} of ${DAYS}.` : `The first ${DAYS} trading days begin with its first purchase.`} ${!no(lead) && n ? `${lead >= 0 ? "Ahead" : "Behind"} by ${dn(Math.abs(lead), 1)} so far${n < DAYS ? ", still too early to judge" : ""}. ` : ""}${n < DAYS ? "Then you decide whether your bot switches to it." : "You can decide whether your bot switches to it."}</p></div></div>`;
+      <p>${n >= DAYS ? `${it(n)} trading days are done.` : n ? `Day ${n} of ${DAYS}.` : `The first ${DAYS} trading days begin with its first purchase.`} ${!no(lead) && n ? `With Claude it is ${lead >= 0 ? "ahead" : "behind"} by ${nf(Math.abs(lead), 1)}% so far${n < DAYS ? ", still too early to judge" : ""}. ` : ""}${n < DAYS ? "Then you decide whether your bot switches to it." : "You can decide whether your bot switches to it."}</p></div></div>`;
+  }
+  // ---------- 2 every stock it has bought ----------
+  const ORD = { v: ["Biggest", p => p.v], usd: ["Most earned", p => p.usd], low: ["Most lost", p => -p.usd], d: ["Today", p => p.d] };
+  function stocks() {
+    const id = chosen(), a = acct(id), o = acct(id === GOD ? TWIN : GOD); if (!a || !a.run) return "";
+    const f = ORD[U.by][1], A = [...a.pos].sort((x, y) => f(y) - f(x) || (x.s < y.s ? -1 : 1)), N = PH ? 10 : 14, H = new Set(o ? o.pos.map(p => p.s) : []), sum = A.reduce((n, p) => n + p.usd, 0), V = A.reduce((n, p) => n + p.v, 0), diff = A.filter(p => !H.has(p.s)).length;
+    return sec(`What it has bought, ${who(id)}`, A.length ? `<p class="mt">${few(A.length, "stock")} worth ${us(V)}, and ${us(a.cash)} in cash. Profit of these stocks together: ${$$(sum)}.${o && o.run ? diff ? ` ${it(diff)} of them ${diff === 1 ? "is" : "are"} not in the other portfolio.` : " The other portfolio has all of these stocks too." : ""}</p>
+      <div class="gd-o">${Object.entries(ORD).map(([k, q]) => `<button data-gb="${k}" class="${U.by === k ? "on" : ""}" aria-pressed="${U.by === k}">${q[0]}</button>`).join("")}</div>
+      <div class="gd-p hd"><span>Stock</span><span>Worth</span><span>Today</span><span>Profit</span></div>${A.slice(0, U.many ? A.length : N).map(p => `<div class="gd-p" data-go="stock:${esc(p.s)}"><div><b>${esc(p.s)}</b><small>Paid ${us(p.paid)}, now ${us(p.x)}</small></div><span>${us(p.v)}</span><span>${c(p.d, pc(p.d, 1))}</span><div><b>${$$(p.usd)}</b><small>${c(p.pl, pc(p.pl, 1))}</small></div></div>`).join("")}${A.length > N ? `<button class="mr" data-gm>${U.many ? "Fewer" : `Show all ${it(A.length)} stocks`}</button>` : ""}` : mt("It holds no stock now."));
   }
   // everything it holds in one list: [id, part, speed]; until 24 December simple momentum and the fund had places of their own
   // raw: without what Claude said
   const parts = (g, raw) => { const P = g.god.parts || [1, 0, 0], sp = new Set(g.god.members.filter(m => m.speed).map(m => m.id)), M = !raw && g.real ? g.real : g.god.members.map(m => [m.id, m.part]); return [...M.map(m => [m[0], m[1], sp.has(m[0]) ? 1 : 0]).sort((a, b) => a[2] - b[2]), ...(P[1] > .005 ? [["X000", P[1], 1]] : [])]; };
   function holds(g) {
-    const M = parts(g), fund = (g.god.parts || [])[2] || 0, own = M.filter(m => !m[2]), fast = M.filter(m => m[2]), sum = A => A.reduce((n, m) => n + m[1], 0), run = (acct(GOD) || {}).run, live = id => ([...g.god.members, g.god.mom].find(q => q && q.id === id) || {}).live;
-    const row = ([id, part, sp]) => { const v = live(id); return `<div class="gd-r" ${acct(id) ? at(id) : ""}><i class="k${sp}"></i><b>${esc((S(id) || {}).name || id)}</b><span>${dn(100 * part)}</span><strong>${v ? c(v.usd, ud(v.usd)) : "–"}</strong></div>`; };
-    const L1 = fast.map(m => live(m[0])).filter(Boolean), earned = L1.length ? L1.reduce((n, v) => n + v.usd, 0) : null, many = fast.length > 1;
-    return sec(run ? "What it holds now" : "What it buys", `<div class="gd-b" aria-hidden="true">${M.map(m => `<i class="k${m[2]}" style="flex:${m[1]}"></i>`).join("")}${fund > .005 ? `<i class="k2" style="flex:${fund}"></i>` : ""}</div><div class="gd-r hd"><i></i><span>Strategy</span><span>Money</span><span data-tip="What this strategy has earned or lost for the portfolio since it joined, by the closing prices">Earned for it</span></div>${own.map(row).join("")}`
+    const id0 = chosen(), A0 = acct(id0), M = parts(g, id0 === TWIN), fund = (g.god.parts || [])[2] || 0, own = M.filter(m => !m[2]), fast = M.filter(m => m[2]), sum = A => A.reduce((n, m) => n + m[1], 0), run = (A0 || {}).run;
+    const live = (id, w) => { const r = run ? MD.since(acct(id), A0.since) : null; return no(r) ? null : { r, usd: A0.start * w * r / 100 }; };
+    const row = ([id, part, sp]) => { const v = live(id, part); return `<div class="gd-r" ${acct(id) ? at(id) : ""}><i class="k${sp}"></i><b>${esc((S(id) || {}).name || id)}</b><span>${dn(100 * part)}</span><strong>${v ? `${c(v.usd, ud(v.usd))}<small>${c(v.r, pc(v.r, 1))}</small>` : "–"}</strong></div>`; };
+    const L1 = fast.map(m => live(m[0], m[1])).filter(Boolean), earned = L1.length ? L1.reduce((n, v) => n + v.usd, 0) : null, many = fast.length > 1;
+    return sec(run ? `Its strategies, ${who(id0)}` : "What it buys", `<div class="gd-b" aria-hidden="true">${M.map(m => `<i class="k${m[2]}" style="flex:${m[1]}"></i>`).join("")}${fund > .005 ? `<i class="k2" style="flex:${fund}"></i>` : ""}</div><div class="gd-r hd"><i></i><span>Strategy</span><span>Money</span><span data-tip="About what the strategy earned or lost here: the live result of its own account over the same days, on its present part of the money">Earned</span></div>${own.map(row).join("")}`
       + (many ? `<div class="gd-r" data-gf role="button" aria-expanded="${!!U.fast}"><i class="k1"></i><b>Momentum at ${fast.length} speeds<em>${U.fast ? "Hide" : "Show all"}</em></b><span>${dn(100 * sum(fast))}</span><strong>${no(earned) ? "–" : c(earned, ud(earned))}</strong></div>${U.fast ? `<div class="gd-in">${fast.map(row).join("")}</div>` : ""}` : fast.map(row).join(""))
       + (fund > .005 ? `<div class="gd-r"><i class="k2"></i><b>S&P 500 fund</b><span>${dn(100 * fund)}</span><strong></strong></div>` : "")
       + (many ? `<p class="mt">The engine picks from every strategy in the Lab, and nothing has a fixed place. Half of the money follows the strongest stocks, measured over 3 to 18 months.</p>` : ""));
@@ -68,9 +84,9 @@ const GD = (() => {
     return sec("The exam: 2024 until today", `<div class="gd-e">${R.map(([k, v, me]) => `<div class="${me ? "me" : ""}"><span>${k}</span><u><i style="width:${(100 * Math.max(0, v) / m).toFixed(1)}%"></i></u><b>${pc(v)}</b></div>`).join("")}</div><p class="mt">Profit a year with costs, on years it had never seen, the average of ${few(x.of, "run")}. It was better than the engine before in ${x.won} of them.</p>`, `<button class="mr" data-go="two">The whole test</button>`);
   }
   const page = {
-    draw(r) { r.innerHTML = `<div class="gd"><section id="g1"></section><div id="g3"></div><div id="g2"></div><div id="g4"></div></div>`; r._g = ""; r.onclick = e => { if (e.target.closest("[data-gl]")) { U.all = !U.all; page.tick(r); } if (e.target.closest("[data-gf]")) { U.fast = !U.fast; page.tick(r); } }; this.tick(r); },
-    tick(r) { const e = $("#g1", r); if (!e) return; const g = z(), a = acct(GOD), h = hero(g), k = h + innerWidth; if (r._g !== k) { r._g = k; e.innerHTML = h; if (a && a.run) PT.charts(e, { a, h: PH ? 170 : 230 }); }
-      put($("#g2", r), g ? holds(g) + second(g) + newest(g) : ""); put($("#g3", r), g ? now(g) : ""); put($("#g4", r), (g ? learned(g) : "") + exam()); }
+    draw(r) { r.innerHTML = `<div class="gd"><section id="g1"></section><div id="g5"></div><div id="g2"></div><div id="g3"></div><div id="g4"></div></div>`; r._g = ""; r.onclick = e => { if (e.target.closest("[data-gl]")) { U.all = !U.all; page.tick(r); } if (e.target.closest("[data-gf]")) { U.fast = !U.fast; page.tick(r); } const w = e.target.closest("[data-gw]"), o = e.target.closest("[data-gb]"); if (w) { U.who = w.dataset.gw; U.many = 0; page.tick(r); } if (o) { U.by = o.dataset.gb; page.tick(r); } if (e.target.closest("[data-gm]")) { U.many = !U.many; page.tick(r); } }; this.tick(r); },
+    tick(r) { const e = $("#g1", r); if (!e) return; const g = z(), a = acct(chosen()), h = hero(g), k = h + innerWidth; if (r._g !== k) { r._g = k; e.innerHTML = h; if (a && a.run) PT.charts(e, { a, h: PH ? 170 : 230 }); }
+      put($("#g5", r), stocks()); put($("#g2", r), g ? holds(g) + second(g) + newest(g) : ""); put($("#g3", r), g ? now(g) : ""); put($("#g4", r), (g ? learned(g) : "") + exam()); }
   };
 
   // ---------- the sheet of one of them ----------
