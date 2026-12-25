@@ -1,0 +1,19 @@
+name: Company results calendar
+on:
+  schedule: [{ cron: "20 9 * * 1-5" }]
+  workflow_dispatch:
+  push: { paths: [".github/workflows/results.yml", ".github/results.py"] }
+permissions: { contents: write }
+concurrency: results
+jobs:
+  dates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/results.py
+      - name: Save on the branch "data"
+        run: |
+          mkdir /tmp/d && mv results.json /tmp/d/ && cd /tmp/d && git init -q -b data && git add results.json
+          git -c user.name=results -c user.email=actions@users.noreply.github.com commit -qm "Company results calendar"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
