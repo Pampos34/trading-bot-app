@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
         cover.setTextColor(Color.rgb(244, 241, 234));
         cover.setTextSize(18);
         cover.setGravity(Gravity.CENTER);
-        cover.setText("🔒\n\nTrading Bot is locked\nTap to unlock");
+        cover.setText("🔒\n\nHelios is locked\nTap to unlock");
         cover.setVisibility(View.GONE);
         cover.setOnClickListener(v -> ask());
         ViewGroup.LayoutParams full = new ViewGroup.LayoutParams(-1, -1);
@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
             String d = incoming;
             incoming = null;
             new AlertDialog.Builder(this).setTitle("Copy your settings into this app?")
-                    .setMessage("Say yes only if you just pressed \"Move my settings\" in your own Trading Bot web app.")
+                    .setMessage("Say yes only if you just pressed \"Move my settings\" in your own Helios web app.")
                     .setPositiveButton("Yes, copy", (x, y) -> web.evaluateJavascript("window.tbImport&&tbImport(" + JSONObject.quote(d) + ")", null))
                     .setNegativeButton("No", null).show();
         }
@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
     private void ask() {
         if (!locked || asking) return;
         asking = true;
-        prompt("Unlock Trading Bot", () -> {
+        prompt("Unlock Helios", () -> {
             locked = false;
             cover.setVisibility(View.GONE);
             web.setVisibility(View.VISIBLE);
@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 AppWidgetManager m = getSystemService(AppWidgetManager.class);
                 if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(MainActivity.this, BalanceWidget.class), null, null))
-                    Toast.makeText(MainActivity.this, "Hold your finger on the home screen, then Widgets, then Trading Bot.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(MainActivity.this, "Hold your finger on the home screen, then Widgets, then Helios.", Toast.LENGTH_LONG).show();
             });
         }
 

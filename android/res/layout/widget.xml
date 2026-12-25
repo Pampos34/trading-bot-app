@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:paddingLeft="16dp" android:paddingRight="8dp" android:paddingTop="6dp" android:paddingBottom="6dp">
   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-    <TextView android:id="@+id/value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Trading Bot" android:textColor="#f3f4f6" android:textSize="21sp" android:textStyle="bold" android:maxLines="1"/>
+    <TextView android:id="@+id/value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Helios" android:textColor="#f3f4f6" android:textSize="21sp" android:textStyle="bold" android:maxLines="1"/>
     <TextView android:id="@+id/change" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Open the app once" android:textColor="#a0a6b1" android:textSize="13sp" android:maxLines="1"/>
     <TextView android:id="@+id/when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#a0a6b1" android:textSize="10sp" android:maxLines="1"/>
   </LinearLayout>

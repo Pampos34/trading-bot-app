@@ -23,7 +23,7 @@ public class Share extends Activity {
             return;
         }
         if (Vault.load(this).optString("token").isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Nothing to share yet").setMessage("Open the Trading Bot app once, then try again in the Lab.")
+            new AlertDialog.Builder(this).setTitle("Nothing to share yet").setMessage("Open the Helios app once, then try again in Andromeda.")
                     .setPositiveButton("OK", null).setOnDismissListener(d -> finish()).show();
             return;
         }
@@ -32,13 +32,13 @@ public class Share extends Activity {
     }
 
     private void question() {
-        new AlertDialog.Builder(this).setTitle("Connect the Lab app?")
+        new AlertDialog.Builder(this).setTitle("Connect the Andromeda app?")
                 .setMessage("It gets the read-only GitHub access and the paper keys of this app. The Lab only reads. It cannot place an order.")
                 .setPositiveButton("Connect", (d, w) -> give()).setNegativeButton("No", null).setOnDismissListener(d -> finish()).show();
     }
 
     private void unlock() {
-        BiometricPrompt.Builder p = new BiometricPrompt.Builder(this).setTitle("Unlock Trading Bot");
+        BiometricPrompt.Builder p = new BiometricPrompt.Builder(this).setTitle("Unlock Helios");
         if (Build.VERSION.SDK_INT >= 30) p.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
         else p.setDeviceCredentialAllowed(true);
         p.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {

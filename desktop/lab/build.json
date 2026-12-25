@@ -1,7 +1,7 @@
-{"appId":"gr.tradebot.lab","productName":"Lab","extraMetadata":{"name":"trading-lab","productName":"Lab","description":"Lab","main":"lab/main.js"},
+{"appId":"gr.tradebot.lab","productName":"Lab","extraMetadata":{"name":"trading-lab","productName":"Lab","description":"Andromeda","main":"lab/main.js"},
  "directories":{"output":"dist-lab"},"files":["lab/main.js","lab/when.js","lab/preload.js","lab/icon.ico","lab/icon.png","labpage/**","!node_modules/lightweight-charts/**"],"asar":true,
  "electronFuses":{"runAsNode":false,"enableNodeOptionsEnvironmentVariable":false,"onlyLoadAppFromAsar":true,"enableEmbeddedAsarIntegrityValidation":true},
  "protocols":[{"name":"Lab","schemes":["tradinglab"]}],
  "win":{"target":[{"target":"nsis","arch":["x64"]}],"icon":"lab/icon.ico"},
- "nsis":{"oneClick":true,"perMachine":false,"artifactName":"Lab-Setup.exe","shortcutName":"Lab","createDesktopShortcut":"always","deleteAppDataOnUninstall":false},
+ "nsis":{"oneClick":true,"perMachine":false,"artifactName":"Lab-Setup.exe","shortcutName":"Andromeda","createDesktopShortcut":"always","deleteAppDataOnUninstall":false},
  "publish":[{"provider":"generic","url":"https://github.com/Pampos34/trading-bot-app/releases/latest/download/","channel":"lab"}]}

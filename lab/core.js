@@ -183,7 +183,7 @@ const L = (() => {
   }
   const put = (n, h) => { if (n && n._h !== h) { n.innerHTML = h; n._h = h; } };
 
-  // ---------- settings from the other app: locked with a code that only the two screens show (the same method as in Trading Bot) ----------
+  // ---------- settings from the other app: locked with a code that only the two screens show (the same method as in Helios) ----------
   const KEYS = ["tb_token", "tb_repo", "tb_akid", "tb_asec"], ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ2345679", norm = q => String(q).toUpperCase().replace(/[^A-Z0-9]/g, ""), show = q => norm(q).replace(/(.{4})(?=.)/g, "$1-");
   function code() { let o = ""; while (o.length < 12) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && o.length < 12) o += ABC[b % 31]; return o; }
   async function unlock(text, cd) {
