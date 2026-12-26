@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         FrameLayout f = new FrameLayout(this);
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(24, 12, 3));
+        web.setBackgroundColor(Color.rgb(12, 13, 16));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
             }
         });
         cover = new TextView(this);
-        cover.setBackgroundColor(Color.rgb(24, 12, 3));
+        cover.setBackgroundColor(Color.rgb(12, 13, 16));
         cover.setTextColor(Color.rgb(244, 241, 234));
         cover.setTextSize(18);
         cover.setGravity(Gravity.CENTER);
@@ -231,12 +231,12 @@ public class MainActivity extends Activity {
         else moveTaskToBack(true);
     }
 
-    /** The phone's own bars take the colours of the page: the sun above, embers below, or paper white in the light look. */
+    /** The phone's own bars take the colour of the page: black, or paper white in the light look. */
     @SuppressWarnings("deprecation")
     private void bars(boolean light) {
-        int c = light ? Color.rgb(245, 244, 240) : Color.rgb(24, 12, 3);
-        getWindow().setStatusBarColor(light ? c : Color.rgb(164, 41, 1));
-        getWindow().setNavigationBarColor(light ? c : Color.rgb(36, 14, 2));
+        int c = light ? Color.rgb(245, 244, 240) : Color.rgb(12, 13, 16);
+        getWindow().setStatusBarColor(c);
+        getWindow().setNavigationBarColor(c);
         web.setBackgroundColor(c);
         getWindow().getDecorView().setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
     }

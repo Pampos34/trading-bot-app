@@ -6,6 +6,5 @@ cut(/<!--web-->[\s\S]*?<!--\/web-->\n?/); cut(/<link rel="manifest"[^>]*>\n?/);
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, "app"), { recursive: true }); fs.writeFileSync(path.join(OUT, "index.html"), h);
 fs.cpSync(path.join(UP, "app", "solar"), path.join(OUT, "app", "solar"), { recursive: true });      // the solar system with its surfaces
 for (const [, f] of h.matchAll(/(?:src|href)="([^"]+)"/g)) fs.copyFileSync(path.join(UP, f), path.join(OUT, f));
-fs.copyFileSync(path.join(UP, "app", "sun.webp"), path.join(OUT, "app", "sun.webp"));      // the edge of the sun behind every page
 fs.copyFileSync(path.join(D, "src", "widget.html"), path.join(OUT, "widget.html"));
 console.log("page ready");
