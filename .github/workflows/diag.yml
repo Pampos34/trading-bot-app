@@ -12,13 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: as-is, gpu: swiftshader_indirect, css: "" }
-          - { name: no-bar-gradient, gpu: swiftshader_indirect, css: ".go i, .go.hot i { background:#ff9a2e !important; }" }
-          - { name: no-row-line, gpu: swiftshader_indirect, css: ".row, .lineat { background:none !important; border-top-color:#333 !important; }" }
-          - { name: no-clip-text, gpu: swiftshader_indirect, css: "h1 { background:none !important; color:#fc6 !important; }" }
-          - { name: no-inset-shadow, gpu: swiftshader_indirect, css: ".seg button, .cur span, h2::before { box-shadow:none !important; }" }
-          - { name: old-look, gpu: swiftshader_indirect, css: "OLD" }
-          - { name: other-graphics, gpu: swangle_indirect, css: "" }
+          - { name: bar-no-clip, gpu: swiftshader_indirect, css: ".go > span:first-child { overflow:visible !important; }" }
+          - { name: bar-square, gpu: swiftshader_indirect, css: ".go i { border-radius:0 !important; }" }
+          - { name: bar-two-colours, gpu: swiftshader_indirect, css: ".go i { background:linear-gradient(90deg, #f2620f, #ffc65a) !important; } .go.hot i { background:linear-gradient(90deg, #f2620f, #fff1bd) !important; }" }
+          - { name: bar-plain-hex, gpu: swiftshader_indirect, css: ".go i { background:linear-gradient(90deg, #a83208, #f2620f 30%, #ff9a2e 65%, #ffc65a) !important; } .go.hot i { background:linear-gradient(90deg, #f2620f, #ffc65a 55%, #fff1bd) !important; }" }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
