@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="gr.tradebot.lab">
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
   <!-- only apps signed with the same key can ask the Helios app for its connection -->
   <permission android:name="gr.tradebot.permission.SHARE" android:protectionLevel="signature"/>
   <uses-permission android:name="gr.tradebot.permission.SHARE"/>

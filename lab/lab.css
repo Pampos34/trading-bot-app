@@ -347,3 +347,4 @@ button, input, select, textarea { font:inherit; color:inherit; } button { backgr
 .ph .rway li { grid-template-columns:54px minmax(0, 1fr); } .ph .rway span { grid-column:2; text-align:left; max-width:none; }
 .gr-rd { color:var(--dim); font-size:13px; margin:8px 0 0; }
 .bkg { align-self:center; margin-right:16px; padding:6px 12px; border-radius:8px; background:var(--p3); color:var(--text); font-size:14px; white-space:nowrap; }
+.gx.tv { cursor:none; } .gx.tv > div { opacity:0 !important; pointer-events:none; visibility:hidden; } .gx.tv canvas { cursor:none !important; } .gfl { display:grid; gap:6px; padding:10px 16px 12px; font-size:14px; color:var(--dim); } .gfl span { display:flex; justify-content:space-between; } .gfl b { font-weight:500; color:var(--text); } .gfl input { width:100%; min-height:32px; margin:0; accent-color:#2fd24a; }
