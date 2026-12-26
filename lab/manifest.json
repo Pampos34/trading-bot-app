@@ -1,2 +1,2 @@
-{"name":"Andromeda","short_name":"Andromeda","description":"1,000 strategies in research and live shadow trading","id":"/trading-bot-app/lab/","start_url":"./","scope":"./","display":"standalone","background_color":"#0a0e12","theme_color":"#0a0e12",
+{"name":"Andromeda","short_name":"Andromeda","description":"1,000 strategies in research and live shadow trading","id":"/trading-bot-app/lab/","start_url":"./","scope":"./","display":"standalone","background_color":"#0f0824","theme_color":"#150c2d",
  "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}

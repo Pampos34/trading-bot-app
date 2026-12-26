@@ -23,7 +23,7 @@ let win = null;
 function open() {
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   let b = {}; try { b = JSON.parse(store.lab_win || "{}"); } catch (e) { /* default place */ } if (!screen.getAllDisplays().some(d => b.x < d.workArea.x + d.workArea.width - 60 && b.x + b.width > d.workArea.x + 60 && b.y >= d.workArea.y - 10 && b.y < d.workArea.y + d.workArea.height - 60)) b = {};
-  win = new BrowserWindow({ width: 1480, height: 920, ...(b.width ? { x: b.x, y: b.y, width: b.width, height: b.height } : {}), minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0a0e12", title: "Andromeda", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: { color: "#0a0e12", symbolColor: "#c5cfd6", height: 43 },
+  win = new BrowserWindow({ width: 1480, height: 920, ...(b.width ? { x: b.x, y: b.y, width: b.width, height: b.height } : {}), minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0f0824", title: "Andromeda", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: { color: "#24114f", symbolColor: "#c9b8ff", height: 43 },
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false } });
   if (b.max) win.maximize();
   const out = u => { if (/^https:\/\//.test(u)) shell.openExternal(u); };
