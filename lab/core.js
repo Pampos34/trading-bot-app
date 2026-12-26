@@ -195,6 +195,6 @@ const L = (() => {
   const forget = async () => { KEYS.forEach(k => LS.removeItem(k)); const d = await db; if (d) d.transaction("f", "readwrite").objectStore("f").clear(); location.reload(); };
 
   const start = () => { pull(); setInterval(() => { if (!quiet()) pull(); }, 5000); setInterval(tick, 1000); document.addEventListener("visibilitychange", () => { if (!quiet()) { pull(); wide = 0; tick(); } }); };
-  return { brief, lead, LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, once, keep, kept, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, spySince,
+  return { brief, lead, LS, B, cfg, esc, no, mi, pc, p0, dn, nf, it, us, ud, cl, c, few, hm, hms, dm, dy, when, age, cap, F, need, once, keep, kept, pull, on: f => subs.push(f), model, curve, rets, sharpe, name, sheet, books, exp, RANKS, rank, back, STAT, FAM, spark, lines, dots, field, heat, long, put, px, px0, open, keys, real, code, show, unlock, take, forget, start, watch: S => { fast = S; }, hot: () => { hotAt = Date.now(); }, now: s => P[s], calls, at, bad, drop, ask, spySince,
     get ver() { return ver; }, get fault() { return fault; }, get live() { return { at: liveAt, err: liveErr, on: keys() && open() }; } };
 })();
