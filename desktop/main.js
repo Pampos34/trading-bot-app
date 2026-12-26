@@ -61,11 +61,11 @@ function place(key, w, h) {      // the window comes back where it was, if that 
   if (b && screen.getAllDisplays().some(d => b.x < d.workArea.x + d.workArea.width - 60 && b.x + b.width > d.workArea.x + 60 && b.y >= d.workArea.y - 10 && b.y < d.workArea.y + d.workArea.height - 60)) return b;
   return { width: w, height: h };
 }
-const bar = () => ({ color: "#0c0d10", symbolColor: "#a0a6b1", height: 36 });
+const bar = () => ({ color: "#331a06", symbolColor: "#ffb45c", height: 36 });
 function openMain(show = true) {
   if (main) { if (show) { if (main.isMinimized()) main.restore(); main.show(); main.focus(); } return main; }
   const b = place("dk_win", 1480, 920);
-  main = new BrowserWindow({ ...b, minWidth: 980, minHeight: 620, show: false, backgroundColor: "#0c0d10", title: "Helios", icon: path.join(__dirname, "icon.ico"),
+  main = new BrowserWindow({ ...b, minWidth: 980, minHeight: 620, show: false, backgroundColor: "#180c03", title: "Helios", icon: path.join(__dirname, "icon.ico"),
     titleBarStyle: "hidden", titleBarOverlay: bar(), webPreferences: prefs() });
   guard(main); if (b.max) main.maximize(); load(main, "index.html");
   main.once("ready-to-show", () => { if (show) main.show(); });
@@ -81,7 +81,7 @@ function openMain(show = true) {
 }
 function openPop(view) {
   if (typeof view !== "string" || view.length > 120 || pops.size > 7) return;
-  const w = new BrowserWindow({ width: 1000, height: 700, minWidth: 520, minHeight: 360, backgroundColor: "#0c0d10", title: "Helios", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: bar(), webPreferences: prefs() });
+  const w = new BrowserWindow({ width: 1000, height: 700, minWidth: 520, minHeight: 360, backgroundColor: "#180c03", title: "Helios", icon: path.join(__dirname, "icon.ico"), titleBarStyle: "hidden", titleBarOverlay: bar(), webPreferences: prefs() });
   guard(w); pops.add(w); w.on("closed", () => pops.delete(w)); load(w, "index.html#pop=" + encodeURIComponent(view));
 }
 function toggleWidget(on = !widget) {

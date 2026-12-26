@@ -28,9 +28,9 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int bg = Color.rgb(10, 14, 18);
-        getWindow().setStatusBarColor(bg);
-        getWindow().setNavigationBarColor(bg);
+        int bg = Color.rgb(15, 8, 36);
+        getWindow().setStatusBarColor(Color.rgb(21, 12, 45));
+        getWindow().setNavigationBarColor(Color.rgb(36, 17, 79));
         web = new WebView(this);
         web.setBackgroundColor(bg);
         WebSettings s = web.getSettings();
