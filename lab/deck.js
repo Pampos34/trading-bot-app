@@ -104,8 +104,8 @@ const span = (A1 - A0) / TAU, C = g.createConicGradient(A0, z.X, z.Y), al = i =>
   // ---------- what matters today: three lines, each opens its page ----------
   function today() {
     if (!F.shadow && !F.status) return ""; const J = PT.jobs(), off = PT.state().filter(q => q[1] === "off"), bad = off.length ? off.map(q => ({ k: q[0], t: esc(q[2]) })) : J.filter(j => j.bad), run = J[0], N = [], z = F.again, d = GD.goal();
-    N.push(bad.length ? ["sys/state", bad.length > 1 ? `${it(bad.length)} problems` : `Problem: ${bad[0].k}`, bad[0].t, "bad"] : ["sys/state", "Everything is running", run ? `${run.t}${run.l ? `, ${run.l}` : ""}` : ""]);
-    if (d) N.push(["res/god", d.over ? "Engine 2.0 is ready for your decision" : "Nothing to decide yet", d.over ? `${it(d.n)} live days are over` : `Engine 2.0's live test: day ${it(d.n)} of ${it(d.of)}`]);
+    N.push(bad.length ? ["sys/state", bad.length > 1 ? `${it(bad.length)} problems` : `Problem: ${bad[0].k}`, bad[0].t, "bad"] : ["sys/state", "Everything runs well", run ? `${run.t}${run.l ? `, ${run.l}` : ""}` : ""]);
+    if (d) N.push(["res/god", d.over ? "Engine 2.0 is ready for your decision" : "Nothing needs you now", d.over ? `${it(d.n)} live days are over` : `Engine 2.0 trades live on trial: day ${it(d.n)} of ${it(d.of)}`]);
     L.need("again", 600); if (z && z.stage !== "done") N.push(["str/again", "The retest is not finished", z.stage === "all" ? `${it(Object.keys(z.rows || {}).length)} of ${it(z.n)} strategies are tested again` : z.days ? `prices are ready for ${it(z.days[0])} of ${it(z.days[1])} days` : "it is being prepared"]);
     return `<h3>What matters today</h3><div class="nws">${N.map(([g, a, b, k]) => `<button data-go="${g}" class="${k || ""}"><b>${esc(a)}</b><span>${b}</span></button>`).join("")}</div>`;
   }
