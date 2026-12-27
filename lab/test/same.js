@@ -23,8 +23,8 @@ const T = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "f
       await p.evaluate(() => PHN.show("str/fams")); await shot("fams"); await p.evaluate(() => PHN.show("str/rank/all")); await p.clock.runFor(500);
       for (const q of D.shadow.rows.filter(r => r[0] === r[1] && r[14]).slice(0, 400).filter((_, i, A) => i % Math.ceil(A.length / 8) === 0).map(r => r[0])) {
         await p.fill(".rkb input", q); await p.clock.runFor(1200);
-                const t = (await p.innerText(`[data-go="uni:${q}"] strong`)).split("\n")[0].trim();
-        await p.click(`[data-go="uni:${q}"]`); await p.clock.runFor(2500); await p.waitForTimeout(200);
+                const t = (await p.innerText(`.rkx [data-go="uni:${q}"] .c-tot`)).split("\n")[0].trim();
+        await p.click(`.rkx [data-go="uni:${q}"]`); await p.clock.runFor(2500); await p.waitForTimeout(200);
         await p.click('.sheet [data-tab="live"]'); await p.clock.runFor(1500); await p.waitForTimeout(150);
         const s = await p.innerText(".sheet .big"), ok = s.includes(t); n++; if (!ok) bad++;
         console.log(q, "list", t, "| account", s.replace(/\n/g, " "), ok ? "same" : "DIFFERENT");

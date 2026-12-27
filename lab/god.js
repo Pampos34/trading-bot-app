@@ -2,18 +2,20 @@
 // exam. Its strategies stand in the list of all strategies too (list.js). Files: god.json (its decisions), shadow.json (the live accounts), years.json (the test).
 const GD = (() => {
   const { esc, no, pc, dn, nf, us, ud, it, c, few, dm, F, need, put, model } = L, { mt, sec, kv, fg } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
-  const U = { all: 0, fast: 0, who: "G002", by: "v", many: 0 }, GOD = "G002", TWIN = "G003", BOT = "L0007", DAYS = 20, at = id => `data-go="acc:${id}"`;
+  const U = { all: 0, fast: 0, who: "G002", by: "v", many: 0 }, GOD = "G002", TWIN = "G003", DAYS = 20, at = id => `data-go="acc:${id}"`;
   const z = () => { need("god", 90); return F.god; }, acct = id => model().A[id] || null, S = id => ((F.god || {}).strategies || {})[id] || null, X = id => /^X\d+$/.test(id) ? S(id) : null, mix = id => ((F.god || {}).mixes || {})[id] || null;
 
   // ---------- 1 the two portfolios, side by side ----------
   const WHO = { G002: "With Claude", G003: "Without Claude" }, who = id => id === GOD ? "with Claude" : "without Claude", chosen = () => acct(U.who) ? U.who : GOD, trading = () => !!((F.shadow || {}).clock || {}).open;
+  // your bot: the strategies Bot 2.0 trades with now, in equal parts, by their accounts here
+  const mine = since => { const V = TB.six().map(i => MD.since((model().by[i] || {}).a || model().A[i], since)).filter(v => !no(v)); return V.length ? V.reduce((a, b) => a + b, 0) / V.length : null; };
   const $$ = v => c(v, ud(v)), up = A => A.filter(q => q.usd > 0).length;
   function card(id) {
     const a = acct(id), on = chosen() === id; if (!a) return "";
     return `<button data-gw="${id}" class="${on ? "on" : ""}" aria-pressed="${on}"><span>${WHO[id]}</span><strong>${us(a.v)}</strong>${a.run ? `<div><b>${$$(a.usd)}</b><b>${c(a.tot, pc(a.tot, 2))}</b></div><small>Today ${no(a.day) ? "–" : c(a.day, pc(a.day, 2))}</small><small>${few(a.pos.length, "stock")}, ${it(up(a.pos))} in profit</small>` : `<small>Buys when the market opens next</small>`}</button>`;
   }
   function hero(g) {
-    const id = chosen(), a = acct(id), run = a && a.run, sp = run ? L.spySince(a.since) : null, own = run ? MD.since((model().by[BOT] || {}).a, a.since) : null, mo = run ? MD.since(acct("X000"), a.since) : null, W = [["S&P 500", sp && sp.tot], ["Your bot", own], ["Simple momentum", mo]].filter(q => !no(q[1]));
+    const id = chosen(), a = acct(id), run = a && a.run, sp = run ? L.spySince(a.since) : null, own = run ? mine(a.since) : null, mo = run ? MD.since(acct("X000"), a.since) : null, W = [["S&P 500", sp && sp.tot], ["Your bot's strategies", own], ["Simple momentum", mo]].filter(q => !no(q[1]));
     const G = acct(GOD), n = G ? G.days : 0, gs = G && G.run ? L.spySince(G.since) : null, lead = gs ? G.tot - gs.tot : null, first = a && a.since || null;
     return `<div class="gd-h"><h2>The God Portfolio</h2><p>${run ? `Engine 2.0 picks every strategy in both. In one of them Claude may hold back or strengthen a choice once a day. Play money, since ${dm(a.since)}. ${trading() ? "Prices are live." : "The market is closed, so these are the last prices."}` : !g ? "Engine 2.0 will pick every strategy in it by itself, with play money at live prices. It is being prepared now." : `Engine 2.0 picked every strategy in it by itself. It buys for the first time ${first ? `on ${dm(first)} at 16:40` : "when the market opens next"}, with play money at live prices.`}</p>
       ${acct(GOD) ? `<div class="gd-two">${card(GOD)}${card(TWIN)}</div>` : `<div class="gd-v"><strong>$1,000</strong></div>`}

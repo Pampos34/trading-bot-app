@@ -56,7 +56,7 @@ const SF = (() => {
   // one entry: key, title, options (or FREE: made from the data, the most frequent first), and the tag or tags of a star. c = what was prepared once for all stars
   const GROUPS = [
     [by("grp", "Groups and grade"), [
-      ["in", "Group", [["top", "Top 5"], ["god", "God Portfolio"], ["forge", "The Forge"], ["lab", "Made by the Lab"], ["day", "Day trading"]], (q, c) => [c.top.has(q.id) && "top", c.god.has(q.id) && "god", c.forge.has(q.id) && "forge", q.id[0] !== "L" && "lab", (q.day || (c.x(q) || {}).kind === "day") && "day"]],
+      ["in", "Group", [["bot", "My bot"], ["top", "Top 5"], ["god", "God Portfolio"], ["forge", "The Forge"], ["lab", "Made by the Lab"], ["day", "Day trading"]], (q, c) => [TB.bot(q.id) && "bot", c.top.has(q.id) && "top", c.god.has(q.id) && "god", c.forge.has(q.id) && "forge", q.id[0] !== "L" && "lab", (q.day || (c.x(q) || {}).kind === "day") && "day"]],
       ["grade", "Grade out of 100", names(GRADE).reverse(), q => steps(GRADE, GR.g(q.id))], ["side", "Strong side, 75 points or more", [["profit", "Profit"], ["risk", "Risk"], ["luck", "Skill, not luck"], ["costs", "Real costs"], ["today", "Today's market"], ["team", "Teamwork"], ["live", "Live results"]], q => (o => o && Object.keys(o.a).filter(k => o.a[k] >= 75))(GR.of(q.id))]]],
     [by("live", "Live results"), [
       ["tot", "Profit since the start", names(LIVE), q => steps(LIVE, q.tot)], ["ahead", "Against the S&P 500", [["yes", "Ahead"], ["no", "Behind"], ...names(LEAD)], q => no(q.lead) ? null : [q.lead > 0 ? "yes" : "no", steps(LEAD, q.lead)]], ["today", "Last trading day", names(ACT), q => q.tot === null ? null : steps(ACT, q.a.day)],

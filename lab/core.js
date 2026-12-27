@@ -29,15 +29,17 @@ const L = (() => {
   // a file and its mark at GitHub are stored together or not at all: with the mark an unchanged file costs nothing at the next start (304)
   const keep = async (k, v, mark) => { const d = await db; if (d) try { const s = d.transaction("f", "readwrite").objectStore("f"); s.put(v, k); if (mark !== undefined) s.put(mark, "tag " + k); } catch (e) {} };
   const kept = async k => { const d = await db; return d ? new Promise(ok => { const q = d.transaction("f").objectStore("f").get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }) : null; };
+  // of the file of Bot 2.0 only what the Lab shows: its strategies, its money by day, what it holds
+  const brief2 = z => ({ t: z.t, mode: z.mode, state: z.state, trouble: z.trouble, born: z.born, paused: z.paused, account: { equity: (z.account || {}).equity, cash: (z.account || {}).cash, last_close: (z.account || {}).last_close }, strategies: (z.strategies || []).map(s => ({ id: s.id, key: s.key, name: s.name, value: s.value, realised: s.realised, hold: (s.hold || []).map(h => ({ sym: h.sym, qty: h.qty, entry: h.entry, price: h.price })) })), old: (z.old || []).map(p => p.sym), days: z.days || [], spy: z.closes_spy || {} });
   async function need(k, old = 600) {
     if (busy[k] || at[k] && Date.now() - at[k] < old * 1000) return F[k];
     const o = cfg(); if (!o.token) return; busy[k] = 1;
     if (F[k] === undefined) { const v = await kept(k); if (v) { F[k] = v; tag[k] ||= await kept("tag " + k); tell(k); } }
     try {
       calls.github++;
-      const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k.replace(/^day\//, "")}.json?ref=${k.startsWith("day/") ? "lab-day" : "lab-data"}`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
+      const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k.replace(/^(day|bot)\//, "")}.json?ref=${k.startsWith("day/") ? "lab-day" : k.startsWith("bot/") ? "bot2-live" : "lab-data"}`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
       if (r.status === 304) { at[k] = Date.now(); fault = ""; }
-      else if (r.ok) { F[k] = await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k], tag[k]); tell(k); }
+      else if (r.ok) { F[k] = k === "bot/two" ? brief2(await r.json()) : await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k], tag[k]); tell(k); }
       else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; if (k === "day/day") at[k] = Date.now() + 6e4; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
