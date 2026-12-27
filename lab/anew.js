@@ -1,7 +1,7 @@
 // LAB: every past test once more, with the rules as they are followed live: read inside the day, traded at once. File: again.json (bot/research/again.py).
 const RT = (() => {
   const { esc, no, pc, it, c, F, need, put, name } = L, { mt, sec } = PT, $ = (q, r) => r.querySelector(q);
-  const U = { sort: "n", down: 1, q: "", open: "" }, SIX = ["L0331", "X196", "L0038", "L0026", "L0022", "L0048"];
+  const U = { sort: "n", down: 1, q: "", open: "" }, SIX = ["L0331", "D219", "L0038", "L0026", "L0022", "L0048"];
   const dur = s => s < 5400 ? `${Math.max(1, Math.round(s / 60))} minutes` : `${Math.round(s / 3600)} hours`, STEP = [["prices", "Prices of every day"], ["all", "All strategies"], ["exp", "All experiments"], ["done", "Finished"]];
   const rows = z => Object.entries({ ...z.six, ...z.rows }).filter(q => q[1].n && q[1].o).map(([id, q]) => ({ id, n: q.n.y, o: q.o.y, d: q.n.y - q.o.y, f: q.n.dd, t: q.n.t, q, nm: name(id) || id }));
 
