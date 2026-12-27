@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="lab.css">
-<script>document.documentElement.className = (window.DKB || Math.min(screen.width, screen.height) > 700 && innerWidth > 900 ? "pc" : "ph") + (window.DKB ? " win" : "");</script>
+<script>const TVP = /HeliosTV/.test(navigator.userAgent); if (TVP) document.querySelector("meta[name=viewport]").content = "width=1280"; document.documentElement.className = TVP ? "pc tv" : (window.DKB || Math.min(screen.width, screen.height) > 700 && innerWidth > 900 ? "pc" : "ph") + (window.DKB ? " win" : "");</script>
 </head>
 <body>
 <div id="app"></div>
@@ -34,6 +34,8 @@
 <script src="orbs.js"></script>
 <script src="gal.js"></script>
 <script src="chem.js"></script>
+<script src="ring.js"></script>
+<script src="collide.js"></script>
 <script src="glance.js"></script>
 <script src="deck.js"></script>
 <script src="list.js"></script>

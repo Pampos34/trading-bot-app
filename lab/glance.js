@@ -1,4 +1,4 @@
-// LAB: four pictures of its work, on the Overview. The heart (all strategies as one ball of light, work flows in from the left, results flow out to the right). From idea to portfolio (a river that gets narrower), what is being tried (a clock of the last 48 hours), how good the best one has become (a climb).
+// LAB: four pictures of its work, on the Overview. The Collider (collide.js). From idea to portfolio (a river that gets narrower), what is being tried (a clock of the last 48 hours), how good the best one has become (a climb).
 // Every number is a real one. The width of the river and the points in it only show the way; the numbers beside them count.
 const GZ = (() => {
   const { esc, no, pc, it, few, F, put, model } = L, $ = (q, r) => r.querySelector(q), PH = document.documentElement.classList.contains("ph"), calm = matchMedia("(prefers-reduced-motion:reduce)").matches, TAU = Math.PI * 2;
@@ -25,43 +25,10 @@ const GZ = (() => {
   }
   function climb() { const A = PT.finds().filter(r => !no(lead(r)) && r.t).sort((a, b) => a.t - b.t); let m = -1e9; const S = A.filter(r => lead(r) > m && ((m = lead(r)), 1)); return { A, S }; }
 
-  // the heart: six parts of the work, each with one number and one plain question: is it going well?
-  function parts() {
-    const s = F.status, T = (s || {}).totals; if (!T) return []; const t = Date.now() / 1000, week = t - 7 * 86400, off = RS.off(), D = PT.finds().filter(q => q.t > week).length, z = FO.state(), up = ((z || {}).log || []).filter(q => q[0] > week && q[1] === "up").length, m = model(), A = m.on.filter(x => x.a.run), av = A.length ? A.reduce((a, x) => a + x.a.tot, 0) / A.length : null, d = no(av) || !m.spy ? null : L.lead(av - m.spy.tot), sh = F.shadow;
-    return [
-      ["Thinking", it(T.queued || 0), few(T.queued || 0, "idea").replace(/^\S+ /, "") + " waiting in line", !off && T.queued > 0, "res/exp/now", T.queued],
-      ["Testing", it(T.today || 0), "tests in 24 hours", !off && T.today > 0, "res/exp/all", T.today],
-      ["Finding", it(D), "discoveries in 7 days", D > 0, "res/disc/disc", D],
-      ["Improving", it(up), "better versions in 7 days", up > 0, "res/forge", up],
-      ["Trading", it(A.length), "strategies trade live", !!sh && sh.mode !== "none" && t - sh.t < 1500 && A.length > 0, "live/tape", A.length],
-      ["Winning", no(d) ? "–" : pc(d, 2), "average strategy against the S&P 500", d > 0, "str/rank/all"]];
-  }
-
   // ---------- canvas ----------
   function fit(cv) { const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (!w || !h) return null; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv._k = ""; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return { g, w, h, d }; }
   const layer = (z, f) => { const c = document.createElement("canvas"); c.width = Math.round(z.w * z.d); c.height = Math.round(z.h * z.d); const g = c.getContext("2d"); g.scale(z.d, z.d); f(g); return c; };
   const star = (g, x, y, r, rgb, a = 1) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(.16, `rgba(${rgb},${.85 * a})`); q.addColorStop(.45, `rgba(${rgb},${.2 * a})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
-
-  // the heart: every strategy is a point on a turning ball, green when it earns, red when it loses; threads of light bring the work in and carry the results out
-  let K = null;
-  function heart(cv, dt) {
-    const z = fit(cv), Q = parts(); if (!z || !Q.length) return; const g = z.g, t = calm ? 3 : performance.now() / 1000, X = z.w / 2, Y = PH ? 158 : z.h / 2, R1 = PH ? 92 : Math.min(128, z.h * .33), m = model(), A = m.on.filter(x => x.a.run && !no(x.a.tot)), key = [A.length, F.shadow && F.shadow.t].join();
-    if (!K || K.key !== key) { const n = A.length, big = [...A.map(x => Math.abs(x.a.tot))].sort((a, b) => a - b)[Math.floor(n * .9)] || 1; K = { key, S: A.map((x, i) => { const y = 1 - 2 * (i + .5) / n, w = Math.sqrt(1 - y * y), a = i * 2.399963, v = cut(Math.abs(x.a.tot) / big) ** .6; return [Math.cos(a) * w, y, Math.sin(a) * w, x.a.tot > 0 ? [70 + 70 * v | 0, 190 + 65 * v | 0, 150 + 30 * v | 0] : x.a.tot < 0 ? [225 + 30 * v | 0, 110 - 20 * v | 0, 125] : [150, 130, 210], .45 + .55 * v]; }), P: (K || {}).P || [] }; }
-    const good = Q.filter(q => q[3]).length / Q.length, beat = calm ? 0 : Math.max(0, Math.sin(t * 2.1)) ** 6, halo = g.createRadialGradient(X, Y, R1 * .2, X, Y, R1 * 1.5); g.globalCompositeOperation = "lighter"; halo.addColorStop(0, `rgba(176,125,255,${.34 + .12 * beat})`); halo.addColorStop(.5, "rgba(108,120,255,.12)"); halo.addColorStop(1, "rgba(108,120,255,0)"); g.fillStyle = halo; g.fillRect(X - R1 * 1.5, Y - R1 * 1.5, R1 * 3, R1 * 3);
-    // the threads: each ends where its number stands
-    const wy = i => PH ? null : z.h * (i % 3 + .5) / 3, ends = Q.map((q, i) => { const left = i < 3; if (PH) { const x = z.w * (left ? .25 : .75) + (left ? -1 : 1) * z.w * .02 * (1 - i % 3), a = Math.PI * (left ? .96 - .13 * (i % 3) : .04 + .13 * (i % 3)); return [z.w * (left ? .06 + .15 * (i % 3) : .94 - .15 * (i % 3)), z.h, X + Math.cos(a) * R1 * 1.12, Y + Math.sin(a) * R1 * 1.12, left]; } const a = Math.PI * (left ? 1 : 0) + (left ? -1 : 1) * (i % 3 - 1) * .62; return [left ? z.w * .235 : z.w * .765, wy(i), X + Math.cos(a) * R1 * 1.12, Y + Math.sin(a) * R1 * 1.12, left]; });
-    const bz = (e, u) => { const [x0, y0, x1, y1] = e, c = PH ? [x0, (y0 + y1) / 2 + 20, x0, y1 + 24] : [(x0 + x1) / 2, y0, (x0 + x1) / 2, y1], v = 1 - u, f = k => v * v * v * [x0, y0][k] + 3 * v * v * u * c[k] + 3 * v * u * u * c[k + 2] + u * u * u * [x1, y1][k]; return [f(0), f(1)]; };
-    ends.forEach((e, i) => { const ok = Q[i][3], rgb = ok ? hue(e[4] ? .12 + .12 * (i % 3) : .62 + .19 * (i % 3)) : C[4]; for (let k = -1; k <= 1; k++) { g.strokeStyle = `rgba(${rgb},${k ? .16 : .42})`; g.lineWidth = k ? 1 : 1.5; g.beginPath(); for (let j = 0; j <= 26; j++) { const u = j / 26, [x, y] = bz(e, u), w = k * 5 * Math.sin(Math.PI * u) + (calm ? 0 : 1.6 * Math.sin(u * 9 + t * 2 + i)); g.lineTo(PH ? x + w : x, PH ? y : y + w); } g.stroke(); }
-      const n = ok ? 7 : 2; for (let k = 0; k < n; k++) { let u = ((t * (.2 + .02 * i) + k / n + i * .37) % 1); if (!e[4]) u = 1 - u; const [x, y] = bz(e, u); star(g, x, y, 7, rgb, .95 * Math.sin(Math.PI * cut(u * .92 + .04))); } star(g, e[0], e[1] - (PH ? 3 : 0), 11 + 3 * Math.sin(t * 2 + i), rgb, .9); });
-    // the rings around it, like the frame of an instrument
-    const ring = (r, a0, a1, w, c, d) => { g.setLineDash(d || []); g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(X, Y, r, a0, a1); g.stroke(); g.setLineDash([]); }; ring(R1 * 1.2, 0, TAU, 1, "rgba(164,125,255,.25)"); for (let i = 0; i < 72; i++) { const a = TAU * i / 72 + t * .05, l = i % 6 ? 3 : 8; g.strokeStyle = `rgba(190,170,255,${i % 6 ? .28 : .6})`; g.lineWidth = 1; g.beginPath(); g.moveTo(X + Math.cos(a) * R1 * 1.25, Y + Math.sin(a) * R1 * 1.25); g.lineTo(X + Math.cos(a) * (R1 * 1.25 + l), Y + Math.sin(a) * (R1 * 1.25 + l)); g.stroke(); }
-    for (let i = 0; i < 3; i++) { const a = t * (i % 2 ? -.35 : .28) + i * 2.1; ring(R1 * (1.12 + .13 * i * .5), a, a + .9, 2.2, ink(.25 + .3 * i, .75)); }
-    Q.forEach((q, i) => { const a = -Math.PI / 2 + TAU * i / Q.length + .05, on = q[3]; ring(R1 * 1.38, a, a + TAU / Q.length - .1, 3.5, on ? `rgba(92,232,170,${.75 + .25 * beat})` : "rgba(255,214,140,.38)", on ? null : [3, 5]); });
-    // the ball
-    const ca = Math.cos(t * .28), sa = Math.sin(t * .28), tl = .36, ct = Math.cos(tl), st = Math.sin(tl), r = R1 * (.98 + .025 * beat), px = PH ? 2 : 2.5; for (const [x, y, w, c, al] of K.S) { const x1 = x * ca + w * sa, z1 = w * ca - x * sa, y1 = y * ct - z1 * st, z2 = y * st + z1 * ct, f = (z2 + 1) / 2, q = px * (.55 + .75 * f), mid = Math.hypot(x1, y1); g.fillStyle = `rgba(${c},${(al * (.16 + .84 * f) * (mid < .5 ? .35 : 1)).toFixed(2)})`; g.fillRect(X + x1 * r - q / 2, Y + y1 * r - q / 2, q, q); }
-    const lat = calm ? .2 : Math.sin(t * .8), lw = Math.sqrt(1 - lat * lat) * r; g.strokeStyle = "rgba(143,220,238,.5)"; g.lineWidth = 1.2; g.beginPath(); g.ellipse(X, Y + lat * r * ct, lw, lw * st, 0, 0, TAU); g.stroke();
-    g.globalCompositeOperation = "source-over"; const dark = g.createRadialGradient(X, Y, 0, X, Y, R1 * .72); dark.addColorStop(0, "rgba(14,7,36,.82)"); dark.addColorStop(.6, "rgba(14,7,36,.6)"); dark.addColorStop(1, "rgba(14,7,36,0)"); g.fillStyle = dark; g.beginPath(); g.arc(X, Y, R1 * .72, 0, TAU); g.fill();
-  }
 
   // the river: along it runs u from 0 to 1, across it v from -1 to 1. On the PC it flows to the right, on the phone downwards.
   function bed(z, S) {
@@ -119,11 +86,11 @@ const GZ = (() => {
   function frame(ts) { raf = 0; if (!root || !root.isConnected || document.hidden || !root.offsetWidth) return; if (ts - last > 31) { const dt = Math.min(.08, (ts - last) / 1000); last = ts; paint(dt); } if (!calm) raf = requestAnimationFrame(frame); }
   // the big numbers run up once, when their picture comes in sight
   function count() { for (const e of root.querySelectorAll("[data-n]")) { if (e._d === e.dataset.n) continue; if (calm) { e._d = e.dataset.n; continue; } if (!seen(e)) continue; const k = cut((performance.now() - (e._s ||= performance.now())) / 1500), v = e.dataset.n * (1 - (1 - k) ** 3); e.textContent = e.dataset.f ? pc(v, 1) : it(Math.round(v)); if (k >= 1) e._d = e.dataset.n; } }
-  const paint = dt => { count(); for (const [k, f] of [["h", heart], ["r", river], ["c", clock], ["u", rise]]) { const cv = $(`canvas.gwy-${k}`, root); if (cv && seen(cv)) f(cv, dt); } };
+  const paint = dt => { count(); for (const [k, f] of [["r", river], ["c", clock], ["u", rise]]) { const cv = $(`canvas.gwy-${k}`, root); if (cv && seen(cv)) f(cv, dt); } };
 
   // ---------- the page ----------
   function open(r, opts) {
-    root = r; o = opts; hot = null; R = U = null; r.innerHTML = `<section class="gwy gwy0"><header><h3>The heart of the Lab</h3><small>Work flows in, results flow out. Every point is a strategy: green earns, red loses.</small></header><div class="gwyo"><canvas class="gwy-h" role="img" aria-label="All live strategies as a turning ball, fed by the work of the Lab"></canvas><div class="gwyx"></div><div class="gwyl"></div><div class="gwyr"></div></div></section><section class="gwy gwy1"><header><h3>The journey of a strategy</h3><small>Thousands of ideas go in, only the strongest come out</small></header><div class="gwyw"><canvas class="gwy-r" aria-hidden="true"></canvas><div class="gwys"></div></div></section>
+    root = r; o = opts; hot = null; R = U = null; r.innerHTML = `${CO.HTML}<section class="gwy gwy1"><header><h3>The journey of a strategy</h3><small>Thousands of ideas go in, only the strongest come out</small></header><div class="gwyw"><canvas class="gwy-r" aria-hidden="true"></canvas><div class="gwys"></div></div></section>
       <section class="gwy gwy2"><header><h3>Inside the Lab</h3><small class="gwyn"></small></header><div class="gwyt"><div class="gwyc"><canvas class="gwy-c" role="img" aria-label="Tests in every hour of the last two days"></canvas><div class="gwym"></div></div><div class="gwyk"></div></div><div class="gwyp"></div></section>
       <section class="gwy gwy3"><header><h3>The record to beat</h3><small>Profit a year above the S&amp;P 500, in past tests</small></header><div class="gwyh"></div><canvas class="gwy-u" role="img" aria-label="The best discovery so far, from the first day until now"></canvas><div class="gwyb"></div></section>`;
     const cv = $(".gwy-u", r), near = e => { if (!U) return null; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = 26, w = null; for (const p of U.A) { const d = Math.hypot(U.q.x(p.t) - x, U.q.y(lead(p)) - y) - (U.S.includes(p) ? 5 : 0); if (d < m) { m = d; w = p; } } return w; };
@@ -132,7 +99,7 @@ const GZ = (() => {
   function foot() { const { S } = climb(), e = hot || S[S.length - 1]; put($(".gwyb", root), e ? `<button data-go="disc:D${e.id}"><i></i><span><b>${esc(L.brief(e.name))}</b><small>${hot ? `Discovered on ${L.dm(e.t)}` : `Holds the record since ${L.dm(e.t)}. After so many tries, part of it is luck.`}</small></span><strong>${pc(lead(e), 1)}</strong></button>` : ""); }
   function tick(r, opts) {
     if (!$(".gwy1", r) || root !== r) open(r, opts); const s = F.status; r.hidden = !s; if (!s) return; const T = s.totals || {}, S = way(), K = kinds(), n = s.inside, run = (s.running || [])[0], other = (s.other || [])[0], { S: U1 } = climb(), off = RS.off();
-    const Q = parts(), good = Q.filter(q => q[3]).length, side = A => A.map(q => `<button data-go="${q[4]}" class="${q[3] ? "" : "gwt"}"><b>${q[0]}</b><strong${q[5] ? ` data-n="${q[5]}"` : ""}>${q[1]}</strong><small>${esc(q[2])}</small></button>`).join(""); put($(".gwyx", r), `<strong>${good}<i>/${Q.length}</i></strong><b>${good === Q.length ? "Everything works" : good > 3 ? "Doing well" : good > 1 ? "Could be better" : "Needs a look"}</b><span>parts on track</span>`); put($(".gwyl", r), side(Q.slice(0, 3))); put($(".gwyr", r), side(Q.slice(3)));
+    CO.tick($(".gwy0", r));
     put($(".gwys", r), S.map((q, i) => `<button data-go="${q[3]}" style="--h:${hue((i + .5) / S.length)}"><strong data-n="${q[1]}">${it(q[1])}</strong><b>${q[0]}</b><small>${q[2]}</small></button>`).join(""));
     put($(".gwyn", r), off ? "The test PC is silent" : run ? "Testing right now" : other ? "Getting the next test ready" : "Choosing the next test"); put($(".gwym", r), `<strong data-n="${T.today || 0}">${it(T.today || 0)}</strong><span>tests in<br>24 hours</span>`);
     const M = Math.max(1, ...K.map(q => q.p)); put($(".gwyk", r), `<h4>Which ideas work best</h4>${K.slice(0, 5).map((q, i) => `<div data-tip="${it(q.yes)} of ${it(q.n)} tests beat the strategy they came from"><span>${esc(NAMES[q.k] || q.k)}</span><b>${L.dn(q.p)}</b><i><u style="width:${(100 * q.p / M).toFixed(1)}%"></u></i></div>`).join("")}`);
@@ -140,5 +107,5 @@ const GZ = (() => {
     const a = U1[0], e = U1[U1.length - 1]; put($(".gwyh", r), e ? `<strong data-n="${lead(e)}" data-f="1">${pc(lead(e), 1)}</strong><span>${e !== a ? `The first record was ${pc(lead(a), 1)} on ${L.dm(a.t)}. It has been broken ${few(U1.length - 1, "time")} since.` : "The first discovery."}</span>` : `<span>The line begins with the first discovery.</span>`); foot();
     if (!raf) { if (calm) paint(0); else raf = requestAnimationFrame(frame); }
   }
-  return { tick, way, kinds, climb, parts };
+  return { tick, way, kinds, climb };
 })();

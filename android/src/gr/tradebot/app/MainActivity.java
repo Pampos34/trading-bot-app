@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     static final String HOST = "pampos34.github.io", ROOT = "/trading-bot-app/", HOME = "https://" + HOST + ROOT;
     private static final long GRACE = 60000;
     private WebView web;
+    private Tv tv;
     private TextView cover;
     private long leftAt = -1;
     private boolean locked, asking, loaded;
@@ -69,6 +70,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
+        tv = new Tv(this, web, HOME);
         web.addJavascriptInterface(new Bridge(), "TB");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -214,6 +216,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        tv.end();
+        super.onDestroy();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         if (!locked) leftAt = SystemClock.elapsedRealtime();
@@ -256,6 +264,20 @@ public class MainActivity extends Activity {
 
     /** What the page may ask the phone to do. Only our own page is ever loaded here. */
     private final class Bridge {
+        /** Shows the app on a television, and tells it which page is open here. */
+        @JavascriptInterface
+        public void tv(boolean on) {
+            runOnUiThread(() -> {
+                if (on) tv.start();
+                else tv.stop();
+            });
+        }
+
+        @JavascriptInterface
+        public void tvShow(String page) {
+            runOnUiThread(() -> tv.show(page));
+        }
+
         @JavascriptInterface
         public String state() {
             try {

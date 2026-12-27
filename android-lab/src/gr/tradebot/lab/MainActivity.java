@@ -19,6 +19,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String HOST = "pampos34.github.io", ROOT = "/trading-bot-app/lab/";
     private WebView web;
+    private Tv tv;
 
     private static boolean ours(Uri u) {
         return u != null && "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(ROOT);
@@ -39,6 +40,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false);      // the Collider sounds as soon as the Overview is open
+        tv = new Tv(this, web, "https://" + HOST + ROOT);
         web.addJavascriptInterface(new Bridge(), "LABAPP");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -73,6 +76,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        tv.end();
+        super.onDestroy();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         web.onPause();
@@ -97,6 +106,20 @@ public class MainActivity extends Activity {
 
     /** What the page may ask the phone to do. Only our own page is ever loaded here. */
     private final class Bridge {
+        /** Shows the app on a television, and tells it which page is open here. */
+        @JavascriptInterface
+        public void tv(boolean on) {
+            runOnUiThread(() -> {
+                if (on) tv.start();
+                else tv.stop();
+            });
+        }
+
+        @JavascriptInterface
+        public void tvShow(String page) {
+            runOnUiThread(() -> tv.show(page));
+        }
+
         /** Asks the Helios app on this phone. That app shows its own question; Android lets only apps with the same signature ask. */
         @JavascriptInterface
         @SuppressWarnings("deprecation")

@@ -66,5 +66,11 @@ const MP = (() => {
     if (A.length) N.push(["live/tape", `${A.length >= 500 ? "More than 500 orders" : few(A.length, "order")} filled`, `the last one ${L.when(A[0][1])}: ${A[0][5]} ${A[0][4]}`]);
     return `<header><h3>${z.from ? "New since your last visit" : "New in the last 24 hours"}</h3>${z.from ? `<small>${L.dm(z.from)}, ${L.hm(z.from)}</small>` : ""}</header><div class="nws">${N.map(([g, a, b, k]) => `<button data-go="${g}" class="${k || ""}"><b>${a}</b><span>${esc(b)}</span></button>`).join("") || mt("Nothing new.")}</div>`;
   }
+  // a television: it shows the page that is open on the phone (android-lab, Tv.java). The Overview begins with the Collider, the Galaxy flies on its own
+  const TVP = document.documentElement.classList.contains("tv");
+  if (TVP) window.tvGo = v => { go(v); let n = 0; const f = () => { const g = v === "gal" && document.querySelector(".gx"), c = v === "over" && document.querySelector(".gwy0"); if (g) CH.show(); else if (c) c.scrollIntoView({ block: "center" }); else if (/^(gal|over)$/.test(v) && n++ < 60) setTimeout(f, 500); }; setTimeout(f, 300); };
+  else if (window.LABAPP && LABAPP.tv) { let was = "", on = false; const tell = () => { const v = typeof PHN === "object" && PHN.view || ""; if (v && v !== was) { was = v; LABAPP.tvShow(v); } }; setInterval(tell, 700);
+    window.tvState = s => { on = s === "on"; window.TV_ON = on; const b = document.querySelector("[data-totv]"); if (b) b.classList.toggle("ontv", on); const e = document.querySelector("#toast"); e.textContent = TELL[s]; e.className = "on"; setTimeout(() => { e.className = ""; }, 4200); }; const TELL = { on: "The Lab is on your TV. It follows the page you open here", off: "The TV is off again", none: "Open Smart View in the quick settings of the phone" };
+    document.addEventListener("click", e => { if (!e.target.closest("[data-totv]")) return; e.stopPropagation(); was = ""; tell(); LABAPP.tv(!on); }, true); }
   return { PLACES, PARTS, read, go, page, filled, seek, news, visit };
 })();
