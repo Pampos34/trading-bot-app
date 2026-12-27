@@ -1,0 +1,6 @@
+// The countdown to the opening and the close: the same calendar as the trading app, summer time, weekends, holidays, short days.   node lab/test/bell.js
+const B = require("../bell.js"), K = require("../../app/core.js"), assert = require("assert"), at = s => Date.parse(s), is = (now, on, then) => { const n = B.next(at(now)); assert.deepStrictEqual([n.on, new Date(n.at).toISOString()], [on, then + ".000Z"], now); };
+for (let t = Date.UTC(2020, 0, 1, 12); t < Date.UTC(2040, 0, 1); t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); assert.strictEqual(B.length(d), K.session(d), d); }
+is("2026-12-27T14:49:00Z", false, "2026-12-28T14:30:00"); is("2026-12-28T14:29:59Z", false, "2026-12-28T14:30:00"); is("2026-12-28T14:30:00Z", true, "2026-12-28T21:00:00"); is("2026-12-28T21:00:00Z", false, "2026-12-29T14:30:00");
+is("2026-12-31T21:30:00Z", false, "2027-01-04T14:30:00"); is("2026-12-24T17:00:00Z", true, "2026-12-24T18:00:00"); is("2026-12-24T18:00:00Z", false, "2026-12-28T14:30:00"); is("2027-03-12T22:00:00Z", false, "2027-03-15T13:30:00"); is("2027-07-06T15:00:00Z", true, "2027-07-06T20:00:00"); is("2026-12-29T02:00:00Z", false, "2026-12-29T14:30:00");
+assert.strictEqual(B.left(85273e3), "23:41:13"); assert.strictEqual(B.left(90061e3), "1d 01:01:01"); assert.strictEqual(B.left(0), "00:00:00"); console.log("bell ok");
