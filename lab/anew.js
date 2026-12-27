@@ -16,7 +16,7 @@ const RT = (() => {
       : `The test PC collects the 5-minute prices of all companies first: ${it(a)} of ${it(b)} trading days are ready.${z.stage === "six" ? " Your six strategies are being tested on them now." : ""}`;
     const w = z.stage === "all" ? k / (z.n || 1) : z.stage === "done" ? 1 : z.stage === "exp" ? X.new / X.all : b ? a / b : 0;
     return `<div class="hl"><h1>Every test again, with instant orders</h1><p>${p}</p></div><ol class="e2s">${STEP.map(([, t], n) => `<li class="${n < i || z.stage === "done" ? "ok" : n === i ? "on" : ""}"><i></i>${t}</li>`).join("")}</ol>`
-      + (z.stage === "done" ? "" : `<div class="e2b"><u><i style="width:${(100 * w).toFixed(1)}%"></i></u><span><b>${Math.floor(100 * w)}%</b> updated ${L.when(z.stage === "exp" ? F.status.t : z.t)}</span></div>`);
+      + (z.stage === "done" ? "" : `<div class="e2b"><u><i style="width:${(100 * w).toFixed(1)}%"></i></u><span><b>${z.stage === "exp" ? `Experiments: ${it(X.new)} of ${it(X.all)}` : `${Math.floor(100 * w)}%`}</b> updated ${L.when(z.stage === "exp" ? F.status.t : z.t)}</span></div>`);
   }
   const COLS = [["nm", "Strategy"], ["n", "Instant"], ["o", "Next morning"], ["d", "Difference"], ["f", "Worst fall"], ["t", "Trades"]];
   const more = (r, big) => `<div class="rtm">${big ? `<div class="rtl" data-line="${r.id}"></div>` : ""}<div class="rty">${Object.keys(r.q.n.yy).map(y => `<div><small>${y}</small><b>${c(r.q.n.yy[y], pc(r.q.n.yy[y], 0))}</b><i>${pc(r.q.o.yy[y], 0)}</i></div>`).join("")}</div><p class="mt">Large figure: instant. Small figure: next morning.${no(r.q.n.w) ? "" : ` Instant: ${Math.round(100 * r.q.n.w)}% of the trades won, held ${r.q.n.h} days on average.`}</p><button class="mr" data-open="${r.id}">Open the strategy</button></div>`;
