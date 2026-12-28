@@ -92,7 +92,7 @@ t("candles of 1 and 4 hours start at the opening bell and keep every high, low a
 });
 t("every list adds up to the figure above it, to the cent, in dollars and euros, and strategies and stocks agree", () => {
   const D = require("../demo.js"), S = (L, k) => L.reduce((s, x) => s + x[k], 0); for (let k = 1; k <= 200; k++) { const R = D.make(k * 41, 40), U = K.view(R); [U, K.euro(U, R, R.fx)].forEach(V => { const v = n => V.lines.find(l => l.k === n).v;
-    assert.strictEqual(S(V.stocks, "worth"), V.inStocks); assert.strictEqual(S(V.stocks, "res"), v("open")); assert.strictEqual(S(V.legs, "worth"), V.total); assert.strictEqual(S(V.legs, "cash"), V.cash); assert.strictEqual(S(V.legs, "res"), v("open") + v("sold")); if (V.days[1] !== null) assert.strictEqual(S(V.legs, "day"), V.days[1]); if (V.days[0] !== null) assert.strictEqual(S(V.stocks, "day"), V.days[0]); }); }
+    assert.strictEqual(S(V.stocks, "worth"), V.inStocks); V.stocks.forEach(x => ["worth", "res", "day"].forEach(k => assert.strictEqual(S(V.parts.filter(p => p.symbol === x.symbol), k), x[k], x.symbol + " " + k))); assert.strictEqual(S(V.stocks, "res"), v("open")); assert.strictEqual(S(V.legs, "worth"), V.total); assert.strictEqual(S(V.legs, "cash"), V.cash); assert.strictEqual(S(V.legs, "res"), v("open") + v("sold")); if (V.days[1] !== null) assert.strictEqual(S(V.legs, "day"), V.days[1]); if (V.days[0] !== null) assert.strictEqual(S(V.stocks, "day"), V.days[0]); }); }
 });
 if (process.env.TB_STATE) t("the real records of this computer", () => {
   const S = JSON.parse(fs.readFileSync(path.join(process.env.TB_STATE, "app_stocks_live.json")));
