@@ -27,7 +27,8 @@ const V = (() => {
   // family averages, past and live
   function families() { const o = {}; model().S.forEach(x => (o[x.family] ||= []).push(x)); const av = (A, f) => { const v = A.map(f).filter(q => !no(q)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }, md = (A, f) => { const v = A.map(f).filter(q => !no(q)).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; }; return Object.entries(o).map(([k, A]) => ({ k, n: A.length, y: md(A, x => x.y), d: md(A, x => x.d), ey: md(A, x => x.ey), pos: 100 * A.filter(x => x.y > 0).length / A.length, live: av(A, x => x.a && x.a.since && (x.a.days || x.a.fills) ? x.a.tot : null), day: av(A, x => x.a && x.a.since && (x.a.days || x.a.fills) ? x.a.day : null) })).sort((a, b) => b.n - a.n); }
   // portfolio experiments by group, against the ones drawn by lot
-  function groups() { const o = {}; Object.values(model().T).filter(t => t.by !== "live").forEach(t => (o[t.group || "Found by the research"] ||= []).push(t)); return Object.entries(o).map(([k, A]) => ({ k, A, tot: A.reduce((a, t) => a + (t.a ? t.a.tot : 0), 0) / A.length, ey: A.filter(t => t.past).reduce((a, t, _, q) => a + t.past.exam.y / q.length, 0) })); }
+  // the same portfolios as in the list below the table (made.js), so that both always count and average the same ones
+  function groups() { const o = {}, T = model().T; MD.ports().filter(r => r.run && !no(r.tot)).forEach(r => (o[r.group] ||= []).push(r)); return Object.entries(o).map(([k, A]) => { const P = A.map(r => T[r.id]).filter(t => t && t.past && t.past.exam); return { k, A, tot: A.reduce((a, r) => a + r.tot, 0) / A.length, ey: P.reduce((a, t) => a + t.past.exam.y / P.length, 0) }; }); }
   const deep = () => { const s = (F.shadow || {}).n || {}; return s; };
   return { COL, SETS, FLT, pick, order, count, fill, feed, ev, queue, archive, held, families, groups, deep, EVT, res, world };
 })();
