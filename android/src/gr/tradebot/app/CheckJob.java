@@ -74,6 +74,7 @@ public class CheckJob extends JobService {
         if (two != null) {
             messages(c, sp, two, cfg);
             alarm(c, sp, two);
+            ahead(c, sp, two);
         }
         else if (note == null) try {
             run(c, sp, Net.file(cfg, "live_run.json", "live-view"));
@@ -140,6 +141,30 @@ public class CheckJob extends JobService {
         String[] a = Figures.next(was, two, System.currentTimeMillis());
         if (!a[0].equals(was)) sp.edit().putString("alarm", a[0]).apply();
         if (a[1] != null) show(c, 4, a[1], a[2], new String[]{"Open Engine"}, new String[]{"engine"});
+    }
+
+    /** What comes: results of a held company (once, from noon of the day before) and the end of the PC's GitHub code (14, 7, 3 and 1 days before). */
+    private static void ahead(Context c, SharedPreferences sp, JSONObject two) {
+        long now = System.currentTimeMillis(), days = Figures.codeDays(two, now);
+        int step = Figures.codeStep(days);
+        if (step != sp.getInt("code_step", 0)) {
+            sp.edit().putInt("code_step", step).apply();
+            if (step > 0) show(c, 5, days == 0 ? "The PC's GitHub code ends today" : "Renew the PC's GitHub code: " + days + (days == 1 ? " day" : " days") + " left", "Without it this app gets no news from the bot and its buttons stop working.", new String[]{"See how"}, new String[]{"renew"});
+        }
+        if (java.time.LocalTime.now().getHour() < 12 || now - sp.getLong("res_at", 0) < 3 * 3600000L) return;
+        try {
+            String s = Net.get("https://raw.githubusercontent.com/pampos34/trading-bot-app/data/results.json");
+            sp.edit().putLong("res_at", now).apply();
+            java.util.Set<String> told = new java.util.HashSet<>(sp.getStringSet("res_told", new java.util.HashSet<>())), keep = new java.util.HashSet<>();
+            for (String[] x : Figures.results(two, s == null ? null : new JSONObject(s), now)) {
+                keep.add(x[0]);
+                String sym = x[0].split(" ")[0];
+                if (!told.contains(x[0])) show(c, 200000 + (sym.hashCode() & 0xffff), x[1], x[2], new String[]{"Open " + sym}, new String[]{"stock:" + sym});
+            }
+            sp.edit().putStringSet("res_told", keep).apply();
+        } catch (Exception ignored) {
+            // no connection: the next check tries again
+        }
     }
 
     private static void run(Context c, SharedPreferences sp, JSONObject r) {
