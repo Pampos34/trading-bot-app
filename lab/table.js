@@ -9,7 +9,7 @@ const TB = (() => {
 
   // ---------- the strategies of the bot ----------
   const two = () => { need("bot/two", 120); return F["bot/two"] || null; };
-  const six = () => ((two() || {}).strategies || []).map(q => q.id).filter(Boolean), bot = id => six().includes(id), mark = id => bot(id) ? `<i class="bm" data-tip="Your bot trades with it">BOT</i>` : "";
+  const six = () => ((two() || {}).strategies || []).map(q => q.id).filter(Boolean), bot = id => six().includes(id), mark = id => (bot(id) ? `<i class="bm" data-tip="Your bot trades with it">BOT</i>` : "") + (((L.model() || { by: {} }).by[id] || {}).strong ? `<i class="sgn" data-tip="Strong discovery: it passed the hard test too"></i>` : "");
 
   // ---------- the colours of the galaxy, one shade for each place among the winners or the losers ----------
   const memo = {};
@@ -19,9 +19,9 @@ const TB = (() => {
   }
   const share = (A, v) => { let a = 0, z = A.length; while (a < z) { const m = (a + z) >> 1; A[m] <= v ? a = m + 1 : z = m; } return A.length ? a / A.length : 0; };
   const hue = (s, v) => no(v) || !v ? 0 : Math.sign(v) * (.5 * Math.min(1, (Math.abs(v) / s.top) ** .6) + .5 * share(v > 0 ? s.up : s.dn, Math.abs(v)));
-  const css = (h, lift) => { const q = CH.shade(h), k = h < 0 ? lift : lift * .5; return `rgb(${q.map(a => Math.round(255 * (a + (1 - a) * k))).join()})`; };
-  const tone = (key, vals, v) => no(v) ? "" : Math.abs(v) < .005 ? "var(--dim)" : css(hue(scale(key, vals), v), .34);      // for text: lifted, so that the darkest red can still be read
-  const star = (key, vals, v) => { if (no(v)) return `<i class="tstar"></i>`; const h = hue(scale(key, vals), v), z = (5 + 5 * Math.max(0, h)).toFixed(1); return `<i class="tstar"><u style="width:${z}px;height:${z}px;background:${css(h, .06)};${h > .35 ? `box-shadow:0 0 ${(9 * h).toFixed(0)}px ${css(h, 0)}` : ""}"></u></i>`; };
+  const css = h => { const k = .4 * (1 - Math.min(1, Math.abs(h))); return `rgb(${(h < 0 ? [255, 132, 120] : [95, 227, 168]).map((a, i) => Math.round(a + ([186, 176, 210][i] - a) * k)).join()})`; };
+  const tone = (key, vals, v) => no(v) ? "" : Math.abs(v) < .005 ? "var(--dim)" : css(hue(scale(key, vals), v));
+  const star = (key, vals, v) => { if (no(v)) return `<i class="tstar"></i>`; const h = hue(scale(key, vals), v), z = (4 + 4 * Math.max(0, h)).toFixed(1); return `<i class="tstar"><u style="width:${z}px;height:${z}px;background:${css(h)};${h > .35 ? `box-shadow:0 0 ${(9 * h).toFixed(0)}px ${css(h)}` : ""}"></u></i>`; };
 
   // ---------- the long table ----------
   // one column: [heading, width, cell(x), value(x), explanation]; the first one is the name and stays while the others are swept
@@ -37,7 +37,7 @@ const TB = (() => {
     e._o = o; const s = order(o.key, o.C, o.def), A = e._a = sorted(o.rows, o.C, s), K = o.set, Y = lay(o.C, K, PH ? 176 : 220), h = $(".th", e), v = $(".vl", e);
     L.put(h, `<div class="thr" style="grid-template-columns:${Y.tpl};min-width:${Y.w}px">${K.map(k => `<button data-tk="${k}" class="c-${words.test(k) ? "txt" : "num"}${k === s[0] ? " on " + (s[1] > 0 ? "a" : "z") : ""}"${o.C[k][4] ? ` data-tip="${esc(o.C[k][4])}"` : ""}>${o.C[k][0]}</button>`).join("")}</div>`);
     if (!A.length) { v._v = null; L.put(v, PT.mt(o.none || "Nothing fits.")); return A; } if (!v._v) v._h = null;
-    L.long(v, A.length, PH ? 54 : 32, i => `<div class="tr${!PH && PC.open === A[i].id ? " on" : ""}" data-go="${o.go(A[i])}" style="grid-template-columns:${Y.tpl}">${K.map((k, j) => `<span class="c-${j ? words.test(k) ? "txt" : "num" : "name"}">${o.C[k][2](A[i], i + 1)}</span>`).join("")}</div>`, PH ? { page: 1 } : {}); v.firstChild.style.minWidth = Y.w + "px"; sweep(e); return A;
+    L.long(v, A.length, PH ? 54 : 46, i => `<div class="tr${!PH && PC.open === A[i].id ? " on" : ""}" data-go="${o.go(A[i])}" style="grid-template-columns:${Y.tpl}">${K.map((k, j) => `<span class="c-${j ? words.test(k) ? "txt" : "num" : "name"}">${o.C[k][2](A[i], i + 1)}</span>`).join("")}</div>`, PH ? { page: 1 } : {}); v.firstChild.style.minWidth = Y.w + "px"; sweep(e); return A;
   }
 
   // ---------- small tables: found by their row of headings; whatever redraws them, the chosen order comes back before it is seen ----------
