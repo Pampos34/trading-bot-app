@@ -104,7 +104,7 @@ const CH = (() => {
   // ---------- the camera: from the whole spiral down to one star. d = distance to the point it looks at ----------
   let kept = null, left = null, gl = null, loading = 0, me = null, to = null, held = 0, touched = 0, vw = { W: 1, H: 1, tall: 0, k: 1 }, C2 = null, lapse = null, tour = null, hold = 0, frames = 0, sys = null, tags = [], dbl = null, slow = [], lvl = 0;
   // the light drawing: always on the phone, and on every device whose graphics chip gave up once
-  const LITE = () => PH && !window.GAL_FULL || L.LS.getItem("lab_g_lite") === "1";
+  const LITE = () => (PH || document.documentElement.classList.contains("tv")) && !window.GAL_FULL || L.LS.getItem("lab_g_lite") === "1";
   const U = .00105, LEVELS = [[1, .62, 26], [1, .5, 22], [.85, .5, 20], [.75, .45, 18], [.62, .42, 16], [.5, .4, 14]], farthest = () => vw.tall ? 3.4 : 3.1, home = () => ({ az: vw.tall ? 1.9 : 1.27, tip: 0, d: farthest(), at: [0, 0, 0], star: null }), ease = (a, b, dt, r) => b + (a - b) * Math.exp(-dt * r), DS = d => d / farthest();
   const inside = d => 1 - sm(.42, .92, DS(d)), close = d => 1 - sm(.018, .11, d);
   // how it looks at a distance: the angles of the two designs he chose, everything between them, and the close view of a star
