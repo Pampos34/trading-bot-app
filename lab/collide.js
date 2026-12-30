@@ -38,7 +38,7 @@ const CO = (() => {
         R.step(dt); if (S.x && S.x.result === "no" && S.phase === "crash" && S.t > 2.7 && !fell) { fell = 1; if (sound) SND.fail(); } if (sound) SND.hum(S.w, !document.hidden && (S.phase === "race" || S.phase === "dive" || S.phase === "idle")); } };
   }
 
-  // ---------- the big one, on the Overview ----------
+  // ---------- the big one, under Research, Experiments ----------
   let root = null, R = null, D = null, raf = 0, last = 0, k = 1, slow = 0, wide = 0, held = null, box = null;
   const ICON = { on: "M4 8v4h3l4 3V5L7 8zM13.5 7.5q2 2.5 0 5M15.5 5.5q3.5 4.5 0 9", off: "M4 8v4h3l4 3V5L7 8zM13.5 8l4 4M17.5 8l-4 4", again: "M15.5 7A6.3 6.3 0 1 0 16.3 11M15.8 3.4V7.2H12" }, icon = p => `<svg viewBox="0 0 20 20"><path d="${p}"/></svg>`;
   const hour = t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }), day = t => new Date(t * 1000).toDateString() === new Date().toDateString() ? hour(t) : `${L.dm(t)}, ${hour(t)}`;
@@ -59,7 +59,7 @@ const CO = (() => {
   }
   function paint(cv, dt) { if (R.lost) { R = null; mount(); return; } const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(PH ? 2.6 : 2, devicePixelRatio || 1) * k; if (w * d !== wide) { wide = w * d; R.size(w * d, h * d); } D.step(dt, 1); R.draw(); follow(); }
   function mount() {
-    const old = $("canvas", root), cv = old.cloneNode(); old.replaceWith(cv); wide = 0; try { R = RING.make(cv, { shot: !!window.RING_SHOT, wide: document.documentElement.classList.contains("tv") ? 2.1 : 1.5 }); } catch (e) { R = null; } root.classList.toggle("gwno", !R); if (!R) { R = null; return; } D = director(R, () => words()); R.sky(good()); let p0 = null;
+    const old = $("canvas", root), cv = old.cloneNode(); old.replaceWith(cv); wide = 0; try { R = RING.make(cv, { shot: !!window.RING_SHOT, mid: !document.documentElement.classList.contains("tv"), wide: document.documentElement.classList.contains("tv") ? 2.1 : 1.5 }); } catch (e) { R = null; } root.classList.toggle("gwno", !R); if (!R) { R = null; return; } D = director(R, () => words()); R.sky(good()); let p0 = null;
     const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; }; cv.onpointerdown = e => { p0 = [e.clientX, e.clientY]; }; cv.onpointermove = e => { if (e.pointerType !== "mouse") return; const h = R.hit(...at(e), .035); cv.style.cursor = h || R.S.x ? "pointer" : ""; if ((h && h.line || null) !== held) hold(h && h.line || null); };
     cv.onpointerleave = () => { if (held && !PH) hold(null); }; cv.onclick = e => { if (p0 && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 12) return; const [x, y] = at(e), h = R.hit(x, y, PH ? .075 : .035); if (h && h.star) { MP.go("exp:" + h.star); return; } if (h && h.line && PH && h.line !== held) { hold(h.line); return; } const c = R.spot([0, 0, 0]); if (held && PH && !(h && h.line)) { hold(null); return; } if (R.S.x && R.S.phase !== "idle" && Math.hypot((x - c[0]) * cv.clientWidth / cv.clientHeight, y - c[1]) < .16) MP.go("exp:" + R.S.x.id); };
   }
