@@ -178,5 +178,57 @@ final class Figures {
         return null;
     }
 
+    private static boolean trading(java.time.LocalDate d) {
+        return d.getDayOfWeek().getValue() < 6 && !FREE.contains(d.toString());
+    }
+
+    /** Held companies that publish their results today or on the next trading day: {"FIVE 2027-01-07", "FIVE: company results tomorrow", text}. cal = results.json. */
+    static List<String[]> results(JSONObject r, JSONObject cal, long now) {
+        List<String[]> out = new ArrayList<>();
+        JSONObject days = cal == null ? null : cal.optJSONObject("days"), when = cal == null ? null : cal.optJSONObject("when");
+        java.util.TreeSet<String> held = new java.util.TreeSet<>();
+        JSONArray S = r == null ? null : r.optJSONArray("strategies");
+        for (int i = 0; S != null && i < S.length(); i++) {
+            JSONArray H = S.optJSONObject(i).optJSONArray("hold");
+            for (int k = 0; H != null && k < H.length(); k++) held.add(H.optJSONObject(k).optString("sym"));
+        }
+        if (days == null || held.isEmpty()) return out;
+        java.time.LocalDate today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("America/New_York")).toLocalDate(), next = today.plusDays(1);
+        while (!trading(next)) next = next.plusDays(1);
+        for (java.time.LocalDate d : new java.time.LocalDate[]{today, next}) {
+            JSONArray L = days.optJSONArray(d.toString());
+            JSONObject W = when == null ? null : when.optJSONObject(d.toString());
+            for (int i = 0; L != null && i < L.length(); i++) {
+                String s = L.optString(i), w = W == null ? "" : W.optString(s);
+                if (!held.contains(s) || d.equals(today) && w.equals("pre")) continue;
+                String on = d.equals(today) ? "today" : d.equals(today.plusDays(1)) ? "tomorrow" : "on " + d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE", Locale.UK));
+                out.add(new String[]{s + " " + d, s + ": company results " + on, (w.equals("pre") ? "Before the opening. " : w.equals("after") ? "After the close. " : "") + "The price can move sharply. The bot keeps to its rules."});
+            }
+        }
+        return out;
+    }
+
+    /** The days until the PC's GitHub code ends, or -1 if it is not known. */
+    static long codeDays(JSONObject r, long now) {
+        JSONArray H = r == null ? null : r.optJSONArray("health");
+        for (int i = 0; H != null && i < H.length(); i++) {
+            JSONObject h = H.optJSONObject(i);
+            if (h == null || !"key".equals(h.optString("k"))) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("until (\\d{1,2} \\w+ \\d{4})").matcher(h.optString("text"));
+            if (m.find()) try {
+                java.time.LocalDate d = java.time.LocalDate.parse(m.group(1), java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH));
+                return Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneOffset.UTC).toLocalDate(), d));
+            } catch (Exception ignored) {
+                // written in another way: the app itself still shows it
+            }
+        }
+        return -1;
+    }
+
+    /** Which reminder is due: 14, 7, 3 or 1 days before the end, 0 = none. */
+    static int codeStep(long days) {
+        return days < 0 || days > 14 ? 0 : days <= 1 ? 1 : days <= 3 ? 3 : days <= 7 ? 7 : 14;
+    }
+
     private Figures() { }
 }
