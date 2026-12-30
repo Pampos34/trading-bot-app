@@ -172,3 +172,7 @@ h1 { letter-spacing:-.03em; } button { transition:color .15s; } ::-webkit-scroll
 .ph .wkb select { flex:1 1 0; padding-right:22px; text-overflow:ellipsis; } .ph #wsl { flex-wrap:wrap; } .ph #wsl select { flex:1 1 40%; }
 [data-p=res] #sky i::before { right:-1680px; } .ph [data-p=res] #sky i::before { right:-720px; } .wkt .rs i { flex:none; display:inline-block; } .wkt .rs.t1, .wkt div div .rs { display:flex; align-items:center; gap:6px; margin-top:3px; } .ph .p-sys .nws, .ph .p-sys > section:first-child { padding-top:14px; } .ph .gd-two button { padding-left:0; } .ph .wts > span { padding:12px 0; }
 .dcm { display:block; min-height:48px; margin:4px 0 40px; }
+/* a television is drawn by the phone, beside its own screen: soft edges are painted over instead of masked, no blur, so that it stays light */
+.tv :is(#sky i, .eci, .ecc, .ecg > i, .eco::before) { -webkit-mask:none !important; mask:none !important; }
+.tv .eci { background:linear-gradient(#04030c00 62%, #04030c 99%), url(ecl.webp) 0 0 / 100% 100%; } .tv .ecg > i { background:linear-gradient(#04030c, #04030c00 24%, #04030c00 74%, #04030c 97%), url(limb.webp) 50% 0 / 100% 100%; } .tv .eco::before { display:none; }
+.tv #sky i::after { content:""; position:absolute; inset:0; background:linear-gradient(#04030c00 190px, #04030c88 275px, #04030c 405px); } .tv #sky { background:#04030c; } .tv .eco path[filter] { display:none; }
