@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tv: [tvnogl1, tvnogl2, tvnogl3, nogl1, nogl2, nogl3, phnogl1, phnogl2]
+        tv: [nocss1, nocss2, font1, font2, soft2d1, soft2d2, flat1, flat2]
     env:
       TV_VAR: ${{ matrix.tv }}
     permissions:
