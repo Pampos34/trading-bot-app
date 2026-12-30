@@ -28,7 +28,7 @@ const TB = (() => {
   const words = /^(name|nm|fam|frame|kind|ver)$/, sorted = (A, C, [k, z]) => { const f = (C[k] || [])[3]; if (!f) return A; const G = [], N = []; for (const x of A) { const v = f(x); v === null || v === undefined || typeof v === "number" && !isFinite(v) ? N.push(x) : G.push([x, v]); } return G.sort((a, b) => a[1] === b[1] ? (a[0].id < b[0].id ? -1 : 1) : (a[1] < b[1] ? -1 : 1) * z).map(q => q[0]).concat(N); };
   const order = (key, C, def) => { const s = S[key]; return s && C[s[0]] ? s : def; };
   function sweep(e) {      // the headings and the rows move sideways together; the headings stay under the menu
-    const h = $(".th", e), v = $(".vl", e); if (!e._s) { e._s = 1; const go = (a, b) => a.addEventListener("scroll", () => { if (Math.abs(a.scrollLeft - b.scrollLeft) > 1) b.scrollLeft = a.scrollLeft; }, { passive: true }); go(h, v); go(v, h); }
+    const h = $(".th", e), v = $(".vl", e); if (!e._s) { e._s = 1; const go = (a, b) => a.addEventListener("scroll", () => { if (Math.abs(a.scrollLeft - b.scrollLeft) > 1) b.scrollLeft = a.scrollLeft; }, { passive: true }); go(h, v); go(v, h); v.addEventListener("scroll", () => e.classList.toggle("hs", v.scrollLeft > 2), { passive: true }); }
     if (PH) { const s = document.getElementById("sb"), t = document.getElementById("tp"), y = Math.round((t ? t.offsetHeight : 0) + (s ? s.offsetHeight : 0)); if (e._y !== y) { e._y = y; h.style.top = y + "px"; } }
   }
   const lay = (C, K, first) => { const w = K.map((k, i) => i ? (C[k][1] || 120) : first); return PH ? { tpl: w.map(q => q + "px").join(" "), w: w.reduce((a, b) => a + b + 12, 4) } : { tpl: w.map((q, i) => i ? q + "px" : `minmax(${first}px,1fr)`).join(" "), w: w.reduce((a, b) => a + b + 14, 40) }; };
