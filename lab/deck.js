@@ -93,7 +93,7 @@ const DK = (() => {
   }
 
   // ---------- the Lab at work: what is tested now, what came out last, what comes next ----------
-  const RT = { yes: "Better", no: "Rejected", maybe: "Unclear", top: "Strong", find: "Discovery" }, fate = q => q.stage === 2 ? "top" : q.stage > 0 ? "find" : q.result === "supported" ? "yes" : q.result === "unclear" ? "maybe" : "no";
+  const RT = { yes: "Better", no: "Rejected", maybe: "Unclear", top: "Discovery", find: "Promising" }, fate = q => q.stage === 2 ? "top" : q.stage > 0 ? "find" : q.result === "supported" ? "yes" : q.result === "unclear" ? "maybe" : "no";
   function works() {
     const s = F.status; if (!s) return PT.mt("The research engine has not reported yet."); const t = Date.now() / 1000, off = RS.off(), T = s.totals || {}, r = (s.running || [])[0], z = (s.other || [])[0], n = PH ? 3 : cut(Math.floor((innerHeight - 780) / 58), 3, 8);
     const now = off ? `<div class="ovw"><b class="dn">The test PC has been silent for ${L.age(s.t)}</b><p>It goes on by itself when it is on.</p></div>` : r ? `<div class="ovw" ${o.exp(r.id)}><b>${esc(L.brief(r.title))}</b><p>${esc(r.why)}</p><i class="pb"><u data-pr="${r.id}" style="width:${(100 * RS.part(r)).toFixed(1)}%"></u></i><div class="ru2"><span>${esc(r.text)}${r.total > 1 ? `, ${it(r.done)} of ${it(r.total)}` : ""}</span><span data-lf="${r.id}">${RS.left(r)}</span></div></div>` : `<div class="ovw"><b>${z ? esc(L.cap(z.text)) : s.state === "resting" ? "Done for today, it goes on tomorrow" : "Choosing the next experiment"}</b></div>`;

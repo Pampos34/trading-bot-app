@@ -1,7 +1,7 @@
 // LAB: the proof (page Tests). exam.json: every month all strategies write down what they promise, later the page shows what came. trust.json: what the live results taught the engine about its building parts.
 //   Leads in exam.json are plain differences to the S&P 500 in % over the whole time since that day, never a year. Before "least" trading days nothing is shown, because it would only be luck.
 const PV = (() => {
-  const { esc, no, pc, nf, it, c, few, F, need, put, name, dy } = L, { mt, sec } = PT, $ = (q, r) => r.querySelector(q), GR = [["discoveries", "Discoveries"], ["promising", "Promising"], ["library", "The first 1,000 and Engine 2.0"]];
+  const { esc, no, pc, nf, it, c, few, F, need, put, name, dy } = L, { mt, sec } = PT, $ = (q, r) => r.querySelector(q), GR = [["discoveries", "Ahead of the S&P 500 in past tests"], ["promising", "Better than their original"], ["library", "The first 1,000 and Engine 2.0"]];
   let at = 0, all = 0; const signed = (v, d = 1) => c(v, pc(v, d)), word = v => L.cap(String(v || "").replace(/_/g, " ").replace(/\b(rsi|macd|atr|adx|vwap|obv)\b/gi, q => q.toUpperCase()));
 
   // ---------- did the promises come true? ----------
