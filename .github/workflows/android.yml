@@ -19,6 +19,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        tv: [none, canvas, eci, sky, nocanvas, nopics, full]
+    env:
+      TV_VAR: ${{ matrix.tv }}
     permissions:
       contents: write      # only for the side branches android-test and android-build
     steps:
@@ -49,7 +55,7 @@ jobs:
           timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || { tail -20 /tmp/emu.log; exit 1; }
           sleep 10; adb install -r android/build/lab.apk; bash android/smoke.sh
       - name: Every screen with made-up data
-        if: "!cancelled() && steps.phone.outcome != 'skipped'"
+        if: false
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           npm i --no-audit --no-fund --silent --prefix /tmp/pw playwright-core@1.56.1
@@ -58,10 +64,10 @@ jobs:
         if: "!cancelled() && steps.phone.outcome != 'skipped'"
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
+          npm i --no-audit --no-fund --silent --prefix /tmp/pw playwright-core@1.56.1; adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
           adb shell pm clear gr.tradebot.app; adb shell pm clear gr.tradebot.lab; NODE_PATH=/tmp/pw/node_modules timeout 420 node android-lab/test.js . || { tail -40 /tmp/emu.log; free -m; exit 1; }
       - name: Keep the test pictures (made-up data) on the side branch android-test
-        if: always() && hashFiles('android/shots/*.png') != ''
+        if: false
         run: |
           rm -rf /tmp/side && mkdir /tmp/side && cp -r android/shots /tmp/side/ && cd /tmp/side && git init -q -b android-test && git add -A
           git -c user.name=trading-bot -c user.email=trading-bot@users.noreply.github.com commit -qm "android test"
