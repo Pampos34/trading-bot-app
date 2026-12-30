@@ -1,10 +1,10 @@
-// LAB: four pictures of its work, on the Overview. The Collider (collide.js). From idea to portfolio (a river that gets narrower), what is being tried (a clock of the last 48 hours), how good the best one has become (a climb).
+// LAB: four pictures of its work, each on its own page under Research: the Collider (collide.js) on Now, the clock on By strategy, the climb on Discoveries, the river on Promising. From idea to portfolio (a river that gets narrower), what is being tried (a clock of the last 48 hours), how good the best one has become (a climb).
 // Every number is a real one. The width of the river and the points in it only show the way; the numbers beside them count.
 const GZ = (() => {
   const { esc, no, pc, it, few, F, put, model } = L, $ = (q, r) => r.querySelector(q), PH = document.documentElement.classList.contains("ph"), calm = matchMedia("(prefers-reduced-motion:reduce)").matches, TAU = Math.PI * 2;
   const C = [[108, 178, 255], [138, 146, 255], [176, 125, 255], [236, 140, 226], [255, 214, 140]], cut = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
   const hue = p => { const q = cut(p) * (C.length - 1), i = Math.min(C.length - 2, Math.floor(q)), t = q - i; return C[i].map((v, k) => Math.round(v + (C[i + 1][k] - v) * t)); }, ink = (p, a) => `rgba(${hue(p)},${a})`;
-  let root = null, o = null, raf = 0, last = 0, R = null, W = null, U = null, hot = null;
+  let root = null, raf = 0, last = 0, R = null, W = null, U = null, hot = null;
 
   const NAMES = { "New strategies": "Brand-new strategies", Settings: "Finer settings", "Indicators and filters": "Extra conditions", Combinations: "Strategies joined together", Selling: "Smarter selling", Risk: "Better protection", Timeframes: "Faster or slower trading", Markets: "Other groups of stocks" };
 
@@ -89,22 +89,23 @@ const GZ = (() => {
   const paint = dt => { count(); for (const [k, f] of [["r", river], ["c", clock], ["u", rise]]) { const cv = $(`canvas.gwy-${k}`, root); if (cv && seen(cv)) f(cv, dt); } };
 
   // ---------- the page ----------
-  function open(r, opts) {
-    root = r; o = opts; hot = null; R = U = null; r.innerHTML = `${CO.HTML}<section class="gwy gwy1"><header><h3>The journey of a strategy</h3><small>Thousands of ideas go in, only the strongest come out</small></header><div class="gwyw"><canvas class="gwy-r" aria-hidden="true"></canvas><div class="gwys"></div></div></section>
-      <section class="gwy gwy2"><header><h3>Inside the Lab</h3><small class="gwyn"></small></header><div class="gwyt"><div class="gwyc"><canvas class="gwy-c" role="img" aria-label="Tests in every hour of the last two days"></canvas><div class="gwym"></div></div><div class="gwyk"></div></div><div class="gwyp"></div></section>
-      <section class="gwy gwy3"><header><h3>The record to beat</h3><small>Profit a year above the S&amp;P 500, in past tests</small></header><div class="gwyh"></div><canvas class="gwy-u" role="img" aria-label="The best discovery so far, from the first day until now"></canvas><div class="gwyb"></div></section>`;
+  function open(r, k) {
+    root = r; hot = null; R = U = null; if (raf) { cancelAnimationFrame(raf); raf = 0; } r.innerHTML = { ring: CO.HTML, way: `<section class="gwy gwy1"><header><h3>The journey of a strategy</h3><small>Thousands of ideas go in, only the strongest come out</small></header><div class="gwyw"><canvas class="gwy-r" aria-hidden="true"></canvas><div class="gwys"></div></div></section>`,
+      clock: `<section class="gwy gwy2"><header><h3>Inside the Lab</h3><small class="gwyn"></small></header><div class="gwyt"><div class="gwyc"><canvas class="gwy-c" role="img" aria-label="Tests in every hour of the last two days"></canvas><div class="gwym"></div></div><div class="gwyk"></div></div><div class="gwyp"></div></section>`,
+      climb: `<section class="gwy gwy3"><header><h3>The record to beat</h3><small>Profit a year above the S&amp;P 500, in past tests</small></header><div class="gwyh"></div><canvas class="gwy-u" role="img" aria-label="The best discovery so far, from the first day until now"></canvas><div class="gwyb"></div></section>` }[k]; if (k !== "climb") return;
     const cv = $(".gwy-u", r), near = e => { if (!U) return null; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = 26, w = null; for (const p of U.A) { const d = Math.hypot(U.q.x(p.t) - x, U.q.y(lead(p)) - y) - (U.S.includes(p) ? 5 : 0); if (d < m) { m = d; w = p; } } return w; };
-    cv.onpointermove = cv.onpointerdown = e => { const w = near(e); if (w !== hot) { hot = w; cv.style.cursor = w && !PH ? "pointer" : ""; foot(); if (calm) paint(0); } }; cv.onpointerleave = () => { if (hot && !PH) { hot = null; foot(); } }; cv.onclick = () => { if (hot && !PH) o.open("D" + hot.id); };
+    cv.onpointermove = cv.onpointerdown = e => { const w = near(e); if (w !== hot) { hot = w; cv.style.cursor = w && !PH ? "pointer" : ""; foot(); if (calm) paint(0); } }; cv.onpointerleave = () => { if (hot && !PH) { hot = null; foot(); } }; cv.onclick = () => { if (hot && !PH) MP.go("disc:D" + hot.id); };
   }
   function foot() { const { S } = climb(), e = hot || S[S.length - 1]; put($(".gwyb", root), e ? `<button data-go="disc:D${e.id}"><i></i><span><b>${esc(L.brief(e.name))}</b><small>${hot ? `Discovered on ${L.dm(e.t)}` : `Holds the record since ${L.dm(e.t)}. After so many tries, part of it is luck.`}</small></span><strong>${pc(lead(e), 1)}</strong></button>` : ""); }
-  function tick(r, opts) {
-    if (!$(".gwy1", r) || root !== r) open(r, opts); const s = F.status; r.hidden = !s; if (!s) return; const T = s.totals || {}, S = way(), K = kinds(), n = s.inside, run = (s.running || [])[0], other = (s.other || [])[0], { S: U1 } = climb(), off = RS.off();
-    CO.tick($(".gwy0", r));
-    put($(".gwys", r), S.map((q, i) => `<button data-go="${q[3]}" style="--h:${hue((i + .5) / S.length)}"><strong data-n="${q[1]}">${it(q[1])}</strong><b>${q[0]}</b><small>${q[2]}</small></button>`).join(""));
-    put($(".gwyn", r), off ? "The test PC is silent" : run ? "Testing right now" : other ? "Getting the next test ready" : "Choosing the next test"); put($(".gwym", r), `<strong data-n="${T.today || 0}">${it(T.today || 0)}</strong><span>tests in<br>24 hours</span>`);
+  // k = which picture stands in r: ring, way, clock or climb
+  function tick(r, k) {
+    if (!r.firstChild || root !== r) open(r, k); const s = F.status; r.hidden = !s; if (!s) return; const T = s.totals || {}, S = way(), K = kinds(), n = s.inside, run = (s.running || [])[0], other = (s.other || [])[0], { S: U1 } = climb(), off = RS.off();
+    if (k === "ring") return CO.tick(r.firstChild);
+    if (k === "way") put($(".gwys", r), S.map((q, i) => `<button data-go="${q[3]}" style="--h:${hue((i + .5) / S.length)}"><strong data-n="${q[1]}">${it(q[1])}</strong><b>${q[0]}</b><small>${q[2]}</small></button>`).join(""));
+    if (k === "clock") { put($(".gwyn", r), off ? "The test PC is silent" : run ? "Testing right now" : other ? "Getting the next test ready" : "Choosing the next test"); put($(".gwym", r), `<strong data-n="${T.today || 0}">${it(T.today || 0)}</strong><span>tests in<br>24 hours</span>`);
     const M = Math.max(1, ...K.map(q => q.p)); put($(".gwyk", r), `<h4>Which ideas work best</h4>${K.slice(0, 5).map((q, i) => `<div data-tip="${it(q.yes)} of ${it(q.n)} tests beat the strategy they came from"><span>${esc(NAMES[q.k] || q.k)}</span><b>${L.dn(q.p)}</b><i><u style="width:${(100 * q.p / M).toFixed(1)}%"></u></i></div>`).join("")}`);
-    const p = run && run.total > 1 ? run.done / run.total : null; put($(".gwyp", r), `${run ? `<div ${o.exp(run.id)}><span>Testing</span><b>${esc(L.brief(run.title))}</b><i>${no(p) ? "" : `<u style="width:${(100 * p).toFixed(1)}%"></u>`}</i></div>` : (s.queue || [])[0] ? `<div data-go="res/exp/now"><span>Up next</span><b>${esc(L.brief(s.queue[0].title))}</b><i></i></div>` : ""}${n && n.on && n.new < n.all ? `<div data-go="res/exp/now"><span>Tested again with instant trading</span><b>${it(n.new)} of ${it(n.all)}</b><i><u style="width:${(100 * n.new / n.all).toFixed(1)}%"></u></i></div>` : ""}`);
-    const a = U1[0], e = U1[U1.length - 1]; put($(".gwyh", r), e ? `<strong data-n="${lead(e)}" data-f="1">${pc(lead(e), 1)}</strong><span>${e !== a ? `The first record was ${pc(lead(a), 1)} on ${L.dm(a.t)}. It has been broken ${few(U1.length - 1, "time")} since.` : "The first discovery."}</span>` : `<span>The line begins with the first discovery.</span>`); foot();
+    const p = run && run.total > 1 ? run.done / run.total : null; put($(".gwyp", r), `${run ? `<div data-go="exp:${run.id}"><span>Testing</span><b>${esc(L.brief(run.title))}</b><i>${no(p) ? "" : `<u style="width:${(100 * p).toFixed(1)}%"></u>`}</i></div>` : (s.queue || [])[0] ? `<div data-go="res/exp/now"><span>Up next</span><b>${esc(L.brief(s.queue[0].title))}</b><i></i></div>` : ""}${n && n.on && n.new < n.all ? `<div data-go="res/exp/now"><span>Tested again with instant trading</span><b>${it(n.new)} of ${it(n.all)}</b><i><u style="width:${(100 * n.new / n.all).toFixed(1)}%"></u></i></div>` : ""}`);
+    } if (k === "climb") { const a = U1[0], e = U1[U1.length - 1]; put($(".gwyh", r), e ? `<strong data-n="${lead(e)}" data-f="1">${pc(lead(e), 1)}</strong><span>${e !== a ? `The first record was ${pc(lead(a), 1)} on ${L.dm(a.t)}. It has been broken ${few(U1.length - 1, "time")} since.` : "The first discovery."}</span>` : `<span>The line begins with the first discovery.</span>`); foot(); }
     if (!raf) { if (calm) paint(0); else raf = requestAnimationFrame(frame); }
   }
   return { tick, way, kinds, climb };
