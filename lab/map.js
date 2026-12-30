@@ -5,7 +5,7 @@ const MP = (() => {
   const PLACES = [
     ["over", "Overview", "How it is going", []],
     ["gal", "Galaxy", "Every strategy is a star", []],
-    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["port", "Portfolios"], ["ctl", "Controller"]]],
+    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["port", "Portfolios"], ["ctl", "Autopilot"]]],
     ["live", "Live", "What is bought and sold", [["tape", "Orders and stocks"], ["day", "Day trading"]]],
     ["res", "Research", "What the Lab tries out", [["exp", "Experiments"], ["disc", "Discoveries"], ["god", "Engine 2.0"]]],
     ["test", "Tests", "What can be trusted", []],
