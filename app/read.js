@@ -6,11 +6,23 @@
   const rows = text => { const out = {}; text.split("\n").forEach(l => { if (!l.trim()) return; try { const t = JSON.parse(l); out[t.id] = t; } catch (e) {} }); return Object.values(out); };      // a half written last line is left out, a trade never counts twice
   const words = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 
+  // A share split: the orders before it are told in the new shares (twice as many at half the price, the same money), like the charts and the bot's books.
+  // The bot does not write a split down as such, but every sale and every holding carries the price paid in today's shares: that shows it exactly.
+  const ratio = r => { const up = r >= 1 ? r : 1 / r; for (let d = 1; d <= 20; d++) { const n = Math.round(up * d); if (Math.abs(n / d / up - 1) < 1e-3) return r >= 1 ? n / d : d / n; } return r; };
+  function splits(fills, positions) {
+    const L = {}, found = []; fills.forEach(f => { const k = f.leg + "|" + f.symbol; (L[k] = L[k] || []).push(f); });
+    const held = {}; positions.forEach(p => { held[p.leg + "|" + p.symbol] = p; });
+    Object.entries(L).forEach(([k, F]) => { let since = [], q = 0, cost = 0; const turn = x => { const r = ratio(x); since.forEach(f => { f.qty *= r; f.price /= r; if (f.last) f.last /= r; }); q *= r; found.push(k + " " + +r.toFixed(4)); }, odd = r => r > 0 && isFinite(r) && Math.abs(r - 1) > .02;
+      F.forEach(f => { if (f.side === "buy") { q += f.qty; cost += f.qty * f.price; } else { if (q > 0 && f.paid > 0 && odd(cost / q / f.paid)) turn(cost / q / f.paid); const n = Math.min(q, f.qty); cost -= q > 0 ? cost * n / q : 0; q -= n; } since.push(f); if (q < 1e-6) { since = []; q = cost = 0; } });
+      const p = held[k]; if (p && q > 0 && odd(cost / q / p.entry) && Math.abs(p.qty / q / (cost / q / p.entry) - 1) < .02) turn(cost / q / p.entry); });
+    return found.join();
+  }
+
   // two, trades (list), lines: the bot's files. before: orders from before Bot 2.0. report: the prices of the last report, only for a stock that has no other price yet. px, prev, closes, bars, names, fx, market: Alpaca and the euro rate.
   function records({ two, trades = [], lines = {}, before = [], report = {}, px = {}, prev = {}, closes = {}, bars = {}, names = {}, fx = {}, market = [], base = null, now = Date.now() }) {
     const day = two.day || nyDay(two.t), all = {}; [...trades, ...two.trades].forEach(t => { all[t.id] = t; });
     const T = Object.values(all).filter(t => t.qty > 0).sort((a, b) => a.end - b.end), flows = two.flows.filter(f => f.money).map(f => ({ id: f.id, date: f.date, amount: f.usd })), fees = two.flows.filter(f => !f.money).map(f => ({ id: f.id, date: f.date, usd: -f.usd, kind: f.kind, desc: f.text || f.kind }));
-    const fills = T.map(t => ({ id: t.id, day: nyDay(t.end), time: iso(t.end), leg: t.key, symbol: t.sym, side: t.side, qty: t.qty, price: t.usd / t.qty, last: t.at, why: t.hand ? "Sold by you" : t.why, steps: t.steps, level: t.level, hand: !!t.hand }));
+    const fills = T.map(t => ({ id: t.id, day: nyDay(t.end), time: iso(t.end), leg: t.key, symbol: t.sym, side: t.side, qty: t.qty, price: t.usd / t.qty, last: t.at, why: t.hand ? "Sold by you" : t.why, steps: t.steps, level: t.level, hand: !!t.hand, paid: t.entry && t.entry.px }));
     // an order that is still running: what it has bought or sold so far is already in the holdings, so it belongs to the orders too
     const got = /^([\d.e+-]+) at \$([\d.,]+)$/; (two.running || []).forEach(j => { if (all[j.id] || !(j.filled > 0)) return; const F = j.steps.map(([t, k, x]) => k === "filled" && got.exec(x) ? [t, +got.exec(x)[1], +got.exec(x)[2].replace(/,/g, "")] : null).filter(Boolean), q = F.reduce((s, x) => s + x[1], 0); if (!(q > 0)) return; const t = F[F.length - 1][0]; fills.push({ id: j.id, day: nyDay(t), time: iso(t), leg: j.key, symbol: j.sym, side: j.side, qty: j.filled, price: F.reduce((s, x) => s + x[1] * x[2], 0) / q, last: j.at, why: j.why, steps: j.steps, level: j.level, hand: false, running: true }); });
     // what was bought before Bot 2.0: its own orders if they are known, otherwise the purchase that belongs to the recorded profit
@@ -31,10 +43,11 @@
       book.old = { start: cost - now_ - sum(T.filter(t => t.key === "old" && t.side === "sell"), t => t.profit || 0), cash: 0 }; }
     left.forEach(h => { has(h.sym, h.price); has(h.sym, report[h.sym]); positions.push({ leg: "old", symbol: h.sym, qty: h.qty, entry: h.entry, sale: null, next: null, leaves: true }); });
     const done = two.days.filter(d => (d.official || d.before) && d.day < day && d.equity > 0), record = Object.fromEntries(done.map(d => [d.day, d.equity])), days = [...new Set([...done.map(d => d.day), ...Object.keys(closes.SPY || {}).filter(d => d >= first && d < day)])].sort();
+    const split = splits(fills, positions);
     // The bot's books know a sale a moment before Alpaca's cash is asked again. Holdings and cash must be from the same moment, so then the cash of the books counts.
     const books = sum(two.strategies, x => x.cash), cash = Math.abs(books - two.account.cash) > .02 ? books : two.account.cash;
-    const H = two.health || [], check = k => H.find(x => x.k === k) || {}, met = two.strategies.reduce((s, x) => s + (x.met || 0), 0), m = /^([\d,]+) of ([\d,]+)/.exec(check("market").text || "") || [], num = t => t ? +t.replace(/,/g, "") : null;
-    return { example: false, mode: two.mode, open: !!two.open && now / 1000 >= two.open && now / 1000 < two.close, day, base, days, record, names, legs, flows, fees, fills, positions, book, cash, equity: undefined, closes, bars, px: price, prev, fx, market: market.length ? market : Object.keys(price).sort(), near, lines, curve: (two.curve || []).filter(q => q[1] > 0).map(([t, eq]) => ({ t: t * 1000, eq, d: nyDay(t) })),
+    const H = two.health || [], check = k => H.find(x => x.k === k) || {}, counted = two.strategies.filter(x => typeof x.met === "number"), met = counted.length ? counted.reduce((s, x) => s + x.met, 0) : null, m = /^([\d,]+) of ([\d,]+)/.exec(check("market").text || "") || [], num = t => t ? +t.replace(/,/g, "") : null;
+    return { example: false, mode: two.mode, open: !!two.open && now / 1000 >= two.open && now / 1000 < two.close, day, base, days, record, names, legs, flows, fees, fills, positions, split, book, cash, equity: undefined, closes, bars, px: price, prev, fx, market: market.length ? market : Object.keys(price).sort(), near, lines, curve: (two.curve || []).filter(q => q[1] > 0).map(([t, eq]) => ({ t: t * 1000, eq, d: nyDay(t) })),
       opens: two.open, closes_: two.close, state: two.paused && two.state === "watching" ? "paused" : two.state, paused: two.paused, trouble: two.trouble, at: two.t * 1000, pricesAt: two.prices_at * 1000 || null, lookedAt: two.looked_at * 1000 || null, booksAt: check("books").ok !== null && check("books").t * 1000 || null, asked: num(m[2]) || two.stocks, priced: num(m[1]), meets: met, selling,
       health: H, healthLog: (two.health_log || []).map(([t, name, ok, text]) => ({ t: iso(t), name, ok, text })).reverse().slice(0, 12), log: two.log.map(([t, text]) => ({ t: t * 1000, text })).reverse().slice(0, 12), running: two.running, answers: two.answers, blocked: two.blocked, messages: two.messages || [], account: two.account };
   }
@@ -63,5 +76,5 @@
     return { example: false, daily: true, mode: S.mode, open: false, day, base, days, record: {}, names, legs, flows, fees, fills, positions, book, cash: S.account.cash, closes, bars, px: price, prev, fx, market: market.length ? market : Object.keys(price).sort(), near: [], lines: {}, curve: [], state: "daily", at, pricesAt: null, lookedAt: null, booksAt: at, asked: null, priced: null, meets: 0,
       health: [{ k: "books", name: "Books against your Alpaca account", ok: true, text: "Compared at the last run" }, { k: "run", name: "Last run", ok: last ? ran : null, text: last ? ran ? "Finished without an error" : last.reason || "Stopped with an error" : "Not known" }], healthLog: [], log: (S.lines || []).slice(-12).map(text => ({ t: at, text })), running: [], answers: [], messages: [] };
   }
-  const API = { records, daily, handover, started, handed, rows, nyDay }; if (typeof module !== "undefined" && module.exports) module.exports = API; else root.READ = API;
+  const API = { splits, records, daily, handover, started, handed, rows, nyDay }; if (typeof module !== "undefined" && module.exports) module.exports = API; else root.READ = API;
 })(typeof window !== "undefined" ? window : globalThis);
