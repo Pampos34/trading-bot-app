@@ -2,7 +2,7 @@ name: Company results calendar
 on:
   schedule: [{ cron: "20 9 * * 1-5" }]
   workflow_dispatch:
-  push: { paths: [".github/workflows/results.yml", ".github/results.py"] }
+  push: { branches: [main], paths: [".github/workflows/results.yml", ".github/results.py"] }
 permissions: { contents: write }
 concurrency: results
 jobs:
