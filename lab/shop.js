@@ -2,7 +2,7 @@
 const WS = (() => {
   const { esc, no, pc, it, c, few, dm, age, F, model, put } = L, { mt, fg, pts, WAY } = PT, PH = document.documentElement.classList.contains("ph"), $ = (q, r) => r.querySelector(q);
   const S = () => F.status || {}, box = () => S().shop || (F.board || {}).shop || { rows: [] }, toX = id => PH ? `data-x="${id}"` : `data-go="exp:${id}"`, toD = id => PH ? `data-open="D${id}"` : `data-go="disc:D${id}"`, toA = id => PH ? `data-open="${id}"` : `data-go="acc:${id}"`;
-  const day = d => dm(Date.parse(d + "T12:00Z") / 1000), short = s => String(s || "").split(" · ")[0], LV = { 2: ["g2", "Strong discovery"], 1: ["g1", "Discovery"], 0: ["t1", "Promising"], "-1": ["n1", "Not better"] };
+  const day = d => dm(Date.parse(d + "T12:00Z") / 1000), short = s => String(s || "").split(" · ")[0], LV = { 2: ["g2", "Discovery"], 1: ["t1", "Promising"], 0: ["t1", "Promising"], "-1": ["n1", "Not better"] };
   const tag = (k, t) => `<span class="rs ${k}"><i></i>${t}</span>`, runs = id => (S().running || []).find(r => r.id === id);
 
   // ---------- who leads: every account of a strategy or a find, by its profit of the day ----------

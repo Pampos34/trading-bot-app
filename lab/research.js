@@ -21,7 +21,7 @@ const RS = (() => {
 
   // ---------- one list of everything: every finished experiment, and what the accounts did ----------
   const KS = { yes: "y1", no: "n1", maybe: "m1", find: "g1", proven: "g2", trial: "t1", fell: "x1", fault: "x1" }, sign = k => `<span class="rs ${KS[k] || "o1"}"><i></i></span>`, RK = { supported: "yes", unclear: "maybe", rejected: "no", failed: "fault" };
-  const TXT = { trial: "Promising", yes: "Better", maybe: "Unclear", no: "Rejected", find: "Discovery", proven: "Strong discovery" };
+  const TXT = { trial: "Promising", yes: "Better", maybe: "Unclear", no: "Rejected", find: "Promising", proven: "Discovery" };
   const VS = /^(.*?): ([+-]\d+)% a year with a deepest drop of (\d+)%, against ([+-]\d+)% and (\d+)%/;      // "No improvement: +8% a year with a deepest drop of 34%, against +10% and 51% for X."
   let memo = "", list = [];
   function all(k) {
@@ -49,6 +49,6 @@ const RS = (() => {
 
   // ---------- the machine ----------
   const machine = () => { const s = S(); if (!s) return ""; const t = s.totals, p = s.prices || {}; return kv([["Working at the same time", `${s.running.length} of ${s.workers}`], ["Working time in all", age(now() - t.sec)], ["Settings tried", it(t.settings)], ["Prices until", p.last ? dm(Date.parse(p.last + "T12:00Z") / 1000) : "–"], ["Stocks in the tests", p.gone ? `${it(p.stocks)}, ${it(p.gone)} of them vanished` : it(p.stocks)], ["Not finished", few(t.failed, "experiment")], ["In the luck check", few(t.tried, "setting"), "Everything the Lab ever tried"]]); };
-  const FLT = [["", "All"], ["res", "Experiments"], ["finds", "Discoveries"], ["live", "Shadow accounts"], ["faults", "Faults"]];
+  const FLT = [["", "All"], ["res", "Experiments"], ["finds", "Best ideas"], ["live", "Shadow accounts"], ["faults", "Faults"]];
   return { part, left, team3, choose, all, line, run, hours, machine, trial, prog, FLT, off };
 })();

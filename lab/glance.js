@@ -11,10 +11,10 @@ const GZ = (() => {
   // ---------- the numbers ----------
   const lead = r => r.lead ?? (r.fair || {}).lead, plain = r => PT.plain(lead(r), "spy");      // the picture is drawn in even steps of growth; the figures are plain differences in % a year, the same as on every other page
   function way() {      // the five stations; a station without a number yet is left out
-    const T = (F.status || {}).totals; if (!T) return []; const g = F.god, z = FO.state(), found = T.found || 0, S = [
+    const T = (F.status || {}).totals; if (!T) return []; const g = F.god, z = FO.state(), found = T.found || 0, sure = T.proven ?? PT.proven().length, S = [
       ["Tested", T.again ?? T.done, `ideas so far, ${it(T.queued || 0)} next in line`, "res/exp/all"],
       ["Improved", found + (T.trial || 0), "beat the strategy they came from", "res/disc/prom"],
-      ["Discoveries", found, "beat the S&P 500 in past tests", "res/disc/disc"],
+      ["Discoveries", sure, "passed the luck check and the hard test", "res/disc/disc"],
       z && z.rooms ? ["The Forge", z.rooms.length, "the best, made even better", "res/disc/forge"] : null,
       g && g.god ? ["God Portfolio", GD.parts(g).length, "the engine's own team, trading live", "res/god"] : null];
     return S.filter(q => q && !no(q[1]));
@@ -65,7 +65,7 @@ const GZ = (() => {
     for (let i = 0; i < n; i++) { const a = -Math.PI / 2 - TAU * (i + .5) / n, v = cut(H[i][0] / top) ** .7, near = 1 - Math.min(1, (((1 - i / n) - sweep + 1) % 1) * 7), w = Math.max(2, TAU * r0 / n * .5), P = (r, k = a) => [X + Math.cos(k) * r, Y + Math.sin(k) * r]; g.lineWidth = w; g.strokeStyle = `rgba(164,125,255,.13)`; g.beginPath(); g.moveTo(...P(r0)); g.lineTo(...P(r1 - 4)); g.stroke(); if (H[i][0]) { const e = r0 + (r1 - 4 - r0) * Math.max(.08, v) * ease(cut(grow * 2.2 - 1.2 * (1 - i / n))) * (calm ? 1 : 1 - .09 * (1 + Math.sin(t * 2.6 + i * 1.7)) / 2 + .1 * near); g.save(); g.shadowColor = ink(.35, 1); g.shadowBlur = (4 + 12 * near) * z.d; g.strokeStyle = ink(.12 + .45 * v, .72 + .28 * near); g.beginPath(); g.moveTo(...P(r0)); g.lineTo(...P(e)); g.stroke(); g.restore(); if (H[i][1]) { g.fillStyle = `rgb(${C[4]})`; g.beginPath(); g.arc(...P(e), w * .5, 0, 7); g.fill(); } } }
   }
 
-  // the climb: every point is a discovery, the line is the best one so far
+  // the climb: every point is an idea that beat the S&P 500, a star is a discovery, the line is the best one so far
   const axis = (z, A) => { const t0 = A[0].t, t1 = Math.max(Date.now() / 1000, A[A.length - 1].t), top = Math.max(5, ...A.map(lead)) * 1.12, y0 = z.h - 22; return { t0, t1, top, y0, x: t => 44 + (z.w - 72) * (t - t0) / Math.max(1, t1 - t0), y: v => y0 - (y0 - 14) * Math.max(0, v) / top }; };
   function rise(cv) {
     const { A, S } = climb(), z = fit(cv); if (!z) return; const g = z.g; if (!A.length) return; const q = axis(z, A), t = performance.now() / 1000, key = [z.w, z.h, A.length, S.length, Math.floor(q.t1 / 600)].join(); if (cv._k !== key) { cv._k = key; U = { q, A, S, face: layer(z, g => {
@@ -92,11 +92,11 @@ const GZ = (() => {
   function open(r, k) {
     root = r; hot = null; R = U = null; if (raf) { cancelAnimationFrame(raf); raf = 0; } r.innerHTML = { ring: NL.HTML, way: `<section class="gwy gwy1"><header><h3>The journey of a strategy</h3><small>Thousands of ideas go in, only the strongest come out</small></header><div class="gwyw"><canvas class="gwy-r" aria-hidden="true"></canvas><div class="gwys"></div></div></section>`,
       clock: `<section class="gwy gwy2"><header><h3>Inside the Lab</h3><small class="gwyn"></small></header><div class="gwyt"><div class="gwyc"><canvas class="gwy-c" role="img" aria-label="Tests in every hour of the last two days"></canvas><div class="gwym"></div></div><div class="gwyk"></div></div><div class="gwyp"></div></section>`,
-      climb: `<section class="gwy gwy3"><header><h3>The record to beat</h3><small>Profit a year above the S&amp;P 500, in past tests</small></header><div class="gwyh"></div><canvas class="gwy-u" role="img" aria-label="The best discovery so far, from the first day until now"></canvas><div class="gwyb"></div></section>` }[k]; if (k !== "climb") return;
+      climb: `<section class="gwy gwy3"><header><h3>The record to beat</h3><small>Profit a year above the S&amp;P 500, in past tests</small></header><div class="gwyh"></div><canvas class="gwy-u" role="img" aria-label="The best idea so far, from the first day until now"></canvas><div class="gwyb"></div></section>` }[k]; if (k !== "climb") return;
     const cv = $(".gwy-u", r), near = e => { if (!U) return null; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let m = 26, w = null; for (const p of U.A) { const d = Math.hypot(U.q.x(p.t) - x, U.q.y(lead(p)) - y) - (U.S.includes(p) ? 5 : 0); if (d < m) { m = d; w = p; } } return w; };
     cv.onpointermove = cv.onpointerdown = e => { const w = near(e); if (w !== hot) { hot = w; cv.style.cursor = w && !PH ? "pointer" : ""; foot(); if (calm) paint(0); } }; cv.onpointerleave = () => { if (hot && !PH) { hot = null; foot(); } }; cv.onclick = () => { if (hot && !PH) MP.go("disc:D" + hot.id); };
   }
-  function foot() { const { S } = climb(), e = hot || S[S.length - 1]; put($(".gwyb", root), e ? `<button data-go="disc:D${e.id}"><i></i><span><b>${esc(L.brief(e.name))}</b><small>${hot ? `Discovered on ${L.dm(e.t)}` : `Holds the record since ${L.dm(e.t)}. After so many tries, part of it is luck.`}${e.stage === 2 ? " Strong discovery." : ""}</small></span><strong>${pc(plain(e), 1)}</strong></button>` : ""); }
+  function foot() { const { S } = climb(), e = hot || S[S.length - 1]; put($(".gwyb", root), e ? `<button data-go="disc:D${e.id}"><i></i><span><b>${esc(L.brief(e.name))}</b><small>${hot ? `Found on ${L.dm(e.t)}` : `Holds the record since ${L.dm(e.t)}. After so many tries, part of it is luck.`}${e.stage === 2 ? " A discovery." : " Promising, not proven."}</small></span><strong>${pc(plain(e), 1)}</strong></button>` : ""); }
   // k = which picture stands in r: ring, way, clock or climb
   function tick(r, k) {
     if (!r.firstChild || root !== r) open(r, k); const s = F.status; r.hidden = !s; if (!s) return; const T = s.totals || {}, S = way(), K = kinds(), n = s.inside, run = (s.running || [])[0], other = (s.other || [])[0], { S: U1 } = climb(), off = RS.off();
@@ -105,7 +105,7 @@ const GZ = (() => {
     if (k === "clock") { put($(".gwyn", r), off ? "The test PC is silent" : run ? "Testing right now" : other ? "Getting the next test ready" : "Choosing the next test"); put($(".gwym", r), `<strong data-n="${T.today || 0}">${it(T.today || 0)}</strong><span>tests in<br>24 hours</span>`);
     const M = Math.max(1, ...K.map(q => q.p)); put($(".gwyk", r), `<h4>Which ideas work best</h4>${K.slice(0, 5).map((q, i) => `<div data-tip="${it(q.yes)} of ${it(q.n)} tests beat the strategy they came from"><span>${esc(NAMES[q.k] || q.k)}</span><b>${L.dn(q.p)}</b><i><u style="width:${(100 * q.p / M).toFixed(1)}%"></u></i></div>`).join("")}`);
     const p = run && run.total > 1 ? run.done / run.total : null; put($(".gwyp", r), `${run ? `<div data-go="exp:${run.id}"><span>Testing</span><b>${esc(L.brief(run.title))}</b><i>${no(p) ? "" : `<u style="width:${(100 * p).toFixed(1)}%"></u>`}</i></div>` : (s.queue || [])[0] ? `<div data-go="res/exp/now"><span>Up next</span><b>${esc(L.brief(s.queue[0].title))}</b><i></i></div>` : ""}${n && n.on && n.new < n.all ? `<div data-go="res/exp/now"><span>Tested again with instant trading</span><b>${it(n.new)} of ${it(n.all)}</b><i><u style="width:${(100 * n.new / n.all).toFixed(1)}%"></u></i></div>` : ""}`);
-    } if (k === "climb") { const a = U1[0], e = U1[U1.length - 1]; put($(".gwyh", r), e ? `<strong data-n="${plain(e)}" data-f="1">${pc(plain(e), 1)}</strong><span>${e !== a ? `The first record was ${pc(plain(a), 1)} on ${L.dm(a.t)}. It has been broken ${few(U1.length - 1, "time")} since.` : "The first discovery."}</span>` : `<span>The line begins with the first discovery.</span>`); foot(); }
+    } if (k === "climb") { const a = U1[0], e = U1[U1.length - 1]; put($(".gwyh", r), e ? `<strong data-n="${plain(e)}" data-f="1">${pc(plain(e), 1)}</strong><span>${e !== a ? `The first record was ${pc(plain(a), 1)} on ${L.dm(a.t)}. It has been broken ${few(U1.length - 1, "time")} since.` : "The first record."}</span>` : `<span>The line begins with the first idea that beats the S&P 500.</span>`); foot(); }
     if (!raf) { if (calm) paint(0); else raf = requestAnimationFrame(frame); }
   }
   return { tick, way, kinds, climb };

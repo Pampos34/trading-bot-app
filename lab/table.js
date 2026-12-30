@@ -9,7 +9,7 @@ const TB = (() => {
 
   // ---------- the strategies of the bot ----------
   const two = () => { need("bot/two", 120); return F["bot/two"] || null; };
-  const six = () => ((two() || {}).strategies || []).map(q => q.id).filter(Boolean), bot = id => six().includes(id), mark = id => (bot(id) ? `<i class="bm" data-tip="Your bot trades with it">BOT</i>` : "") + (((L.model() || { by: {} }).by[id] || {}).strong ? `<i class="sgn" data-tip="Strong discovery: it passed the hard test too"></i>` : "");
+  const six = () => ((two() || {}).strategies || []).map(q => q.id).filter(Boolean), bot = id => six().includes(id), mark = id => (bot(id) ? `<i class="bm" data-tip="Your bot trades with it">BOT</i>` : "") + (((L.model() || { by: {} }).by[id] || {}).strong ? `<i class="sgn" data-tip="Discovery: it passed the luck check and the hard test"></i>` : "");
 
   // ---------- the colours of the galaxy, one shade for each place among the winners or the losers ----------
   const memo = {};
