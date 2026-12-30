@@ -154,3 +154,5 @@ h1 { letter-spacing:-.03em; } button { transition:color .15s; } ::-webkit-scroll
 .pc .iv { min-height:880px; }
 @media (max-width:390px) { .ph .tbs { gap:12px; } .ph .tbs button { font-size:13px; } }
 .ph .gx::after { content:""; position:absolute; left:0; right:0; bottom:0; height:120px; background:linear-gradient(#04030c00, #04030c); pointer-events:none; }
+.ph .eci { --t:calc(22px + env(safe-area-inset-top)); -webkit-mask:linear-gradient(#0000 var(--t), #000a calc(var(--t) + 34px), #000 calc(var(--t) + 90px), #000 70%, #0000 99%); mask:linear-gradient(#0000 var(--t), #000a calc(var(--t) + 34px), #000 calc(var(--t) + 90px), #000 70%, #0000 99%); }
+.ecf { align-items:start; }
