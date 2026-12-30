@@ -19,6 +19,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # the television is tried in a run of its own: since lab-v66 it stops the virtual phone (open fault, must stay red until it is repaired). Everything else decides about the apps
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [apps, television]
+    env:
+      PART: ${{ matrix.part }}
     permissions:
       contents: write      # only for the side branches android-test and android-build
     steps:
@@ -61,7 +68,7 @@ jobs:
           adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
           adb shell pm clear gr.tradebot.app; adb shell pm clear gr.tradebot.lab; NODE_PATH=/tmp/pw/node_modules timeout 420 node android-lab/test.js . || { tail -40 /tmp/emu.log; free -m; exit 1; }
       - name: Keep the test pictures (made-up data) on the side branch android-test
-        if: always() && hashFiles('android/shots/*.png') != ''
+        if: always() && matrix.part == 'apps' && hashFiles('android/shots/*.png') != ''
         run: |
           rm -rf /tmp/side && mkdir /tmp/side && cp -r android/shots /tmp/side/ && cd /tmp/side && git init -q -b android-test && git add -A
           git -c user.name=trading-bot -c user.email=trading-bot@users.noreply.github.com commit -qm "android test"
@@ -69,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Keep the apps that passed on the side branch android-build
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.part == 'apps'
         run: |
           rm -rf /tmp/side && mkdir /tmp/side && cp android/build/tradebot-unsigned.apk android/build/lab-unsigned.apk /tmp/side/ && cd /tmp/side && git init -q -b android-build
           echo "{\"version\": $VERSION, \"commit\": \"$GITHUB_SHA\"}" > build.json; git add -A
