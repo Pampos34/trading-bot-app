@@ -28,7 +28,6 @@ module.exports = () => {
       if (u.pathname.endsWith("/stocks/bars")) return j({ bars: Object.fromEntries(S.map(s => [s, days.map((_, i) => bar(s, i))])) });
       const s = u.pathname.split("/")[3]; return j({ bars: u.searchParams.get("timeframe") === "1Day" ? days.map((_, i) => bar(s, i)).reverse() : Array.from({ length: 50 }, (_, i) => ({ ...bar(s, 0), t: new Date(two.t * 1000 - i * 6e4).toISOString(), c: px[s] })) });
     }
-    if (/data\/results\.json/.test(url)) return j(G.results || { days: {} });
     return /frankfurter/.test(u.hostname) ? j({ rates: Object.fromEntries(days.map(d => [d.slice(0, 10), { USD: 1.17 }])) }) : null;
   };
   return G;
