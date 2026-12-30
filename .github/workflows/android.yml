@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tv: [none, canvas, eci, sky, nocanvas, nopics, full]
+        tv: [old, old2, nosky, nosky2, nomask, nomask2, nopic, nopic2]
     env:
       TV_VAR: ${{ matrix.tv }}
     permissions:
@@ -65,6 +65,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           npm i --no-audit --no-fund --silent --prefix /tmp/pw playwright-core@1.56.1; adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
+          case "$TV_VAR" in old*) git fetch -q --depth 1 origin 3dd10ce6a6ea2e2dcfc0905ba67082b182405e62; git checkout -q FETCH_HEAD -- lab;; esac
           adb shell pm clear gr.tradebot.app; adb shell pm clear gr.tradebot.lab; NODE_PATH=/tmp/pw/node_modules timeout 420 node android-lab/test.js . || { tail -40 /tmp/emu.log; free -m; exit 1; }
       - name: Keep the test pictures (made-up data) on the side branch android-test
         if: false
