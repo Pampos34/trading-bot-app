@@ -1,5 +1,13 @@
 // Made-up data for the tests of the Lab: 1,000 invented strategies, accounts, fills and experiments. Always the same for the same scenario.
 // scenarios: live = 12 market days old, market open | start = accounts open, nothing traded yet | empty = the research PC has sent nothing | late = the PC is silent since yesterday
+// what every strategy promised and what came, what the live results teach, and the figures from before the repair
+const proofs = (F, on, now) => {
+  const day = k => new Date((now - k * 86400) * 1000).toISOString().slice(0, 10), g = (n, promised, lead, beat) => ({ n, promised, lead, beat }), ids = F.universe.rows.slice(0, 20).map((r, i) => [r[0], r[2], 14 - i * .4, i === 5 ? null : +(6 * Math.sin(i * 1.3) + 1).toFixed(1)]), P = (days, live, of, t, tl) => ({ day: day(Math.round(days * 1.45)), of, days, live, ...(days < 20 ? {} : { spy: 2.4, groups: { library: g(1150, 1.1, .3, .52), promising: g(60, 2.2, -.4, .44), discoveries: g(14, 3.1, 1.6, .64) }, true: t, true_live: tl, top: ids, missing: 1 }) });
+  F.exam = { v: 1, t: now - 3600, least: 20, pages: on ? [P(6, 6, 1240), P(27, 9, 1224, .31, null), P(48, 30, 1210, -.12, .22)] : [P(6, 6, 1240)] };
+  if (on) F.trust = { t: now - 7200, n: 1120, days: 31, best: [["relative_strength", 1.6, 84, .9], ["volume", 1.2, 61, .4]], worst: [["gap_down", .6, 44, -1.1], ["rsi", 1, 120, -.3]] };
+  if (on) F.board.rows.filter(r => !r.live).forEach((r, i) => r.rules = i % 2 ? 1 : 2);
+  if (F.again) for (const q of [...Object.values(F.again.six), ...Object.values(F.again.rows)]) q.b4 = { y: +(q.n.y + 3.3).toFixed(1), dd: q.n.dd + 2, o: { y: +(q.o.y + 2.1).toFixed(1), dd: q.o.dd + 1 } };
+};
 const made = (scenario, now) => {
   let seed = 7; const R = () => { seed = seed * 1664525 + 1013904223 >>> 0; return seed / 4294967296; }, G = () => Math.sqrt(-2 * Math.log(R() + 1e-9)) * Math.cos(6.2832 * R()), I = n => Math.floor(R() * n), P = A => A[I(A.length)], r2 = v => Math.round(v * 100) / 100;
   if (scenario === "empty") return {};
@@ -99,7 +107,7 @@ module.exports = (scenario, NOW) => {
     F.god.advice = [{ day: "2027-01-13", t: now - 9e3, text: "Two of the ten picks buy the same drug company, and it has agreed to be bought. Its price will hardly move any more. The rest looks as it should.", looked: ["News"], items: [{ id: "X003", do: "block", why: "Half of its money sits in a company that is being taken over at a fixed price." }, { id: "X005", do: "less", why: "It holds the same shipping stock as two others." }] }, { day: "2027-01-12", t: now - 9e4, text: "Nothing to add.", looked: [], items: [] }];
     F.god.real = g.members.filter(m => m.id !== "X003").map(m => [m.id, m.id === "X005" ? m.part / 2 : m.part]).concat([["X011", .03846]]); }
   else F.god.advice = [];
-  grades(F, on, now); return F;
+  proofs(F, on, now); grades(F, on, now); return F;
 };
 // the grades: every strategy and portfolio with an account, the five, The Forge; every aspect in files of 60 ("late": the PC has not given grades yet)
 function grades(F, on, now) {
@@ -111,7 +119,7 @@ function grades(F, on, now) {
   const b = (i, q) => ({ g: rows[i][0] - q, y: 31.2 - q, lead: 14.1 - q, dd: 38 + q, days: 3 });
   const ST = ["Ahead of the S&P 500 in the past test", "Ahead of simple momentum", "Still ahead with double costs", "Passed the hard test", "20 trading days with live prices", "Your own yes"], fig = ["No, -3% a year", "2 of 20 days", "+12% a year"];
   F.road = { v: 1, t: now, steps: ST.map((n, i) => ["s" + i, n, i % 2 ? "" : "The same for every strategy"]), rows: Object.fromEntries(ids.concat("D50").map((id, k) => [id, ST.map((_, i) => { const q = i === 5 ? 1 : (k + i) % 3; return [q, fig[q]]; })])) };
-  if (F.status) F.status.health = [["version", "Version of the engine", 0, "The newest one is in use (1a2b3c4)."], ["prices", "Closing prices", 1, "The last day is 2027-01-11, 1 trading day behind."], ["backup", "Copy of all books outside this PC", 2, "Saved 7 days ago: 100 trades, 160 experiments."], ["disk", "Free space on the disk", 0, "120 GB are free; 12 GB are needed."]];
+  if (F.status) F.status.health = [["future", "No test sees the future", 0, "24 strategies chose the same after all later prices were changed."], ["version", "Version of the engine", 0, "The newest one is in use (1a2b3c4)."], ["prices", "Closing prices", 1, "The last day is 2027-01-11, 1 trading day behind."], ["backup", "Copy of all books outside this PC", 2, "Saved 7 days ago: 100 trades, 160 experiments."], ["disk", "Free space on the disk", 0, "120 GB are free; 12 GB are needed."]];
   F.grade = { v: 1, t: now - 60, until: "2027-01-12", areas: AR, aspects: AS, limits: { deep: "It once lost more than 80%." }, live: [.4, 60], rows, per: 60, at, five: { now: five, since: Object.fromEntries(five.map((i, k) => [i, T - k * 8e4])), log: [...five.map(i => [T - 8e4, i, "", rows[i][0], null]), [T, five[0], best[7], rows[five[0]][0], rows[best[7]][0]]], alike: five.map((_, i) => five.map((_, j) => i === j ? 100 : 20 + i + j)) },
     forge: { rooms: ten.map((i, k) => ({ root: k < 2 ? own[10 + k] : i, head: i, n: 7 * k, up: k < 2 ? 1 + k : 0, still: k === 9 ? 29 : 3 * k, since: T - 9e4, g0: rows[i][0] - (k < 2 ? 4 : 0), bar: 70 + k, log: k < 2 ? [[T, own[10 + k], i, k ? "deep" : "mates", 6.4, 83, [["Buys when", "the price is under its 20-day average", "the price is under its 50-day average and the volume is high"], ["Safety stop", "nothing", "12% under the price"]], ...(k ? [[4.1, 2.2]] : [])]] : [], next: k < 4 ? [k ? "leap" : "deep", k ? "queued" : "running"] : null, now: b(i, 0), then: b(k < 2 ? own[10 + k] : i, k < 2 ? 5 : 0) })), names: Object.fromEntries(own.map(i => [i, nm(i)])),
       log: [[T - 9e4, "in", ten[2], ""], [T - 5e4, "out", own[11], "rests after 30 twists in a row without success"], [T - 4e4, "in", ten[3], own[11]], [T, "up", ten[0], own[10]], [T + 60, "back", own[10], ten[0]]], share: 18.4, of: 20, tired: 30, watch: 40, ways: { deep: ["Deep evolution", 41, 3], mates: ["Child of two of the ten", 22, 1], leap: ["Several changes at once", 30, 0], three: ["Child of three of the ten", 0, 0] }, n: 93, up: 4, since: T - 9e5 } };
