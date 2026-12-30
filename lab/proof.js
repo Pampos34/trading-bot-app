@@ -1,0 +1,31 @@
+// LAB: the proof (page Tests). exam.json: every month all strategies write down what they promise, later the page shows what came. trust.json: what the live results taught the engine about its building parts.
+//   Leads in exam.json are plain differences to the S&P 500 in % over the whole time since that day, never a year. Before "least" trading days nothing is shown, because it would only be luck.
+const PV = (() => {
+  const { esc, no, pc, nf, it, c, few, F, need, put, name, dy } = L, { mt, sec } = PT, $ = (q, r) => r.querySelector(q), GR = [["discoveries", "Discoveries"], ["promising", "Promising"], ["library", "The first 1,000 and Engine 2.0"]];
+  let at = 0, all = 0; const signed = (v, d = 1) => c(v, pc(v, d)), word = v => L.cap(String(v || "").replace(/_/g, " ").replace(/\b(rsi|macd|atr|adx|vwap|obv)\b/gi, q => q.toUpperCase()));
+
+  // ---------- did the promises come true? ----------
+  const came = v => no(v) ? "" : v < -.05 ? "The opposite came" : v < .05 ? "Nothing" : `${it(Math.min(100, 100 * v))}%`;
+  const says = v => v < -.05 ? "The strategies that promised the most did worse than the others. Their past tests can't be trusted yet." : v < .05 ? "The promises said nothing about what followed." : v < .4 ? "A small part of the promised differences came. Expect much less than a past test shows." : v < .8 ? "About half of the promised differences came. A past test helps, but it is too kind." : "Most of what the past tests promised came.";
+  function month(p, least) {
+    const w = 100 * Math.min(1, p.days / least), when = `On ${dy(p.day)} ${it(p.of)} strategies wrote down what they promise`; if (p.days < least || no(p.true)) return `<div class="pv1"><div class="pvn"><strong>${it(Math.min(p.days, least))}<small> of ${it(least)} days</small></strong><p>${when}. The first answer comes after ${it(least)} trading days, because before that luck decides.</p></div><u class="pvb"><i style="width:${w.toFixed(1)}%"></i></u></div>`;
+    const G = GR.map(([k, t]) => [t, (p.groups || {})[k]]).filter(q => q[1] && q[1].n), M = Math.max(1, ...G.flatMap(([, g]) => [Math.abs(g.promised || 0), Math.abs(g.lead || 0)])), bar = (t, v, k) => `<div class="pvr ${k}"><span>${t}</span><u><i class="${v < 0 ? "neg" : ""}" style="width:${(100 * Math.abs(v || 0) / M).toFixed(1)}%"></i></u><b>${pc(v, 1)}</b></div>`;
+    const T = p.top || [], n = all ? T.length : 8;
+    return `<div class="pv1"><div class="pvn"><strong>${came(p.true)}<small>${p.true >= .05 ? " of the promises came true" : ""}</small></strong><p>${when}. ${it(p.days)} trading days have passed. ${says(p.true)}${no(p.true_live) || p.live < least ? ` The live accounts have ${it(p.live || 0)} of the ${it(least)} days they need.` : ` In the live accounts it is ${came(p.true_live).toLowerCase()}.`} The S&P 500 made ${pc(p.spy, 1)} in that time.</p></div></div>`
+      + `<div class="pvg">${G.map(([t, g]) => `<div><h4>${t}<em>${it(g.n)}</em></h4>${bar("Promised", g.promised, "p")}${bar("Came", g.lead, "c")}<p>${it(100 * g.beat)}% of them beat the S&P 500</p></div>`).join("")}</div><p class="mt">Ahead of the S&P 500 since that day, the middle strategy of each group.${p.missing ? ` ${few(p.missing, "strategy").replace("strategys", "strategies")} without a result ${p.missing === 1 ? "is" : "are"} not counted.` : ""}</p>`
+      + (T.length ? `<h3 class="h0">The biggest promises</h3><div class="tb pvt"><div class="hd"><span>Strategy</span><span>Promised</span><span>Came</span></div>${T.slice(0, n).map(([id, nm, a, b]) => `<div data-go="uni:${esc(id)}"><span><b>${esc(L.brief(nm || name(id) || id))}</b></span><span>${pc(a, 1)}</span><span>${no(b) ? "No result" : signed(b)}</span></div>`).join("")}</div>${T.length > 8 ? `<button class="mr" data-pva>${all ? "Fewer" : `All ${it(T.length)}`}</button>` : ""}` : "");
+  }
+  const exam = z => { const P = (z && z.pages) || []; if (!P.length) return ""; at = Math.min(at, P.length - 1); return `<section class="pv"><header><h2>Did the promises come true?</h2>${P.length > 1 ? `<div class="cps">${P.slice(0, 6).map((p, i) => `<button data-pv="${i}" class="${i === at ? "on" : ""}">${new Date(p.day + "T12:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</button>`).join("")}</div>` : ""}</header>${month(P[at], z.least || 20)}</section>`; };
+
+  // ---------- what the live results teach ----------
+  const push = v => v > 1.02 ? `Searched ${nf(v, 1)} times as often` : v < .98 ? `Searched less, ${it(100 * v)}% as often` : "Searched as before";
+  const row = ([k, p, n, s]) => `<div><div><b>${esc(word(k))}</b><small>${few(n, "strategy").replace("strategys", "strategies")}. ${push(p)}</small></div><u class="pvs" data-tip="${s > 0 ? "Better" : "Worse"} live than the past tests promised"><i class="${s < 0 ? "neg" : ""}" style="${s < 0 ? "right" : "left"}:50%;width:${(25 * Math.min(2, Math.abs(s))).toFixed(1)}%"></i></u></div>`;
+  const trust = z => !z || !(z.best || []).length && !(z.worst || []).length ? "" : `<section class="pv"><header><h2>What the live results teach</h2></header><p class="mt">${it(z.n)} live accounts, the oldest ${it(z.days)} trading days old, are compared with what their past tests promised. The engine searches more with parts that did better and less with parts that did worse. This never decides what counts as a discovery.</p><div class="pvl">${[["Better live than promised", z.best], ["Worse live than promised", z.worst]].filter(q => (q[1] || []).length).map(([t, A]) => `<div><h4>${t}</h4>${A.map(row).join("")}</div>`).join("")}</div></section>`;
+
+  // the nightly check that no past test uses a price it could not have known; a broken one also stands on the Overview
+  const eyes = () => { const q = ((F.status || {}).health || []).find(h => /future/i.test(h[1])); return q ? `<div class="ste pve"><div class="s-${["ok", "warn", "off"][q[2]]}"><i></i><b>${esc(q[1])}</b><span>${esc(q[3])}</span></div></div>` : ""; };
+
+  function tick(r) { need("exam", 900); need("trust", 900); put(r.firstChild, eyes() + exam(F.exam) + trust(F.trust)); }
+  function draw(r) { r.innerHTML = "<div></div>"; r.firstChild.addEventListener("click", e => { const b = e.target.closest("[data-pv]"); if (b) { at = +b.dataset.pv; all = 0; tick(r); } else if (e.target.closest("[data-pva]")) { all = !all; tick(r); } }); tick(r); }
+  return { page: { draw, tick } };
+})();
