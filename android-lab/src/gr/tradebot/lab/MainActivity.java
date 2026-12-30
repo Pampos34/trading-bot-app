@@ -29,9 +29,9 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int bg = Color.rgb(15, 8, 36);
-        getWindow().setStatusBarColor(Color.rgb(21, 12, 45));
-        getWindow().setNavigationBarColor(Color.rgb(36, 17, 79));
+        int bg = Color.rgb(7, 4, 18);
+        getWindow().setStatusBarColor(Color.rgb(7, 4, 18));
+        getWindow().setNavigationBarColor(Color.rgb(7, 4, 18));
         web = new WebView(this);
         web.setBackgroundColor(bg);
         WebSettings s = web.getSettings();
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
-        s.setMediaPlaybackRequiresUserGesture(false);      // the Collider sounds as soon as the Overview is open
+        s.setMediaPlaybackRequiresUserGesture(false);      // the Galaxy sounds as soon as it is open
         tv = new Tv(this, web, "https://" + HOST + ROOT);
         web.addJavascriptInterface(new Bridge(), "LABAPP");
         web.setWebChromeClient(new WebChromeClient());

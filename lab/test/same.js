@@ -20,7 +20,7 @@ const T = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "f
     await shot("over", 6000);
     if (ph) {
       await p.evaluate(() => PHN.show("str/rank/all")); await shot("rank");
-      await p.evaluate(() => PHN.show("str/fams")); await shot("fams"); await p.evaluate(() => PHN.show("str/rank/all")); await p.clock.runFor(500);
+      await p.evaluate(() => PHN.show("str/rank/fams")); await shot("fams"); await p.evaluate(() => PHN.show("str/rank/all")); await p.clock.runFor(500);
       for (const q of D.shadow.rows.filter(r => r[0] === r[1] && r[14]).slice(0, 400).filter((_, i, A) => i % Math.ceil(A.length / 8) === 0).map(r => r[0])) {
         await p.fill(".rkb input", q); await p.clock.runFor(1200);
                 const t = (await p.innerText(`.rkx [data-go="uni:${q}"] .c-tot`)).split("\n")[0].trim();
