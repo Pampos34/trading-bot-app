@@ -19,13 +19,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    # the television is tried in a run of its own: since lab-v66 it stops the virtual phone (open fault, must stay red until it is repaired). Everything else decides about the apps
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [apps, television]
-    env:
-      PART: ${{ matrix.part }}
     permissions:
       contents: write      # only for the side branches android-test and android-build
     steps:
@@ -52,7 +45,8 @@ jobs:
           (yes 2>/dev/null || true) | sdkmanager "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
           export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force > /dev/null
-          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > /tmp/emu.log 2>&1 &
+          # swangle: with "swiftshader_indirect" the virtual phone itself stopped as soon as the television was switched on ("bad color buffer handle")
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -camera-back none > /tmp/emu.log 2>&1 &
           timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || { tail -20 /tmp/emu.log; exit 1; }
           sleep 10; adb install -r android/build/lab.apk; bash android/smoke.sh
       - name: Every screen with made-up data
@@ -65,10 +59,10 @@ jobs:
         if: "!cancelled() && steps.phone.outcome != 'skipped'"
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb unroot; sleep 3; adb wait-for-device      # the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
+          for i in 1 2 3 4 5; do adb wait-for-device; [ "$(adb shell whoami | tr -d '\r')" = shell ] && break; adb unroot || true; sleep 5; done; [ "$(adb shell whoami | tr -d '\r')" = shell ]      # the connection sometimes breaks at this moment, so it is tried again; the widget test needed root; root may open everything, so "a stranger is refused" could not be tested
           adb shell pm clear gr.tradebot.app; adb shell pm clear gr.tradebot.lab; NODE_PATH=/tmp/pw/node_modules timeout 420 node android-lab/test.js . || { tail -40 /tmp/emu.log; free -m; exit 1; }
       - name: Keep the test pictures (made-up data) on the side branch android-test
-        if: always() && matrix.part == 'apps' && hashFiles('android/shots/*.png') != ''
+        if: always() && hashFiles('android/shots/*.png') != ''
         run: |
           rm -rf /tmp/side && mkdir /tmp/side && cp -r android/shots /tmp/side/ && cd /tmp/side && git init -q -b android-test && git add -A
           git -c user.name=trading-bot -c user.email=trading-bot@users.noreply.github.com commit -qm "android test"
@@ -76,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Keep the apps that passed on the side branch android-build
-        if: github.ref == 'refs/heads/main' && matrix.part == 'apps'
+        if: github.ref == 'refs/heads/main'
         run: |
           rm -rf /tmp/side && mkdir /tmp/side && cp android/build/tradebot-unsigned.apk android/build/lab-unsigned.apk /tmp/side/ && cd /tmp/side && git init -q -b android-build
           echo "{\"version\": $VERSION, \"commit\": \"$GITHUB_SHA\"}" > build.json; git add -A
