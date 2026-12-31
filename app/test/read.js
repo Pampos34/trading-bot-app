@@ -8,6 +8,10 @@ assert.strictEqual(V.put, two.flows.filter(f => f.money).reduce((s, f) => s + K.
 const sold = trades.reduce((s, t) => s + (t.profit || 0), 0); assert(Math.abs(line("sold") - sold * 100) <= 3, line("sold") + " against the bot " + sold); console.log("ok  profit of the sales = the bot's own");
 two.strategies.forEach(x => { const l = V.legs.find(q => q.id === x.key); assert(Math.abs(l.worth - x.value * 100) <= 1.01, x.key); assert.strictEqual(l.n + l.free, x.slots); }); console.log("ok  every strategy is worth what the bot says");
 assert(Math.abs(line("rest")) <= 2, "unexplained " + line("rest")); console.log("ok  nothing unexplained is left over: " + line("rest") + " cents");
+{ const two = JSON.parse(f("two.json")), usd = 100, d = new Date(two.t * 1000).toISOString().slice(0, 10); two.flows.push({ id: "dep", date: d, usd, money: true, kind: "CSD", text: "" }); two.moves.push([d, "reserve", usd]); two.account.cash += usd; two.account.equity += usd;
+  two.strategies.push({ key: "reserve", id: "", name: "Reserve", buys: "nothing", sells: "nothing", slots: 0, free: 0, cash: usd, value: usd, hold: [], live: false, near: null, ranked: null, met: null, realised: 0, sold: 0 });
+  const W = K.view(READ.records({ two, trades, lines: JSON.parse(f("lines.json")), now: two.t * 1000 })), l = W.legs.find(x => x.id === "reserve"); assert.strictEqual(W.total, V.total + 10000); assert.strictEqual(W.put, V.put + 10000); assert.strictEqual(l.worth, 10000); assert.strictEqual(l.res, 0); assert.deepStrictEqual(W.bad, []);
+  assert.strictEqual(W.put + W.lines.reduce((s, x) => s + x.v, 0), W.total); console.log("ok  a reserve belongs to your money, is no profit and changes no other line"); }
 // a share split: old orders are told in the new shares, while the stock is held and after its sale
 { const B = (id, side, qty, price, paid) => ({ id, time: "2026-12-" + (10 + id), leg: "a", symbol: "S", side, qty, price, paid }), prof = F => K.lots(F).S;
   for (const [r, name] of [[2, "2 for 1"], [1.5, "3 for 2"], [10, "10 for 1"], [.1, "1 for 10"], [1 / 30, "1 for 30"]]) {
