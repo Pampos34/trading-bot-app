@@ -29,7 +29,7 @@ const T = { html: "text/html", js: "text/javascript", css: "text/css", woff2: "f
     await hit("[data-sclr]"); if (await lit() !== n0) say("the filters do not clear"); await p.fill(".gsq", "zzzzz"); await p.clock.runFor(400); if (await lit()) say("the filter finds zzzzz"); await look("galaxy-nothing"); await hit("[data-sclr]"); await hit(".gsd"); await p.waitForTimeout(120); await p.clock.runFor(300); if (await p.locator(".gs").isVisible() || await p.locator(".gx.full").count()) say("the filters do not close");
   };
   // every page there is, read from the menus themselves
-  const PAGES = scenario === "connect" ? [] : await p.evaluate(() => MP.PLACES.flatMap(([k, , , T]) => T.length ? T.flatMap(([t]) => (MP.PARTS[`${k}/${t}`] || [[""]]).map(c => [k, t, c[0]].filter(Boolean).join("/"))) : [k]).concat(["str/rank/again", "str/rank/fams", "res/exp/by", "res/exp/win", "res/exp/all", ...(L.F["memory/now"] || L.cfg().token ? ["res/idea/e1", "res/idea/l-rejected"] : [])]).filter(k => k !== "res/idea"));
+  const PAGES = scenario === "connect" ? [] : await p.evaluate(() => MP.PLACES.flatMap(([k, , , T]) => T.length ? T.flatMap(([t]) => (MP.PARTS[`${k}/${t}`] || [[""]]).map(c => [k, t, c[0]].filter(Boolean).join("/"))) : [k]).concat(["str/rank/again", "str/rank/fams", "res/exp/by", "res/exp/win", "res/exp/all", ...(L.F["memory/now"] || L.cfg().token ? ["res/idea/e1", "res/idea/l-rejected"] : [])]));
   // the list of all strategies: every group shows as many as its tile says, is in order, and every ranking works
   const ranking = async () => {
     const n = async () => +(await p.locator(".rkn").innerText()).replace(/ .*/s, "").replace(/\D/g, ""), hit = async s => { await p.locator(s).first().click(); await p.clock.runFor(300); };
