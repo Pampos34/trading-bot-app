@@ -7,7 +7,7 @@ const MP = (() => {
     ["gal", "Galaxy", "Every strategy is a star", []],
     ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["port", "Portfolios"], ["ctl", "Autopilot"]]],
     ["live", "Live", "What is bought and sold", [["tape", "Orders and stocks"], ["day", "Day trading"]]],
-    ["res", "Research", "What the Lab tries out", [["exp", "Experiments"], ["disc", "Discoveries"], ["god", "Engine 2.0"]]],
+    ["res", "Research", "What the Lab tries out", [["ev", "Evidence"], ["dec", "Decisions"], ["know", "Knowledge"], ["exp", "Experiments"], ["disc", "Discoveries"], ["god", "Engine"]]],
     ["test", "Tests", "What can be trusted", []],
     ["sys", "System", "Is everything running", [["state", "Status"], ["log", "Log"], ["set", "Settings"]]]];
   const PARTS = { "res/disc": [["disc", "Discoveries"], ["prom", "Promising"], ["shop", "Workshop"], ["forge", "The Forge"]], ...(PH ? { "live/tape": [["tape", "Orders"], ["held", "Stocks"], ["wait", "Next opening"]], "live/day": [["now", "Now"], ["moves", "Moves"], ["hold", "Held"], ["near", "Near a buy"], ["days", "Days"]] } : {}) };
@@ -20,8 +20,8 @@ const MP = (() => {
     v = String(v || "over"); v = MOVED[v] || v; const m = /^(\w+):(.+)$/.exec(v);
     if (m) { if (m[1] === "exp" && /^\d+$/.test(m[2])) return { x: +m[2] }; if (/^[A-Z]\d+/.test(m[2])) return { id: m[2].split("/")[0], day: m[1] === "day", past: m[1] === "past", again: m[1] === "again" }; v = m[1] === "exp" ? m[2] : m[1]; }
     let [p, t, c] = (v.includes("/") || place(v) ? v : OLD[v] || "").split("/"); const P = place(p); if (!P) return null;
-    if (P[3].length) { t = P[3].some(q => q[0] === t) ? t : mem[p] || P[3][0][0]; mem[p] = t; } else t = "";
-    const k = p + "/" + t, A = PARTS[k]; if (A) { c = A.some(q => q[0] === c) ? c : mem[k] || A[0][0]; mem[k] = c; } else if (!P[3].length || !PH && p === "live") c = ""; return { p, t, c: c || "" };
+    if (P[3].length) { t = P[3].some(q => q[0] === t) || p === "res" && t === "idea" && c ? t : mem[p] || (p === "res" ? ME.start() : P[3][0][0]); if (t !== "idea") mem[p] = t; } else t = "";
+    const k = p + "/" + t, A = PARTS[k]; if (A) { c = A.some(q => q[0] === c) ? c : mem[k] || A[0][0]; mem[k] = c; } else if (!P[3].length || !PH && p === "live" || p === "res" && /^(ev|god)$/.test(t)) c = ""; return { p, t, c: c || "" };
   }
   const go = v => (PH ? PHN : PC).go(v);
 
@@ -53,7 +53,7 @@ const MP = (() => {
   const stack = (...A) => ({ draw(r, k) { r.innerHTML = A.map(([, h]) => `<section class="stk">${h ? `<h2 class="sth">${h}</h2>` : ""}<div></div></section>`).join(""); A.forEach(([q], i) => q.draw(r.children[i].lastChild, k)); }, tick(r) { A.forEach(([q], i) => q.tick(r.children[i].lastChild)); } });
   // the ranking: accounts, grades and past tests are one list (list.js); the retest and the families stand beside them
   const rank = { draw(r, k) { r._w = k === "again" ? RT.page : k === "fams" ? RK.fams : RK.page; r._in = r; if (r._w === RK.page) return RK.page.draw(r, k); r.innerHTML = `<div class="rk0 rkv"><div class="rkb"><span class="rks0">${RK.seg(k)}</span></div><div class="rkw"></div></div>`; r._in = r.querySelector(".rkw"); r._w.draw(r._in); }, tick(r) { r._w.tick(r._in); } };
-  const PAGES = { over, gal: chem, "str/rank": rank, "str/port": port, "str/ctl": CO.page, "res/god": GD.page, "res/exp": work("exp"), "res/disc/disc": pic("dcl", "climb", finds), "res/disc/prom": pic("dcl", "way", proms), "res/disc/shop": work("shop"), "res/disc/forge": FO.page, test: stack([PV.page], [E2.page], [past, "Every strategy in the past tests"]), "sys/state": stack([box("st1", state)], [replay, "Does the day trading test agree with the live accounts?"], [box("st1", data)]), "sys/log": stack([box("st1 nw0", () => news())], [pic("st1", "clock", report)], [work("log"), "Everything that happened"]) };
+  const PAGES = { over, gal: chem, "str/rank": rank, "str/port": port, "str/ctl": CO.page, "res/god": GD.page, "res/ev": ME.ev, "res/dec": ME.dec, "res/know": ME.know, "res/idea": ME.idea, "res/exp": work("exp"), "res/disc/disc": pic("dcl", "climb", finds), "res/disc/prom": pic("dcl", "way", proms), "res/disc/shop": work("shop"), "res/disc/forge": FO.page, test: stack([PV.page], [E2.page], [past, "Every strategy in the past tests"]), "sys/state": stack([box("st1", state)], [replay, "Does the day trading test agree with the live accounts?"], [box("st1", data)]), "sys/log": stack([box("st1 nw0", () => news())], [pic("st1", "clock", report)], [work("log"), "Everything that happened"]) };
   const page = (at, own) => { const k = [at.p, at.t, at.c].filter(Boolean).join("/"), j = at.p + "/" + at.t; return own[k] || own[j] || PAGES[k] || PAGES[j] || PAGES[at.p]; };
 
   // ---------- one search for everything: pages, strategies, day traders, portfolios, stocks ----------
