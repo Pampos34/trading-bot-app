@@ -56,6 +56,8 @@ final class Figures {
         JSONArray D = r.optJSONArray("days"), F = r.optJSONArray("flows"), S = r.optJSONArray("strategies");
         for (int i = 0; D != null && i < D.length(); i++) {
             JSONObject d = D.optJSONObject(i);
+            // after the close: the official closing value of the day, as at Alpaca and in the app; the last trades of the small free source can differ by some cents
+            if (d != null && d.optString("day").equals(day) && d.optBoolean("official") && d.optDouble("equity", 0) > 0 && d.has("cash")) f.total = d.optDouble("equity") + cash - d.optDouble("cash");
             if (d == null || d.optString("day").compareTo(day) >= 0 || d.optString("day").compareTo(last) <= 0 || !(d.optDouble("equity", 0) > 0)) continue;
             last = d.optString("day");
             f.base = d.optDouble("equity");

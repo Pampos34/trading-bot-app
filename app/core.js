@@ -108,9 +108,9 @@
     return aligned({ ...M, cur: "$", rate: 1, day, parts, stocks, legs, days: [whole(stocks), whole(legs)], spy, points, today: T, bad: check({ account, positions: priced, fills: R.fills }) });
   }
 
-  // Every row is rounded to a cent, so a column can miss its own sum by a cent or two. The biggest rows take these cents: every list on the
+  // Every row is rounded to a cent, so a column can miss its own sum by a cent or two. The biggest rows (never one that is finished: its result is final) take these cents: every list on the
   // screen then adds up exactly to the figure above it, and the same figure is the same on every page. A real difference is left visible.
-  function fit(L, k, target) { if (target === null || L.some(x => x[k] === null)) return L; let d = target - sum(L, x => x[k]); if (!d || Math.abs(d) > L.length) return L; const big = [...L].sort((a, b) => Math.abs(b[k]) - Math.abs(a[k])).slice(0, Math.abs(d)); return L.map(x => big.includes(x) ? { ...x, [k]: x[k] + Math.sign(d) } : x); }
+  function fit(L, k, target) { if (target === null || L.some(x => x[k] === null)) return L; let d = target - sum(L, x => x[k]); if (!d || Math.abs(d) > L.length) return L; const big = [...L].sort((a, b) => !!a.gone - !!b.gone || Math.abs(b[k]) - Math.abs(a[k])).slice(0, Math.abs(d)); return L.map(x => big.includes(x) ? { ...x, [k]: x[k] + Math.sign(d) } : x); }
   function aligned(V) {
     const v = k => V.lines.find(l => l.k === k).v, all = (L, T) => Object.entries(T).reduce((q, [k, t]) => fit(q, k, t), L);
     const legs = all(V.legs, { worth: V.total, cash: V.cash, res: v("open") + v("sold"), day: V.days[1] });
