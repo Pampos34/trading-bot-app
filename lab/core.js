@@ -41,7 +41,7 @@ const L = (() => {
       const r = await fetch(`https://api.github.com/repos/${o.repo}/contents/${k.replace(/^(day|bot)\//, "")}.json?ref=${k.startsWith("day/") ? "lab-day" : k.startsWith("bot/") ? "bot2-live" : "lab-data"}`, { headers: { Authorization: `Bearer ${o.token}`, Accept: "application/vnd.github.raw+json", ...(tag[k] ? { "If-None-Match": tag[k] } : {}) }, cache: "no-store" });
       if (r.status === 304) { at[k] = Date.now(); fault = ""; }
       else if (r.ok) { F[k] = k === "bot/two" ? brief2(await r.json()) : await r.json(); tag[k] = r.headers.get("etag"); at[k] = Date.now(); bad[k] = 0; fault = ""; keep(k, F[k], tag[k]); tell(k); }
-      else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; if (k === "day/day") at[k] = Date.now() + 6e4; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
+      else { at[k] = Date.now() - old * 1000 + 45000; bad[k] = r.status; if (r.status === 404) { if (k === "universe" || k === "shadow") fault = "wait"; if (k === "day/day") at[k] = Date.now() + 6e4; if (k.startsWith("memory/")) at[k] = Date.now() - old * 1000 + 9e5; } else fault = r.status === 401 || r.status === 403 ? "token" : "github"; tell(k); }
     } catch (e) { at[k] = Date.now() - old * 1000 + 30000; bad[k] = 1; fault = "net"; tell(k); }
     busy[k] = 0; return F[k];
   }
