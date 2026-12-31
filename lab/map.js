@@ -1,11 +1,11 @@
-// LAB: where everything is. 13 pages in six places and System, the same on the phone and on the PC; some pages show their list in more than one way.
+// LAB: where everything is. 14 pages in six places and System, the same on the phone and on the PC; some pages show their list in more than one way.
 // A page is written as a path: "str/rank/day" = Strategies, Ranking, the day traders. The short names of older versions still lead to the right page.
 const MP = (() => {
   const { esc, it, few, F, put, model } = L, { mt, sec, fg, kv } = PT, PH = document.documentElement.classList.contains("ph");
   const PLACES = [
     ["over", "Overview", "How it is going", []],
     ["gal", "Galaxy", "Every strategy is a star", []],
-    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["port", "Portfolios"]]],
+    ["str", "Strategies", "Who earns the most", [["rank", "Ranking"], ["port", "Portfolios"], ["ctl", "Autopilot"]]],
     ["live", "Live", "What is bought and sold", [["tape", "Orders and stocks"], ["day", "Day trading"]]],
     ["res", "Research", "What the Lab tries out", [["exp", "Experiments"], ["disc", "Discoveries"], ["god", "Engine 2.0"]]],
     ["test", "Tests", "What can be trusted", []],
@@ -53,7 +53,7 @@ const MP = (() => {
   const stack = (...A) => ({ draw(r, k) { r.innerHTML = A.map(([, h]) => `<section class="stk">${h ? `<h2 class="sth">${h}</h2>` : ""}<div></div></section>`).join(""); A.forEach(([q], i) => q.draw(r.children[i].lastChild, k)); }, tick(r) { A.forEach(([q], i) => q.tick(r.children[i].lastChild)); } });
   // the ranking: accounts, grades and past tests are one list (list.js); the retest and the families stand beside them
   const rank = { draw(r, k) { r._w = k === "again" ? RT.page : k === "fams" ? RK.fams : RK.page; r._in = r; if (r._w === RK.page) return RK.page.draw(r, k); r.innerHTML = `<div class="rk0 rkv"><div class="rkb"><span class="rks0">${RK.seg(k)}</span></div><div class="rkw"></div></div>`; r._in = r.querySelector(".rkw"); r._w.draw(r._in); }, tick(r) { r._w.tick(r._in); } };
-  const PAGES = { over, gal: chem, "str/rank": rank, "str/port": port, "res/god": GD.page, "res/exp": work("exp"), "res/disc/disc": pic("dcl", "climb", finds), "res/disc/prom": pic("dcl", "way", proms), "res/disc/shop": work("shop"), "res/disc/forge": FO.page, test: stack([PV.page], [E2.page], [past, "Every strategy in the past tests"]), "sys/state": stack([box("st1", state)], [replay, "Does the day trading test agree with the live accounts?"], [box("st1", data)]), "sys/log": stack([box("st1 nw0", () => news())], [pic("st1", "clock", report)], [work("log"), "Everything that happened"]) };
+  const PAGES = { over, gal: chem, "str/rank": rank, "str/port": port, "str/ctl": CO.page, "res/god": GD.page, "res/exp": work("exp"), "res/disc/disc": pic("dcl", "climb", finds), "res/disc/prom": pic("dcl", "way", proms), "res/disc/shop": work("shop"), "res/disc/forge": FO.page, test: stack([PV.page], [E2.page], [past, "Every strategy in the past tests"]), "sys/state": stack([box("st1", state)], [replay, "Does the day trading test agree with the live accounts?"], [box("st1", data)]), "sys/log": stack([box("st1 nw0", () => news())], [pic("st1", "clock", report)], [work("log"), "Everything that happened"]) };
   const page = (at, own) => { const k = [at.p, at.t, at.c].filter(Boolean).join("/"), j = at.p + "/" + at.t; return own[k] || own[j] || PAGES[k] || PAGES[j] || PAGES[at.p]; };
 
   // ---------- one search for everything: pages, strategies, day traders, portfolios, stocks ----------
