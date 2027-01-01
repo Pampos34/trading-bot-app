@@ -206,10 +206,10 @@
 
   // ---------- camera ----------
   let focus = null, off = { at: [0, 0, 0], az: 0, el: 0, d: 0, sh: [0, 0], roll: 0 }, me = { az: 0, el: 0, z: 0 }, cur = null, frame0 = null, tilt = [0, 0], tiltTo = [0, 0], tiltBase = null, touched = -99, tour = 0;
-  const side = () => cv.clientWidth >= 900 && cv.clientHeight > 520 && !isFull ? 190 : 0, target = () => W.sunOf(usdOver || state.usd);
+  const side = () => 0, target = () => W.sunOf(usdOver || state.usd);
   let look0 = 0; function overview() {      // the closest view in which every planet fits, measured again every second because the planets travel
     const w = cv.clientWidth, h = cv.clientHeight, k = [w, h, P.size, lay.tall, target().R.toFixed(2), side()].join(); if (frame0 && frame0.k === k && Math.abs(T - look0) < 1) return frame0; look0 = T;
-    const tall = lay.tall, el = tall ? .80 : .36, fl = tall ? 1.25 : 1.12, top = (tall ? 78 : 44) / h, bot = (tall ? 104 : h < 520 ? 44 : 56) / h, sd = side(), pts = [[[0, 0, 0], target().R * 1.12]]; for (const q of P.values()) if (!q.gone) { const o = lay.orbit[q.id]; if (o) pts.push([aligned ? q.B.C : onOrbit(o, q.i * 2.39996 + 1.05 + turning()), q.p.look.R * lay.z * (q.p.look.ring ? 3.1 : 2)]); }
+    const tall = lay.tall, el = tall ? .80 : .36, fl = tall ? 1.25 : 1.12, top = (tall ? 78 : w >= 900 && h > 520 ? 76 : 44) / h, bot = (tall ? 104 : h < 520 ? 44 : 56) / h, sd = side(), pts = [[[0, 0, 0], target().R * 1.12]]; for (const q of P.values()) if (!q.gone) { const o = lay.orbit[q.id]; if (o) pts.push([aligned ? q.B.C : onOrbit(o, q.i * 2.39996 + 1.05 + turning()), q.p.look.R * lay.z * (q.p.look.ring ? 3.1 : 2)]); }
     let d = 6, sh = 0; for (; d < 60; d *= 1.015) { const pos = [0, Math.sin(el) * d, Math.cos(el) * d], f = nrm(mul(pos, -1)), u = [0, Math.cos(el), -Math.sin(el)]; let x = 0, lo = 9, hi = -9, bad = false; for (const [p, r] of pts) { const v = sub(p, pos), z = dot(v, f); if (z < r * 2.2) { bad = true; break; } const X = (Math.abs(v[0]) + r * .8) / z * fl, Y = dot(v, u) / z * fl, q = r * .8 / z * fl; x = Math.max(x, X); lo = Math.min(lo, Y - q - .03); hi = Math.max(hi, Y + q); } if (!bad && x < (w - sd) / h / 2 && hi - lo < 1 - top - bot) { sh = (bot - top) / 2 - (hi + lo) / 2; break; } }
     return frame0 = { k, at: [0, 0, 0], az: 0, el, d, fl, sh: [sd / 2 / h, sh], roll: tall ? 0 : -.04 };
   }
