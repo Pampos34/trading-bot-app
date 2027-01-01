@@ -7,4 +7,5 @@ fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, "a
 fs.cpSync(path.join(UP, "app", "solar"), path.join(OUT, "app", "solar"), { recursive: true });      // the solar system with its surfaces
 for (const [, f] of h.matchAll(/(?:src|href)="([^"]+)"/g)) { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.copyFileSync(path.join(UP, f), path.join(OUT, f)); }
 fs.copyFileSync(path.join(D, "src", "widget.html"), path.join(OUT, "widget.html"));
+for (const f of ["geist.woff2", "sheet.webp"]) fs.copyFileSync(path.join(UP, "app", f), path.join(OUT, "app", f));      // named only in app.css
 console.log("page ready");
