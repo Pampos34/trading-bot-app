@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -32,6 +34,7 @@ public class MainActivity extends Activity {
         int bg = Color.rgb(7, 4, 18);
         getWindow().setStatusBarColor(Color.rgb(7, 4, 18));
         getWindow().setNavigationBarColor(Color.rgb(7, 4, 18));
+        fast();
         web = new WebView(this);
         web.setBackgroundColor(bg);
         WebSettings s = web.getSettings();
@@ -61,6 +64,18 @@ public class MainActivity extends Activity {
         });
         setContentView(web, new ViewGroup.LayoutParams(-1, -1));
         if (b == null || web.restoreState(b) == null) web.loadUrl("https://" + HOST + ROOT);
+    }
+
+    /** Asks for the fastest pictures this screen can show (120 a second on most new phones), so that everything moves evenly. */
+    @SuppressWarnings("deprecation")
+    private void fast() {
+        Display d = getWindowManager().getDefaultDisplay();
+        Display.Mode best = d.getMode();
+        for (Display.Mode m : d.getSupportedModes())
+            if (m.getPhysicalWidth() == best.getPhysicalWidth() && m.getPhysicalHeight() == best.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate() + 0.5f) best = m;
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(p);
     }
 
     @Override
