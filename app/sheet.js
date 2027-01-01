@@ -62,7 +62,7 @@ void main(){vec3 c=texture(t,v).rgb*ex;vec3 l=clamp((log2(max(c,vec3(2.45e-4)))+
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,w,h);g.useProgram(PF.p);g.bindTexture(g.TEXTURE_2D,T.b.t);g.uniform1i(PF.u.t,0);g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_3D,lt);g.uniform1i(PF.u.lut,1);g.uniform1f(PF.u.ex,X.ex);g.uniform1f(PF.u.T,T0%61);g.drawArrays(g.TRIANGLES,0,3);g.activeTexture(g.TEXTURE0)};
  return X;
   }
-  let cv, gl, E = null, on = true, lost = false, raf = 0, last = 0, W = 0, H = 0, dirty = true, clock = 0, drawn = 0, q = 1, slow = 0, meter = [], spent = 0, first = true, key = "money";
+  let cv, gl, E = null, on = true, lost = false, raf = 0, last = 0, W = 0, H = 0, dirty = true, clock = 0, drawn = 0, q = 1, slow = 0, meter = [], spent = 0, long = 0, begun = false, first = true, key = "money";
   const still = matchMedia("(prefers-reduced-motion: reduce)"), VIEW = { money: [0, 0, 1], strategies: [-.10, .03, 1.06], strategy: [-.05, .04, 1.1], stocks: [.10, .02, 1.05], stock: [.05, .05, 1.1], orders: [-.16, .05, 1.08], engine: [.2, .06, 1.16], live: [.14, .03, 1.1] };
   const now = { yaw: 0, pit: 0, zoom: 1, sy: 0 }, pulse = { t: -99, c: [0, 0, 0] }; let turn = 0, speed = 0, finger = null;
   const wide = () => innerWidth >= 900, goal = () => { const v = VIEW[key] || [.08, .05, 1.1]; return { yaw: v[0], pit: v[1], zoom: v[2], sy: wide() ? 0 : .13 }; };
@@ -78,7 +78,7 @@ void main(){vec3 c=texture(t,v).rgb*ex;vec3 l=clamp((log2(max(c,vec3(2.45e-4)))+
   }
   // finer on a strong device, coarser on a weak one; never by stuttering
   function govern(ms, want) {
-    if (ms > 1500) return; const over = want ? 12 : 0; meter.push(ms); spent += ms; if (meter.length < 45 && (spent < 1200 || meter.length < 4)) return; const n = meter.length; spent = 0; const L = meter.sort((a, b) => a - b), m = L[n >> 1], bad = L[Math.floor(n * .85)]; meter = []; if (m > 110 && q < .45) return fail(Error("too slow here"));
+    if (ms > 1500) { if (++long > 1) fail(Error("far too slow here")); return; } long = 0; const over = want ? 12 : 0; meter.push(ms); spent += ms; if (meter.length < 45 && (spent < 1200 || meter.length < 4)) return; const n = meter.length; spent = 0; const L = meter.sort((a, b) => a - b), m = L[n >> 1], bad = L[Math.floor(n * .85)]; meter = []; if (m > 110 && q < .45) { rest(); return fail(Error("too slow here")); }
     if (bad > 24 + 2 * over || m > 19 + 2 * over) { if (q > .45) { q = Math.max(.42, q * (m > 40 ? .6 : .84)); dirty = true; try { localStorage.setItem("tb_n_sheet", q.toFixed(2)); } catch (e) {} } else slow = 1; }
   }
   function frame(t) {
@@ -86,23 +86,29 @@ void main(){vec3 c=texture(t,v).rgb*ex;vec3 l=clamp((log2(max(c,vec3(2.45e-4)))+
     const ms = t - last, want = slow === 1 || key !== "money" && !finger && Math.abs(speed) < .02 ? 30 : 0; if (ms < want) return; last = t; const dt = Math.min(.1, ms / 1000); clock += dt; try { paint(dt); } catch (e) { fail(e); return; } govern(ms, want);
   }
   const wake = () => { if (!raf && on && E && !lost && !document.hidden) { last = performance.now() - 16; raf = requestAnimationFrame(frame); } };
-  const fail = e => { console.warn("The sheet stands still: " + e.message); E = null; cancelAnimationFrame(raf); raf = 0; document.documentElement.classList.add("nosheet"); cv.remove(); };
+  const fail = e => { console.warn("The sheet stands still: " + e.message); E = null; cancelAnimationFrame(raf); raf = 0; document.documentElement.classList.remove("alive"); cv.remove(); };
+  const rest = () => { try { localStorage.setItem("tb_n_still", Date.now()); } catch (e) {} };      // too slow on this device: the still picture alone for a week, then one more try
   function build() {
     gl = cv.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" }); if (!gl) throw Error("no WebGL2"); if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw Error("no fine colours");
     const who = gl.getExtension("WEBGL_debug_renderer_info"); if (who && /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(who.UNMASKED_RENDERER_WEBGL))) throw Error("no graphics chip");      // working the surface out without one would slow the whole program down
-    E = engine(gl);
+    E = engine(gl); if (begun) return;
+    // one small picture tells how fast this device is, before anyone has to wait for a large one
+    const probe = () => { const t = performance.now(), px = new Uint8Array(4); cv.width = 90; cv.height = 190; Object.assign(E, { ph: 0, fl: 0, fr: 0 }); E.draw(90, 190, false, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+    probe(); let ms = probe(); if (ms > 70) ms = Math.min(ms, probe()); if (ms > 70) { rest(); throw Error("too slow here, " + Math.round(ms) + " ms"); } begun = dirty = true;
   }
   function start() {
-    cv = document.createElement("canvas"); cv.id = "sheet"; cv.setAttribute("aria-hidden", "true"); document.body.prepend(cv); const v = document.createElement("div"); v.id = "veil"; cv.after(v); clock = Math.random() * 38;
+    cv = document.createElement("canvas"); cv.id = "sheet"; cv.setAttribute("aria-hidden", "true"); document.body.prepend(cv); const v = document.createElement("div"); v.id = "veil"; cv.after(v);
     try { const k = +localStorage.getItem("tb_n_sheet"); q = k ? Math.min(1, k / .93) : 1; } catch (e) {}      // what this device managed last time, and a little more
-    try { build(); } catch (e) { fail(e); }
+    // the page comes first: the still picture of sheet-*.webp stands at once, and the living one fades in over it when everything else is done
+    const live = () => { if (document.hidden) return document.addEventListener("visibilitychange", live, { once: true }); try { build(); } catch (e) { return fail(e); } wake(); const see = n => requestAnimationFrame(() => E && (drawn > 1 || n > 600 ? document.documentElement.classList.add("alive") : see(n + 1))); see(0); };
+    let was = 0; try { was = +localStorage.getItem("tb_n_still") || 0; } catch (e) {}
+    if (Date.now() - was > 6048e5) { const later = () => setTimeout(() => window.requestIdleCallback ? requestIdleCallback(live, { timeout: 2500 }) : live(), 600); document.readyState === "complete" ? later() : addEventListener("load", later, { once: true }); }
     cv.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; }); cv.addEventListener("webglcontextrestored", () => { lost = false; try { build(); dirty = true; wake(); } catch (e) { fail(e); } });
     document.addEventListener("visibilitychange", wake); addEventListener("resize", () => { dirty = true; wake(); });
     // a finger that moves sideways turns the sheet; charts, fields and held buttons keep their own movements
     addEventListener("pointerdown", e => { if (!e.isPrimary || e.button || !on || e.target.closest && e.target.closest(".chart,#lw,input,[data-hold],dialog,nav,#sol")) return; finger = { x: e.clientX, y: e.clientY, go: false }; }, { passive: true });
     addEventListener("pointermove", e => { if (!finger || !e.isPrimary) return; const dx = e.clientX - finger.x; if (!finger.go) { if (Math.abs(dx) < 10) return; finger.go = true; } finger.x = e.clientX; const d = -dx / innerWidth * 1.2; turn = Math.max(-1.3, Math.min(1.3, turn + d)); speed = speed * .6 + d * 20; }, { passive: true });
     ["pointerup", "pointercancel"].forEach(n => addEventListener(n, () => { finger = null; }));
-    wake();
   }
   window.SHEET = {
     start, look(k) { key = k; wake(); },
