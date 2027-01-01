@@ -111,3 +111,4 @@ h1, h2, h3, h4, #hd h1, .hl h1 { letter-spacing:-.018em !important; } button, in
 .pc .c-gr .obi { --mk:linear-gradient(90deg, #0000 28%, #000 62%), linear-gradient(180deg, #000 42%, #0009 56%, #0000 76%); -webkit-mask-image:var(--mk); mask-image:var(--mk); }
 .pc .c-gr.low .obi { opacity:.3; }
 .obscope { left:24%; top:34%; width:76%; height:64%; opacity:0; transition:opacity .6s; } .obscope.lit { opacity:1; } .pc .obscope { left:53%; top:28%; width:30%; height:67%; }
+.obs5 button { transition:opacity .25s; } .obs5 .far { opacity:0; pointer-events:none; }
