@@ -70,7 +70,7 @@ void main(){vec3 c=texture(t,v).rgb*ex;vec3 l=clamp((log2(max(c,vec3(2.45e-4)))+
     const w = innerWidth, h = cv.clientHeight || innerHeight; if (w === W && h === H && !dirty) return; W = w; H = h; const d = Math.min(devicePixelRatio || 1, w < 900 ? 2.75 : 2), most = Math.sqrt(4.2e6 / (w * h * d * d)), k = d * Math.min(1, most) * q; cv.width = Math.max(2, Math.round(w * k)); cv.height = Math.max(2, Math.round(h * k)); dirty = false;
   }
   function paint(dt) {
-    size(); const g = goal(), jump = first || still.matches || slow === 2, z = jump ? 1 : 1 - Math.exp(-dt * 2.4); first = false; for (const k in g) now[k] += (g[k] - now[k]) * z;
+    size(); const g = goal(), jump = first || still.matches, z = jump ? 1 : 1 - Math.exp(-dt * 2.4); first = false; for (const k in g) now[k] += (g[k] - now[k]) * z;
     if (!finger) { turn += speed * dt; speed *= Math.exp(-dt * 3); turn *= Math.exp(-dt * 1.1); }      // it springs back after a finger has turned it
     const t = still.matches ? 0 : clock, a = (clock - pulse.t) / 4.5, p = a >= 0 && a < 1 ? Math.sin(Math.PI * a) ** .7 : 0;
     Object.assign(E, { ph: .42 * Math.sin(t * 6.2832 / 38), fl: t / 240 * .16 % 1, fr: -(t * .035 % 1), yaw: now.yaw + turn + (still.matches ? 0 : .02 * Math.sin(t * .11)), pit: now.pit, zoom: now.zoom, sy: now.sy, pr: p ? .4 + 12 * a : 99, pc: pulse.c.map(v => v * p) });
@@ -78,18 +78,18 @@ void main(){vec3 c=texture(t,v).rgb*ex;vec3 l=clamp((log2(max(c,vec3(2.45e-4)))+
   }
   // finer on a strong device, coarser on a weak one; never by stuttering
   function govern(ms, want) {
-    if (slow === 2 || ms > 1500) return; const over = want ? 12 : 0; meter.push(ms); spent += ms; if (meter.length < 45 && (spent < 1200 || meter.length < 4)) return; const n = meter.length; spent = 0; const L = meter.sort((a, b) => a - b), m = L[n >> 1], bad = L[Math.floor(n * .85)]; meter = []; if (m > 110) { q = .42; slow = 2; dirty = true; return; }
-    if (bad > 24 + 2 * over || m > 19 + 2 * over) { if (q > .45) { q = Math.max(.42, q * (m > 40 ? .6 : .84)); dirty = true; try { localStorage.setItem("tb_n_sheet", q.toFixed(2)); } catch (e) {} } else slow = Math.max(slow, 1); }
+    if (ms > 1500) return; const over = want ? 12 : 0; meter.push(ms); spent += ms; if (meter.length < 45 && (spent < 1200 || meter.length < 4)) return; const n = meter.length; spent = 0; const L = meter.sort((a, b) => a - b), m = L[n >> 1], bad = L[Math.floor(n * .85)]; meter = []; if (m > 110 && q < .45) return fail(Error("too slow here"));
+    if (bad > 24 + 2 * over || m > 19 + 2 * over) { if (q > .45) { q = Math.max(.42, q * (m > 40 ? .6 : .84)); dirty = true; try { localStorage.setItem("tb_n_sheet", q.toFixed(2)); } catch (e) {} } else slow = 1; }
   }
   function frame(t) {
     raf = 0; if (!on || lost || document.hidden) return; raf = requestAnimationFrame(frame); if (key === "money" && scrollY > H * .75 && !first) { last = t; return; }      // under the figures nothing of it is seen
-    const ms = t - last, want = slow === 2 ? dirty || first ? 0 : 4000 : slow === 1 || key !== "money" && !finger && Math.abs(speed) < .02 ? 30 : 0; if (ms < want) return; last = t; const dt = Math.min(.1, ms / 1000); clock += dt; try { paint(dt); } catch (e) { fail(e); return; } govern(ms, want);
+    const ms = t - last, want = slow === 1 || key !== "money" && !finger && Math.abs(speed) < .02 ? 30 : 0; if (ms < want) return; last = t; const dt = Math.min(.1, ms / 1000); clock += dt; try { paint(dt); } catch (e) { fail(e); return; } govern(ms, want);
   }
   const wake = () => { if (!raf && on && E && !lost && !document.hidden) { last = performance.now() - 16; raf = requestAnimationFrame(frame); } };
   const fail = e => { console.warn("The sheet stands still: " + e.message); E = null; cancelAnimationFrame(raf); raf = 0; document.documentElement.classList.add("nosheet"); cv.remove(); };
   function build() {
     gl = cv.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" }); if (!gl) throw Error("no WebGL2"); if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw Error("no fine colours");
-    const who = gl.getExtension("WEBGL_debug_renderer_info"); if (who && /swiftshader|llvmpipe|software/i.test(gl.getParameter(who.UNMASKED_RENDERER_WEBGL))) { slow = 2; q = .42; }      // a computer without a graphics chip: a calm picture, renewed now and then
+    const who = gl.getExtension("WEBGL_debug_renderer_info"); if (who && /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(who.UNMASKED_RENDERER_WEBGL))) throw Error("no graphics chip");      // working the surface out without one would slow the whole program down
     E = engine(gl);
   }
   function start() {
