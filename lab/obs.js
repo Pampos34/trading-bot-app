@@ -6,28 +6,35 @@ const OB = (() => {
   const { esc, no, pc, it, us, c, cl, few, F, model, need, put } = L, PH = document.documentElement.classList.contains("ph"), $ = (q, r = document) => r.querySelector(q), calm = matchMedia("(prefers-reduced-motion: reduce)").matches, EXT = PH ? "ph" : "pc";
   const LOGO = `<img src="logo.svg" alt="">`, NUM = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 
-  // ---------- the telescope: 33 pictures of one turn; the newest place is remembered, so it turns from page to page ----------
-  const N = 33, BOX = PH ? [.24, .34, 1, .98] : [.53, .28, .83, .95], SIZE = PH ? [936, 2025] : [2160, 1350], im = {};
-  const load = src => im[src] ||= new Promise((ok, no_) => { const i = new Image(); i.decoding = "async"; i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => ok(i)); i.onerror = () => { delete im[src]; no_(new Error(src)); }; i.src = src; });
-  let now = 0, goal = 0, from = 0, t0 = 0, span = 900, raf = 0, hall = null, cv = null, skyEl = null, starEl = null, fr = [], drawnF = -2;
+  // ---------- the telescope: a light model with the finished pictures as its surface (scope.js); without a graphics chip the pictures alone. Its place is remembered, so it turns from page to page ----------
+  const BOX = PH ? [.24, .34, 1, .98] : [.53, .28, .83, .95], SIZE = PH ? [1365, 2954] : [2160, 1350], EVEN = PH ? [...Array(17).keys()].map(k => k * 2) : [...Array(33).keys()], REST = PH ? [1, 7, 16, 26, 31] : [], im = {};      // places 0 to 32; in REST it stands still, there a second picture in full sharpness exists
+  const load = src => im[src] ||= new Promise((ok, no_) => { const i = new Image(); i.decoding = "async"; i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => ok(i)); i.onerror = () => { delete im[src]; no_(new Error(src)); }; i.src = src; }), map = src => im["b" + src] ||= fetch(src).then(r => { if (!r.ok) throw new Error(src); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "premultiply" })).catch(e => { delete im["b" + src]; throw e; }), file = (c, k) => `room/${c}-${EXT}-${String(k).padStart(2, "0")}.webp`;
+  let now = PH ? 0 : -.125, goal = now, from = now, t0 = 0, span = 900, raf = 0, last = 0, held = false, cv = null, cx = null, gl = null, skyEl = null, starEl = null, drawn = "", asked = {}, seen = false; const fr = {}, fine = {};
   function paint() {
     if (skyEl) skyEl.style.transform = starEl.style.transform = `translate3d(${(-now * 4.2).toFixed(3)}%, ${(-Math.sin(now * Math.PI) * 1.1).toFixed(3)}%, 0) rotate(${(now * 1.6).toFixed(3)}deg)`;
-    if (!cv || !hall) return; const k = Math.round((now + 1) / 2 * (N - 1)); let f = -1; for (let d = 0; d < N && f < 0; d++) f = fr[k - d] ? k - d : fr[k + d] ? k + d : -1; if (f === drawnF) return; const g = cv.getContext("2d"), [W, H] = SIZE, x = Math.round(BOX[0] * W), y = Math.round(BOX[1] * H), w = Math.round(BOX[2] * W) - x, h = Math.round(BOX[3] * H) - y;
-    if (drawnF < 0 || f < 0) { g.clearRect(0, 0, W, H); g.drawImage(hall, 0, 0, W, H); } if (f >= 0) { g.clearRect(x, y, w, h); g.drawImage(fr[f], x, y, w, h); } drawnF = f; }
-  const ease = u => u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
-  function step(t) { raf = 0; if (!cv || !cv.isConnected) return; const u = Math.min(1, (t - t0) / span); now = from + (goal - from) * ease(u); paint(); if (u < 1) raf = requestAnimationFrame(step); }
-  function turn(to, ms = 1100) { goal = Math.max(-1, Math.min(1, to)); from = now; span = calm ? 1 : Math.max(260, ms * Math.min(1, .35 + Math.abs(goal - from))); t0 = performance.now(); if (!raf) raf = requestAnimationFrame(step); }
+    const r = (now + 1) * 16, k = Math.round(r); if (!cv) return; if (Math.abs(now - goal) < .02) { const z = REST.find(q => Math.abs(q - (goal + 1) * 16) < .7); if (z !== undefined && !asked[z]) { asked[z] = 1; (gl ? map : load)(file("h", z)).then(i => { fine[z] = i; if (gl) gl.sharp(z, i); wake(); }, () => { asked[z] = 0; }); } }
+    if (gl) { if (gl.lost) return flat(); const m = gl.draw(now); if (gl.ready && !seen) { seen = true; cv.classList.add("lit"); } return m; }
+    if (!cx) return; cv.classList.add("lit"); const sharp = now === goal && fine[k], f = sharp ? k : EVEN.filter(q => fr[q]).sort((a, b) => Math.abs(a - r) - Math.abs(b - r))[0], n = (sharp ? "h" : "t") + f; if (f === undefined || n === drawn) return; drawn = n; cx.clearRect(0, 0, cv.width, cv.height); cx.drawImage(sharp ? fine[k] : fr[f], 0, 0, cv.width, cv.height);
+  }
+  const ease = u => u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2, wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(step); } };
+  function step(t) { raf = 0; if (!cv || !cv.isConnected) return; const dt = last ? Math.min(.05, (t - last) / 1000) : .008; last = t; let on = false;
+    if (held) { now += (goal - now) * (1 - Math.exp(-dt * 16)); if (Math.abs(goal - now) < .0004) { now = goal; held = x0 !== null; } on = now !== goal; } else if (now !== goal) { const u = Math.min(1, Math.max(0, (t - t0) / span)); now = u < 1 ? from + (goal - from) * ease(u) : goal; on = u < 1; }
+    if (paint() || on) raf = requestAnimationFrame(step); }
+  function turn(to, ms = 1100) { goal = Math.max(-1, Math.min(1, to)); from = now; held = false; span = calm ? 1 : Math.max(260, ms * Math.min(1, .35 + Math.abs(goal - from))); t0 = performance.now(); wake(); }
+  let x0 = null, n0 = 0;
+  function flat() { const n = document.createElement("canvas"); n.className = "obscope"; cv.replaceWith(n); cv = n; gl = null; size(); cx = cv.getContext("2d"); drawn = ""; for (const k of EVEN) load(file("t", k)).then(i => { fr[k] = i; paint(); }, () => {}); }
+  const size = () => { const w = (BOX[2] - BOX[0]) * SIZE[0], h = (BOX[3] - BOX[1]) * SIZE[1], k = Math.min(1, cv.clientWidth * (devicePixelRatio || 1) / w || 1); cv.width = Math.round(w * k); cv.height = Math.round(h * k); };
   async function room(r) {
-    cv = $("canvas.obh", r); skyEl = $(".obk", r); starEl = $(".obsk", r.parentNode); drawnF = -2; cv.width = SIZE[0]; cv.height = SIZE[1]; const me = cv;
-    try { hall = await load(`room/hall-${EXT}.webp`); } catch (e) { return; } if (cv !== me) return; paint(); r.classList.add("lit");
-    // first the place it stands at, then from the middle outwards
-    const ids = [...Array(N).keys()].sort((a, b) => Math.abs(a - 16) - Math.abs(b - 16)); for (const k of ids) { if (fr[k]) continue; try { fr[k] = await load(`room/t-${EXT}-${String(k).padStart(2, "0")}.webp`); } catch (e) { continue; } if (cv !== me) return; if (k === 16 || !raf) paint(); }
+    if (gl) gl.end(); gl = cx = null; drawn = ""; seen = false; cv = $("canvas.obscope", r); skyEl = $(".obk", r); starEl = $(".obsk", r.parentNode); const me = cv; size(); paint();
+    const k0 = EVEN.reduce((a, k) => Math.abs(k - (now + 1) * 16) < Math.abs(a - (now + 1) * 16) ? k : a), ids = [...EVEN].sort((a, b) => Math.abs(a - k0) - Math.abs(b - k0)), lit = () => r.classList.add("lit"); load(`room/hall-${EXT}.webp`).then(lit, lit);
+    try { if (!PH || !window.GAL_ALWAYS && !(window.GAL && GAL.able())) throw new Error("no graphics chip"); const g = await SCOPE.make(cv, `room/scope-${EXT}.gz`, BOX); if (cv !== me) return g.end(); gl = g; } catch (e) { if (cv === me) flat(); return; }
+    for (const k in fine) gl.sharp(+k, fine[k]); for (const k of ids) { let i; try { i = await map(file("t", k)); } catch (e) { continue; } if (cv !== me || !gl) return; gl.add(k, i); wake(); }
   }
 
   // ---------- the overview ----------
   let quiet = null, S = [], root = null, busy = 0;
   // places of the five best in the opening: x and y in parts of the picture, and where the telescope has to turn
-  const SPOT = PH ? [[.525, .212, 0], [.37, .345, -.95], [.60, .165, .6], [.42, .205, -.55], [.58, .33, .95]] : [[.60, .275, -.12], [.535, .36, -1], [.665, .17, .45], [.55, .21, -.6], [.655, .255, .95]], sky = p => (p + .15) / 1.3;
+  const SPOT = PH ? [[.525, .212, 16], [.37, .345, 1], [.60, .165, 26], [.42, .205, 7], [.58, .33, 31]] : [[.60, .275, 14], [.535, .36, 0], [.665, .17, 23], [.55, .21, 6], [.655, .255, 31]], sky = p => (p + .15) / 1.3;
   const named = () => S.filter(q => !no(q.tot)).sort((a, b) => b.tot - a.tot).filter((q, i, A) => !i || Math.abs(A[i - 1].tot - q.tot) > .0005), best = (n = 5) => named().slice(0, n);
   const counts = () => { const on = S.filter(q => !no(q.tot)); return { on, avg: on.length ? on.reduce((a, q) => a + q.tot, 0) / on.length : null, up: on.filter(q => q.tot > 0).length, dn: on.filter(q => q.tot < 0).length, lead: on.filter(q => q.lead > 0).length, prom: PT.finds().filter(q => q.stage !== 2).length + PT.trials().length, prov: PT.proven().length }; };
   // better than before in the last 24 hours: the day's own report counts everything, the short list holds only the newest
@@ -37,11 +44,11 @@ const OB = (() => {
   const over = {
     draw(r) {
       root = r; r._k = ""; quiet ||= CH.sky(document.createElement("canvas"), 1.27, 1);
-      r.innerHTML = `<div class="obo"><section class="ob1"><div class="obr" aria-hidden="true"><img class="obk" src="room/sky-${EXT}.webp" alt=""><canvas class="obh"></canvas></div><i class="obv"></i><div class="obs5"><div class="obsk"></div></div><div class="obt"></div></section><section class="ob2"></section><section class="ob3"></section><section class="ecq"></section><section class="ecd"></section><section class="ecb" data-go="str/rank/all"><div></div><div></div></section></div>`;
-      room($(".obr", r)); requestAnimationFrame(paint); const h = $(".ob1", r); let x0 = null, n0 = 0;
+      r.innerHTML = `<div class="obo"><section class="ob1"><div class="obr" aria-hidden="true"><img class="obk" src="room/sky-${EXT}.webp" alt=""><img class="obh" src="room/hall-${EXT}.webp" alt=""><canvas class="obscope"></canvas></div><i class="obv"></i><div class="obs5"><div class="obsk"></div></div><div class="obt"></div></section><section class="ob2"></section><section class="ob3"></section><section class="ecq"></section><section class="ecd"></section><section class="ecb" data-go="str/rank/all"><div></div><div></div></section></div>`;
+      room($(".obr", r)); requestAnimationFrame(paint); const h = $(".ob1", r);
       // a finger or the mouse on the picture turns the telescope
-      h.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; x0 = e.clientX; n0 = now; }); addEventListener("pointerup", () => { x0 = null; }); h.addEventListener("pointermove", e => { if (x0 === null || !e.buttons) return; if (raf) { cancelAnimationFrame(raf); raf = 0; } now = goal = Math.max(-1, Math.min(1, n0 + (e.clientX - x0) / h.clientWidth * (PH ? 2.2 : 3))); paint(); });
-      h.addEventListener("click", e => { const b = e.target.closest("[data-sp]"); if (!b) return; e.stopPropagation(); const i = +b.dataset.sp, q = best()[i]; if (!q) return; if (busy) return; const on = b.classList.contains("on"); r.querySelectorAll("[data-sp]").forEach(z => z.classList.toggle("on", z.dataset.sp === b.dataset.sp)); turn(SPOT[i][2]); if (b.classList.contains("obl") || on) { busy = 1; setTimeout(() => { busy = 0; if (r.isConnected) MP.go(star(q)); }, calm ? 0 : 720); } });
+      h.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; x0 = e.clientX; n0 = now; }); addEventListener("pointerup", () => { x0 = null; }); h.addEventListener("pointermove", e => { if (x0 === null || !e.buttons) return; held = true; goal = Math.max(-1, Math.min(1, n0 + (e.clientX - x0) / h.clientWidth * (PH ? 2.2 : 3))); wake(); });
+      h.addEventListener("click", e => { const b = e.target.closest("[data-sp]"); if (!b) return; e.stopPropagation(); const i = +b.dataset.sp, q = best()[i]; if (!q) return; if (busy) return; const on = b.classList.contains("on"); r.querySelectorAll("[data-sp]").forEach(z => z.classList.toggle("on", z.dataset.sp === b.dataset.sp)); turn(SPOT[i][2] / 16 - 1); if (b.classList.contains("obl") || on) { busy = 1; setTimeout(() => { busy = 0; if (r.isConnected) MP.go(star(q)); }, calm ? 0 : 720); } });
     },
     tick(r) {
       need("grade", 600); need("road", 300); if (!F.shadow && !F.status) { put($(".obt", r), `<h1>Waiting for<br>the test PC</h1>`); return; } quiet.tick(); S = quiet.list; const P = DK.parts(quiet), w = ($(".ecq", r) || r).clientWidth, k = [L.ver, L.open(), w, S.length].join(); if (r._k === k) return; r._k = k;
@@ -128,5 +135,5 @@ const OB = (() => {
   const SIGN = { over: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/>', gal: '<path d="M12 12c2-3 7-2 7 2s-6 7-11 5-5-10 1-13 11-1 12 2"/>', str: '<path d="M4 7h16M4 12h11M4 17h7"/>', live: '<path d="M3 13h4l3-7 4 12 3-5h4"/>', res: '<path d="M9 4h6M10 4v6l-5 9h14l-5-9V4"/>' };
   if (OBS && PH) addEventListener("DOMContentLoaded", () => document.querySelectorAll("#bn [data-go]").forEach(b => { const s = SIGN[b.dataset.go], g = b.querySelector("svg"); if (s && g) { g.setAttribute("viewBox", "0 0 24 24"); g.innerHTML = s; } }));
   const look = v => { L.LS.setItem("an_look", v); location.reload(); };
-  return { over, enter, tick, turn, onEye, duelBox, duelChart, look, LOGO, test: { get all() { return S.length; }, get now() { return now; }, get frames() { return fr.filter(Boolean).length; }, way, counts, AT } };
+  return { over, enter, tick, turn, onEye, duelBox, duelChart, look, LOGO, test: { at(t) { now = goal = t; held = false; wake(); }, get gl() { return gl; }, get all() { return S.length; }, get now() { return now; }, get frames() { return Object.keys(fr).length; }, way, counts, AT } };
 })();
