@@ -65,6 +65,10 @@
   const trading = (t = Date.now() / 1000) => { const g = t - bell(t); return g >= 0 && g < CORE.session(NY(t * 1000)); };
   // The price of this moment while the exchange is open; otherwise the official closing price. The last trade of the free price source comes from one small
   // exchange and can differ from it: that is no profit and no loss of a day on which nothing was traded.
+  async function sparks() {      // the last 40 closing prices of every held stock, for the small lines in the lists
+    const syms = held(), out = {}, from = new Date(Date.now() - 62 * 864e5).toISOString().slice(0, 10); let tok = ""; do { const j = await alp(`/v2/stocks/bars?symbols=${list(syms)}&timeframe=1Day&adjustment=split&limit=10000&feed=sip&start=${from}&end=${new Date(Date.now() - 16 * 6e4).toISOString()}${tok ? "&page_token=" + encodeURIComponent(tok) : ""}`), T = NY(Date.now()); Object.entries(j.bars || {}).forEach(([s, L]) => { out[s] = (out[s] || []).concat(L.filter(b => NY(Date.parse(b.t)) < T).map(b => b.c)); }); tok = j.next_page_token || ""; } while (tok);
+    S.spark = out; store("spark", out);
+  }
   function prices(closes, today) {
     const out = { ...S.px }, now = Date.now(), open = trading(); Object.entries(closes).forEach(([s, L]) => {
       const d = Object.keys(L).filter(x => x <= today).sort().pop(); if (!d) return; const at = S.px[s] > 0 ? NY(S.pxAt[s] || 0) : "", end = (bell(Date.parse(d + "T17:00:00Z") / 1000) + CORE.session(d)) * 1000;
@@ -108,8 +112,8 @@
   function step() {      // once a second, only while the app is on the screen
     const R = root.LOAD.R, open = R && R.open, fast = open || R && R.daily && trading(); if (cfg().token) once("files", open ? 8000 : 60000, async () => { try { await files(); } catch (e) { if (S.raw || !/Bot 2.0/.test(e.message)) throw e; await reports(); return; } const two = JSON.parse(S.raw.text["two.json"]); if (READ.handed(two)) await once("reports", 36e5, () => reports(two.mode)); }); if (!R) return; if (cfg().token) once("lists", 432e5, lists);
     if (hasKeys() && S.all) once("market", 60000, async () => { await snaps(S.market.length ? S.market : held()); build(); }); if (!R.open !== !(Date.now() / 1000 >= R.opens && Date.now() / 1000 < R.closes_)) build();
-    if (hasKeys()) { once("snap", fast ? 5000 : 60000, async () => { await snaps([...new Set([...held(), "SPY", ...R.near.map(b => b.symbol)])]); build(); }); once("daily", trading() ? 36e5 : 6e5, daily); stream(); if (wsOn && trading()) held().forEach(s => { if (S.px[s]) R.px[s] = S.px[s]; }); } once("fx", 36e5, rates); if (root.SOLAR && SOLAR.on) extras(); if (held().length) once("results", 36e5, results);
+    if (hasKeys()) { once("snap", fast ? 5000 : 60000, async () => { await snaps([...new Set([...held(), "SPY", ...R.near.map(b => b.symbol)])]); build(); }); once("daily", trading() ? 36e5 : 6e5, daily); if (held().length) once("spark" + held().join(), 216e5, sparks); stream(); if (wsOn && trading()) held().forEach(s => { if (S.px[s]) R.px[s] = S.px[s]; }); } once("fx", 36e5, rates); if (root.SOLAR && SOLAR.on) extras(); if (held().length) once("results", 36e5, results);
   }
-  async function start(cb) { tell = cb; S.raw = await load("raw"); S.old = await load("old"); { const l = await load("lists"); if (l) { S.market = l.market; S.names = l.names; } } S.closes = await load("closes") || {}; S.fx = await load("fx") || {}; S.last = await load("last") || {}; try { build(); } catch (e) { S.raw = S.old = null; } step(); setInterval(() => { if (on()) step(); }, 1000); }
+  async function start(cb) { tell = cb; S.raw = await load("raw"); S.old = await load("old"); { const l = await load("lists"); if (l) { S.market = l.market; S.names = l.names; } } S.closes = await load("closes") || {}; S.fx = await load("fx") || {}; S.spark = await load("spark") || {}; S.last = await load("last") || {}; try { build(); } catch (e) { S.raw = S.old = null; } step(); setInterval(() => { if (on()) step(); }, 1000); }
   root.LOAD = { setVar, delVar, two, start, chart, balance, bell, trading, space, small: tf => TF[tf][0], command, cfg, hasKeys, S, R: null, again() { Object.values(busy).forEach(b => { b.at = 0; }); etag = {}; } };
 })(window);
