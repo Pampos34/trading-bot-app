@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="obs.css" id="obs" media="not all">
 <script>const TVP = /HeliosTV/.test(navigator.userAgent); if (TVP) document.querySelector("meta[name=viewport]").content = "width=1280"; document.documentElement.className = TVP ? "pc tv" : (window.DKB || Math.min(screen.width, screen.height) > 700 && innerWidth > 900 ? "pc" : "ph") + (window.DKB ? " win" : "");
 // the look: the Observatory, unless Eclipse was chosen in Settings; a television keeps Eclipse
-{ const q = /[?&]look=(\w+)/.exec(location.search), s = window.DKS || localStorage; let v = null; try { if (q) s.setItem("an_look", q[1]); v = s.getItem("an_look"); } catch (e) {} /* Windows follows when its pictures are finished: until then only with ?look= */ if (!TVP && v !== "eclipse" && (q || !/\bpc\b/.test(document.documentElement.className))) { document.documentElement.classList.add("obs"); document.getElementById("obs").media = "all"; document.querySelector("meta[name=theme-color]").content = "#0a0714"; } }</script>
+{ const q = /[?&]look=(\w+)/.exec(location.search), s = window.DKS || localStorage; let v = null; try { if (q) s.setItem("an_look", q[1]); v = s.getItem("an_look"); } catch (e) {} if (!TVP && v !== "eclipse") { document.documentElement.classList.add("obs"); document.getElementById("obs").media = "all"; document.querySelector("meta[name=theme-color]").content = "#0a0714"; } }</script>
 </head>
 <body>
 <div id="app"></div>
