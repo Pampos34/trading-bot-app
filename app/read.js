@@ -35,7 +35,7 @@
     const has = (s, p) => { if (!(price[s] > 0) && p > 0) price[s] = p; };
     two.strategies.forEach(x => {
       legs.push({ id: x.key, name: x.name, buys: x.buys, sells: x.sells, places: x.slots, dated: x.hold.some(h => h.exit.next_choice) || !x.near && !x.live }); book[x.key] = { start: moves[x.key] || 0, cash: x.cash };
-      x.hold.forEach(h => { has(h.sym, h.price); selling += h.selling ? 1 : 0; positions.push({ leg: x.key, symbol: h.sym, qty: h.qty, entry: h.entry, why: h.why, since: h.day, selling: h.selling, sale: h.exit.above > 0 ? { at: h.exit.above, dir: "above" } : null, until: h.exit.last_day || null, next: h.exit.next_choice ? words(h.exit.next_choice) : null }); });
+      x.hold.forEach(h => { has(h.sym, h.price); selling += h.selling ? 1 : 0; positions.push({ leg: x.key, symbol: h.sym, qty: h.qty, entry: h.entry, why: h.why, since: h.day, selling: h.selling, sale: h.exit.above > 0 ? { at: h.exit.above, dir: "above" } : h.exit.below > 0 ? { at: h.exit.below, dir: "below" } : null, until: h.exit.last_day || null, next: h.exit.next_choice ? words(h.exit.next_choice) : null }); });
     });
     two.strategies.forEach(x => (x.near || []).forEach(([s, p, at]) => { has(s, p); near.push({ leg: x.key, symbol: s, at }); }));      // after the holdings: their prices are newer
     const left = two.old.filter(h => h.qty > 0), sum = (L, f) => L.reduce((s, x) => s + f(x), 0), cost = sum(left, h => h.qty * h.entry);      // the money of a sold stock goes to the strategies, its profit too: so only the held ones count as money here, less the profit handed on
