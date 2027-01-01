@@ -64,9 +64,9 @@ h1, h2, h3, h4, #hd h1, .hl h1 { letter-spacing:-.018em !important; } button, in
 .pc .obi { left:auto; right:0; top:-72px; width:max(100vw, 160vh); height:62.5vw; min-height:100vh; z-index:-1; } .pc .obi::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, #0a071c99 0, #0a071c00 9%, #0a071c00 22%, #0a0714d9 40%, #0a0714 52%), linear-gradient(90deg, #0a0714 8%, #0a071499 34%, #0a071400 60%); } .pc .obc.bare { padding:0; height:0; } .pc .obc.low .obi { opacity:.5; }
 .pc .pg { padding-left:48px; padding-right:48px; } .pc .p-over, .pc .p-gal { padding:0; } .pc #mn { position:relative; } .pc .rkx .tr b, .pc .rkx .tr { font-size:16.5px; }
 .pc #dr { background:none; } .pc #dr .sh h2 { font-size:30px; font-weight:300; }
-.pc #dr.eye::before { content:""; position:absolute; z-index:-1; right:0; top:-72px; width:100%; height:560px; background:url(room/eye-ph.webp) 50% 12% / cover; opacity:.75; -webkit-mask:linear-gradient(#000 40%, #0000); mask:linear-gradient(#000 40%, #0000); }
+.pc #dr.eye::before { content:""; position:absolute; z-index:-1; right:0; top:-72px; width:100%; height:560px; background:linear-gradient(90deg, #0a0714 22%, #0a0714b3 48%, #0a07144d 78%), url(room/eye-ph.webp) 90px 12% / 100% auto no-repeat #0a0714; opacity:.95; -webkit-mask:linear-gradient(#000 40%, #0000); mask:linear-gradient(#000 40%, #0000); }
 .ph .obE { padding:4px 20px 10px; } .ph .obE .obe { font-size:58px; } .ph .obE p { font-size:17px; } .ph .sheet.eye .sh { padding-top:calc(14px + env(safe-area-inset-top)); } .ph .sheet.eye .sh, .ph .sheet.eye .tbs { background:none; } .ph .tbs { padding-left:20px; }
-.pc #dr .obE { padding:0 14px 6px; } .pc #dr .obE .obe { font-size:50px; }
+.pc #dr .obE { padding:16px 14px 6px; } .pc #dr .obE .obe { font-size:50px; }
 #app svg text, #sheets svg text, #dr svg text { font-family:Spectral, Georgia, serif !important; } .ph .e2g, .ph .sg { overflow-x:auto; scrollbar-width:none; max-width:100%; } .ph .p-test .stk { min-width:0; overflow-x:clip; }
 /* what the top of the page already says is not said twice */
 .p-day > .hl, .p-day .ivh > .hl, .p-ctl .co0 > .hl { display:none; } .ph .p-day { padding-top:0; } .p-exp .tyn { display:none; }
@@ -93,3 +93,4 @@ h1, h2, h3, h4, #hd h1, .hl h1 { letter-spacing:-.018em !important; } button, in
 @media (min-aspect-ratio:1/1) { .ph #sheets .sheet.eye { background:#0a0714; } }
 .ph .kv dt { flex:0 1 auto; } .ph .kv dd { flex:1 0 auto; max-width:65%; }
 .obu .obl span { white-space:normal; overflow:visible; line-height:1.3; }
+@media (min-aspect-ratio:1/1) and (max-height:420px) { .ph .ob1 h1 { font-size:30px; } .ph .ob1 .obf { margin-top:6px; } .ph .ob1 .obf strong { font-size:36px; } .ph .obg { margin-top:4px; } .ph .ob1 .obt { bottom:66px; } }
