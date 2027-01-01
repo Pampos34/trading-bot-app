@@ -13,6 +13,10 @@ const NOISE=`uniform sampler2D N;float tx(vec2 p){return textureLod(N,p,0.).r;}
 float fb(vec2 p,int o,float g){float z=0.,a=1.,t=0.;for(int i=0;i<o;i++){z+=a*tx(p);t+=a;a*=g;p=mat2(1.62,1.18,-1.18,1.62)*p+vec2(.173,.519);}return z/t;}`;
 const MAX=24,PITCH=1.75,R0=.075,EDGE=1.3;
 // A = the arm: angle, where it begins, where it ends, how wide it is. H = its colour
+// the Observatory: finer threads of dust and clouds down to the smallest grain the map can hold, more light in the arms
+const OBG=document.documentElement.classList.contains('obs'),FINE=OBG?`{float g1=fb(X*1.9+a1*.2+.37,7,.66),g2=fb(X*5.3+.71,5,.70),rf=1.-abs(2.*((fb(X*1.15-w0*.1+.13,8,.64)-.5)*1.5+.5)-1.);rf=clamp(rf*2.3-1.25,0.,1.);
+I*=clamp(1.+(g1-.5)*3.4*K,.25,2.6)*clamp(1.+(g2-.5)*1.7,.5,1.9);dk+=(rf*rf*1.5+.5*dl*g1)*K*clamp(r/.10-.6,0.,1.)*exp(-pow(r/.95,4.));I+=pow(clamp((g1-.56)*6.,0.,1.),2.)*K*pow(disc,.7)*vec3(.62,.60,1.)*1.1;}
+`:'';
 const BAKE=`#version 300 es
 precision highp float;in vec2 q;out vec4 o;${NOISE}
 uniform int n;uniform vec4 A[${MAX}];uniform vec3 H[${MAX}];float sm(float x){x=clamp(x,0.,1.);return x*x*(3.-2.*x);}float sq(float x){return x*x;}
@@ -23,7 +27,7 @@ float K=1.-keep;C=C/max(W,1e-3)*(.75+.25*clamp(1.4-r,0.,1.))+vec3(.10,.07,.16);f
 vec3 I=exp(-r/.30)*(.13+.16*a2)*clamp((1.12-r)/.5,0.,1.)*mix(vec3(.52,.34,.92),vec3(1,.64,.40),wm)*3.;
 I+=pow(disc,.8)*K*(.16+2.4*cl)*clamp(r/.10,0.,1.)*1.65*C;I+=clamp((a3-.60)*7.,0.,2.)*clamp((a2-.48)*4.,0.,1.)*K*pow(disc,.6)*vec3(1.,.36,.80)*1.5;
 float f=clamp(1.-abs(2.*((fb(X*.42+a1*.09+.8,6,.62)-.5)*1.4+.5)-1.)*2.6,0.,1.),dk=(dl*(.40+1.2*f)*1.35+.85*f*f*exp(-sq((r-.38)/.30)))*clamp(r/.08-.5,0.,1.)*exp(-pow(r/.85,3.));
-I*=exp(-dk*vec3(1.,1.4,1.7)*1.25);I+=(exp(-r/.034)*2.6+exp(-r/.105)*1.)*vec3(1,.78,.50);o=vec4(sqrt(clamp(I/8.,0.,1.)),1.);}`;
+${FINE}I*=exp(-dk*vec3(1.,1.4,1.7)*1.25);I+=(exp(-r/.034)*2.6+exp(-r/.105)*1.)*vec3(1,.78,.50);o=vec4(sqrt(clamp(I/8.,0.,1.)),1.);}`;
 // the disc as the camera sees it. Close to it the gas has a thickness (three layers) and finer grain. night = the violet clouds far behind it
 const FG=COMMON.replace('uniform sampler2D M,NZ;uniform sampler3D V;','uniform sampler2D M;')+NOISE+`uniform float gain,det,thick,night;uniform vec3 deep;
 vec3 g(vec2 p){vec3 c=texture(M,vec2(p.x,-p.y)/${EDGE*2}+.5).rgb;return c*c*8.*smoothstep(${EDGE},${EDGE-.12},length(p));}
@@ -98,7 +102,7 @@ const pic=async u=>createImageBitmap(await load(u,'blob'),{premultiplyAlpha:'non
 let can=null;const able=()=>can??=able0(),able0=()=>{const c=document.createElement('canvas'),g=c.getContext('webgl2');if(!g||!(g.getExtension('EXT_color_buffer_float')||g.getExtension('EXT_color_buffer_half_float')))return false;const e=g.getExtension('WEBGL_debug_renderer_info'),n=e?String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)):'';const x=g.getExtension('WEBGL_lose_context');x&&x.loseContext();return!/swiftshader|llvmpipe|softpipe|basic render/i.test(n)};
 
 // from far, and between the stars
-const FAR={gain:.74,det:0,thick:0,night:.42,ex:.78,bl:.05,sat:1.08,gam:2.1,star:1},IN={gain:.42,det:1,thick:.016,night:.5,ex:.85,bl:.05,sat:1.12,gam:2.05,star:1};
+const FAR=OBG?{gain:.95,det:.25,thick:0,night:.2,ex:.84,bl:.05,sat:.92,gam:2.,star:1}:{gain:.74,det:0,thick:0,night:.42,ex:.78,bl:.05,sat:1.08,gam:2.1,star:1},IN={gain:.42,det:1,thick:.016,night:.5,ex:.85,bl:.05,sat:1.12,gam:2.05,star:1};
 
 async function make(cv,opt={}){
  const gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});if(!gl||!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))throw Error('no-gl');gl.getExtension('EXT_float_blend');gl.getExtension('OES_texture_float_linear');

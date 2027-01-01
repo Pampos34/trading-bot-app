@@ -52,5 +52,7 @@ const DK = (() => {
     root = r; L.need("grade", 600); sky.tick(); S = sky.list; const w1 = $(".ecq", r).clientWidth, w2 = $(".ecb", r).lastChild.clientWidth; put($(".ecw", r), alarm()); put($(".eca", r), sun());
     const k = [L.ver, L.open(), w1, w2, S.length].join(); if (r._v === k) return; r._v = k; put($(".ecf", r), five()); const g = god(w1), b = bot(w2); put($(".ecg > div", r), g[0]); put($(".ecq", r), g[1]); put($(".ecd", r), days()); put($(".ecb", r).firstChild, b[0]); put($(".ecb", r).lastChild, b[1]);
   }
-  return { open: open_, tick, curve, sky: () => sky };
+  // the same parts for the other look (obs.js), from its own list of strategies
+  const parts = q => { sky = q; S = q.list; return { sun, five, god, days, bot, alarm }; };
+  return { open: open_, tick, curve, parts, sky: () => sky };
 })();

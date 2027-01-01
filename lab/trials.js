@@ -11,7 +11,7 @@ const TY = (() => {
     const X = V.archive(), l = recent(), key = [X.length, X[0] && X[0][0], l[0] && l[0].id, Math.floor(Date.now() / 6e5)].join(); if (key === memo) return list; memo = key; const M = new Map();
     const spy = (((F.board || {}).spyfig || {}).y ?? (l.find(q => !no(q.spy)) || {}).spy ?? 14), add = (id, t, name, way, y, d, end, s) => { if (!/^(hard|weak)$/.test(way) && !no(y)) M.set(id, { id, t, name, y, d, end, spy: s ?? spy, l: Math.log((100 + Math.max(-80, y)) / (100 + (s ?? spy))) }); };
     for (const q of X) add(q[0], q[1], q[3], q[2], q[11][0], q[11][1], fate(q[8], q[4])); for (const q of l) add(q.id, q.t, q.title, q.way, q.y, q.d ?? (M.get(q.id) || {}).d, fate(q.stage, q.result), q.spy);
-    const A = [...M.values()].sort((a, b) => b.t - a.t), day = A.filter(q => q.t > Date.now() / 1000 - 86400); daily = day.length >= FEW; return list = (daily ? day : A.slice(0, FEW)).sort((a, b) => a.l - b.l || a.id - b.id);
+    const A = [...M.values()].sort((a, b) => b.t - a.t), day = A.filter(q => q.t > (OBS && F.status ? F.status.t : Date.now() / 1000) - 86400); daily = day.length >= FEW; return list = (daily ? day : A.slice(0, FEW)).sort((a, b) => a.l - b.l || a.id - b.id);
   }
 
   // ---------- the line ----------
